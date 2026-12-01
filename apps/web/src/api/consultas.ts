@@ -7,6 +7,7 @@ import type {
   EmpresaCadastro,
   EmpresaLista,
   GrupoCadastro,
+  PaginaUsuarios,
   SugestaoPendente,
   UsuarioCadastro,
   VisaoGeral,
@@ -169,3 +170,22 @@ function useExcluir(caminho: string, chaveDetalhe: 'empresa' | 'usuario') {
 
 export const useExcluirEmpresa = () => useExcluir('/cadastro/empresas', 'empresa');
 export const useExcluirUsuario = () => useExcluir('/cadastro/usuarios', 'usuario');
+
+export interface FiltroUsuarios {
+  busca: string;
+  faixa: string;
+  empresa_id: string;
+  situacao: string;
+  ordem: string;
+  pagina: number;
+}
+
+export const useUsuariosMonitorados = (f: FiltroUsuarios) =>
+  useQuery({
+    queryKey: ['usuarios-monitorados', f],
+    queryFn: () =>
+      api<PaginaUsuarios>(
+        `/painel/usuarios?${new URLSearchParams({ ...f, pagina: String(f.pagina), limite: '50' })}`,
+      ),
+    placeholderData: (a) => a,
+  });

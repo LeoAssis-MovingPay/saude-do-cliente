@@ -129,3 +129,28 @@ export interface GrupoCadastro {
   empresa_nome: string | null;
   criado_em: string;
 }
+
+export interface UsuarioMonitorado {
+  id: string;
+  nome: string;
+  area: string | null;
+  telefone: string | null;
+  email: string | null;
+  ativo: boolean;
+  chatwoot_contact_id: number | null;
+  jira_account_id: string | null;
+  empresa_id: string;
+  empresa_nome: string;
+  score: number | null;
+  faixa: Faixa | null;
+  tendencia_7d: number | null;
+  motivo_principal: string | null;
+}
+
+export interface PaginaUsuarios {
+  itens: UsuarioMonitorado[];
+  total: number;
+  pagina: number;
+  limite: number;
+  por_faixa: Record<string, number>;
+}

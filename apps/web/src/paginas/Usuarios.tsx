@@ -1,0 +1,222 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useEmpresasCadastro, useUsuariosMonitorados } from '../api/consultas';
+import type { UsuarioMonitorado } from '../api/tipos';
+import { Carregando, Falha } from '../componentes/Estado';
+import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
+import { FormUsuario } from '../componentes/cadastro/FormUsuario';
+
+const FAIXAS = [
+  { valor: '', rotulo: 'Todas' },
+  { valor: 'risco', rotulo: 'Risco' },
+  { valor: 'atencao', rotulo: 'Atenção' },
+  { valor: 'saudavel', rotulo: 'Saudável' },
+  { valor: 'sem_calculo', rotulo: 'Sem cálculo' },
+];
+
+/** Todos os usuários com a saúde atual. Mesma lógica da tela Empresas, com paginação (são milhares). */
+export function Usuarios() {
+  const [busca, setBusca] = useState('');
+  const [buscaAplicada, setBuscaAplicada] = useState('');
+  const [faixa, setFaixa] = useState('');
+  const [empresaId, setEmpresaId] = useState('');
+  const [situacao, setSituacao] = useState('ativos');
+  const [ordem, setOrdem] = useState('score');
+  const [pagina, setPagina] = useState(1);
+  const [editando, setEditando] = useState<UsuarioMonitorado | null>(null);
+
+  // espera a pessoa parar de digitar antes de consultar
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setBuscaAplicada(busca);
+      setPagina(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [busca]);
+
+  const empresas = useEmpresasCadastro('', false);
+  const { data, isLoading, error, isFetching } = useUsuariosMonitorados({
+    busca: buscaAplicada,
+    faixa,
+    empresa_id: empresaId,
+    situacao,
+    ordem,
+    pagina,
+  });
+  const contagem = (v: string) =>
+    v === '' ? Object.values(data?.por_faixa ?? {}).reduce((a, b) => a + b, 0) : (data?.por_faixa[v] ?? 0);
+  const paginas = data ? Math.max(1, Math.ceil(data.total / data.limite)) : 1;
+  const mudar =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setPagina(1);
+    };
+
+  return (
+    <>
+      <header className="linha entre">
+        <div>
+          <span className="suave">Pessoas das empresas atendidas</span>
+          <h1>Usuários</h1>
+        </div>
+        <span className="suave">{data ? `${data.total.toLocaleString('pt-BR')} usuários` : ''}</span>
+      </header>
+
+      <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="linha">
+          <input
+            className="campo"
+            style={{ flex: '1 1 320px' }}
+            type="search"
+            aria-label="Pesquisar usuário"
+            placeholder="Nome, e-mail, telefone ou empresa"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+          <select
+            className="campo"
+            aria-label="Empresa"
+            value={empresaId}
+            onChange={(e) => mudar(setEmpresaId)(e.target.value)}
+          >
+            <option value="">Todas as empresas</option>
+            {empresas.data?.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.nome}
+              </option>
+            ))}
+          </select>
+          <select
+            className="campo"
+            aria-label="Situação"
+            value={situacao}
+            onChange={(e) => mudar(setSituacao)(e.target.value)}
+          >
+            <option value="ativos">Ativos</option>
+            <option value="inativos">Inativos</option>
+            <option value="todos">Ativos e inativos</option>
+          </select>
+          <select
+            className="campo"
+            aria-label="Ordenar"
+            value={ordem}
+            onChange={(e) => mudar(setOrdem)(e.target.value)}
+          >
+            <option value="score">Menor score primeiro</option>
+            <option value="queda">Maior queda na semana</option>
+            <option value="nome">Nome (A–Z)</option>
+            <option value="empresa">Empresa (A–Z)</option>
+          </select>
+        </div>
+        <div className="segmentado" role="group" aria-label="Filtrar por faixa">
+          {FAIXAS.map((f) => (
+            <button
+              key={f.valor}
+              type="button"
+              aria-pressed={faixa === f.valor}
+              onClick={() => mudar(setFaixa)(f.valor)}
+            >
+              {f.rotulo}{' '}
+              {data ? <span className="suave">({contagem(f.valor).toLocaleString('pt-BR')})</span> : null}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {editando && <FormUsuario usuario={editando} aoFechar={() => setEditando(null)} />}
+      {isLoading && <Carregando />}
+      {error && <Falha erro={error} />}
+
+      {data && (
+        <section className="cartao" style={{ padding: 0, opacity: isFetching ? 0.7 : 1 }}>
+          <div className="rolagem">
+            <table className="tabela">
+              <thead>
+                <tr>
+                  <th>Usuário</th>
+                  <th>Empresa</th>
+                  <th>Saúde</th>
+                  <th>Tendência</th>
+                  <th>Motivo principal</th>
+                  <th>Chatwoot</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {data.itens.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <Link to={`/usuarios/${u.id}`} style={{ fontWeight: 600, color: 'inherit' }}>
+                        {u.nome}
+                      </Link>
+                      <div className="suave" style={{ fontSize: 12 }}>
+                        {[u.area, u.telefone].filter(Boolean).join(' · ') || '—'}
+                        {!u.ativo && ' · inativo'}
+                      </div>
+                    </td>
+                    <td>
+                      <Link to={`/empresas/${u.empresa_id}`} style={{ color: 'inherit' }}>
+                        {u.empresa_nome}
+                      </Link>
+                    </td>
+                    <td>
+                      <span className="linha" style={{ gap: 8 }}>
+                        <strong>{u.score ?? '—'}</strong>
+                        <BadgeFaixa faixa={u.faixa} />
+                      </span>
+                    </td>
+                    <td>
+                      <Tendencia valor={u.tendencia_7d} />
+                    </td>
+                    <td>{u.motivo_principal ?? '—'}</td>
+                    <td>
+                      {u.chatwoot_contact_id ? (
+                        <span className="badge saudavel">vinculado</span>
+                      ) : (
+                        <span className="badge neutro">sem vínculo</span>
+                      )}
+                    </td>
+                    <td>
+                      <button type="button" className="botao" onClick={() => setEditando(u)}>
+                        Editar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {data.itens.length === 0 && (
+            <p className="suave" style={{ padding: 20 }}>
+              Nenhum usuário com esses filtros.
+            </p>
+          )}
+          <div className="linha entre" style={{ padding: '12px 20px', borderTop: '1px solid var(--borda)' }}>
+            <span className="suave">
+              Página {data.pagina} de {paginas}
+            </span>
+            <div className="linha">
+              <button
+                type="button"
+                className="botao"
+                disabled={pagina <= 1}
+                onClick={() => setPagina((p) => p - 1)}
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                className="botao"
+                disabled={pagina >= paginas}
+                onClick={() => setPagina((p) => p + 1)}
+              >
+                Próxima
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

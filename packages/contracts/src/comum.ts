@@ -3,10 +3,49 @@ import { z } from 'zod';
 /** Data e hora ISO 8601 com fuso. Ex.: 2026-11-28T17:42:10-03:00 */
 export const DataHora = z.string().datetime({ offset: true });
 
-/** Telefone em E.164. Ex.: +5511999990001 */
-export const Telefone = z
-  .string()
-  .regex(/^\+[1-9]\d{7,14}$/, 'telefone deve estar em E.164, ex.: +5511999990001');
+const E164 = /^\+[1-9]\d{7,14}$/;
+
+/**
+ * Normaliza telefone para E.164. Aceita formatos comuns no Brasil:
+ * "(11) 99999-0001", "11999990001", "011999990001", "5511999990001", "+55 11 99999-0001",
+ * "5511999990001@s.whatsapp.net". Celular brasileiro antigo, sem o 9º dígito
+ * (+55 + DDD + 8 dígitos começando em 6-9), ganha o 9 depois do DDD: o WhatsApp às vezes
+ * entrega o número assim e a planilha traz com o 9, e sem isso o mesmo celular vira duas chaves.
+ * Devolve null se não der para entender.
+ */
+export function normalizarTelefone(bruto: string | null | undefined, ddiPadrao = '55'): string | null {
+  if (!bruto) return null;
+  const semJid = String(bruto).split('@')[0] ?? '';
+  const comMais = semJid.trim().startsWith('+');
+  let digitos = semJid.replace(/\D/g, '');
+  if (!digitos) return null;
+  if (!comMais) {
+    if (digitos.startsWith('00') && digitos.length >= 12)
+      digitos = digitos.slice(2); // discagem internacional
+    else digitos = digitos.replace(/^0+/, ''); // "0" de longa distância: 011 99999-0001
+  }
+  let e164: string;
+  if (comMais) e164 = digitos;
+  else if (digitos.length === 10 || digitos.length === 11)
+    e164 = ddiPadrao + digitos; // DDD + número
+  else if (digitos.length === 12 || digitos.length === 13)
+    e164 = digitos; // já com 55
+  else return null;
+  // 9º dígito: +55 DD [6-9]XXXXXXX → +55 DD 9 [6-9]XXXXXXX
+  if (/^55[1-9]\d[6-9]\d{7}$/.test(e164)) e164 = `${e164.slice(0, 4)}9${e164.slice(4)}`;
+  const r = `+${e164}`;
+  return E164.test(r) ? r : null;
+}
+
+/** Telefone. Aceita os formatos de `normalizarTelefone` e entrega sempre E.164, ex.: +5511999990001. */
+export const Telefone = z.string().transform((v, ctx) => {
+  const t = normalizarTelefone(v);
+  if (!t) {
+    ctx.addIssue({ code: 'custom', message: 'telefone inválido; use E.164, ex.: +5511999990001' });
+    return z.NEVER;
+  }
+  return t;
+});
 
 /** Confiança de uma classificação feita pelo Grok, de 0 a 1. */
 export const Confianca = z.number().min(0).max(1);

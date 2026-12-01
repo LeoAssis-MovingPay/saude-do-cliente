@@ -30,6 +30,22 @@ const NovoAjuste = z.object({
   valor: z.number().int().min(-5).max(5),
   nota: z.string().min(3).max(500),
 });
+const FiltroUsuarios = z.object({
+  busca: z.string().max(120).optional(),
+  faixa: z
+    .enum(['risco', 'atencao', 'saudavel', 'sem_calculo'])
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  empresa_id: z
+    .string()
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  situacao: z.enum(['ativos', 'inativos', 'todos']).default('ativos'),
+  ordem: z.enum(['score', 'queda', 'nome', 'empresa']).default('score'),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+  pagina: z.coerce.number().int().min(1).default(1),
+});
+
 const Periodo = z.object({ dias: z.coerce.number().int().min(7).max(400).default(84) });
 
 /** Endpoints que alimentam a tela do painel. */
@@ -63,6 +79,12 @@ export class PainelController {
   @Escopos('painel:read')
   empresas(@Query('busca') busca?: string, @Query('faixa') faixa?: string) {
     return painel.listarEmpresasComSaude(this.db, { busca, faixa });
+  }
+
+  @Get('usuarios')
+  @Escopos('painel:read')
+  usuarios(@Query(new ZodPipe(FiltroUsuarios)) f: z.infer<typeof FiltroUsuarios>) {
+    return painel.listarUsuariosComSaude(this.db, f);
   }
 
   @Get('empresas/:id')

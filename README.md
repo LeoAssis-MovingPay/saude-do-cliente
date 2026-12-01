@@ -29,7 +29,7 @@ Só precisa do Docker Desktop. Passo a passo completo em [`docs/subir-com-docker
 ```bash
 cp .env.example .env
 docker compose build
-docker compose run --rm --no-deps api node dist/scripts/token-novo.js grok ingest:write,sugestoes:write,saude:read,acoes:write
+docker compose run --rm --no-deps api node dist/scripts/token-novo.js grok ingest:write,sugestoes:write,saude:read,acoes:write,cadastro:write,painel:read
 docker compose run --rm --no-deps api node dist/scripts/token-novo.js painel painel:read,painel:write,saude:read
 # cole os tokens no .env (API_TOKENS e PAINEL_TOKEN)
 docker compose up -d
@@ -50,7 +50,7 @@ pnpm db:migrate
 pnpm db:seed -- --demo             # motivos + dados de exemplo
 
 # token para o Grok e para o painel (guarde o TOKEN; o JSON vai em API_TOKENS no .env)
-pnpm --filter @saude/api token:novo -- dev ingest:write,sugestoes:write,saude:read,acoes:write,painel:read,painel:write
+pnpm --filter @saude/api token:novo -- dev ingest:write,sugestoes:write,saude:read,acoes:write,cadastro:write,painel:read,painel:write
 
 pnpm --filter @saude/api dev       # http://localhost:3000/api/v1
 pnpm --filter @saude/worker dev

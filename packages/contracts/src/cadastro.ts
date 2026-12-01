@@ -1,32 +1,5 @@
 import { z } from 'zod';
-import { Telefone } from './comum';
-
-/**
- * Normaliza telefone para E.164. Aceita formatos comuns no Brasil:
- * "(11) 99999-0001", "11999990001", "5511999990001", "+55 11 99999-0001", "5511999990001@s.whatsapp.net".
- * Devolve null se não der para entender.
- */
-export function normalizarTelefone(bruto: string | null | undefined, ddiPadrao = '55'): string | null {
-  if (!bruto) return null;
-  const semJid = String(bruto).split('@')[0] ?? '';
-  const comMais = semJid.trim().startsWith('+');
-  let digitos = semJid.replace(/\D/g, '');
-  if (!digitos) return null;
-  if (!comMais) {
-    if (digitos.startsWith('00') && digitos.length >= 12)
-      digitos = digitos.slice(2); // discagem internacional
-    else digitos = digitos.replace(/^0+/, ''); // "0" de longa distância: 011 99999-0001
-  }
-  let e164: string;
-  if (comMais) e164 = digitos;
-  else if (digitos.length === 10 || digitos.length === 11)
-    e164 = ddiPadrao + digitos; // DDD + número
-  else if (digitos.length === 12 || digitos.length === 13)
-    e164 = digitos; // já com 55
-  else return null;
-  const r = `+${e164}`;
-  return Telefone.safeParse(r).success ? r : null;
-}
+import { normalizarTelefone } from './comum';
 
 /** Normaliza nomes para comparação: minúsculas, sem acento, sem pontuação, espaços simples. */
 export function normalizarNome(nome: string): string {

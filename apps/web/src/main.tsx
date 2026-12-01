@@ -9,6 +9,7 @@ import { Empresas } from './paginas/Empresas';
 import { Sobre } from './paginas/Sobre';
 import { Sugestoes } from './paginas/Sugestoes';
 import { Usuario } from './paginas/Usuario';
+import { Usuarios } from './paginas/Usuarios';
 import { VisaoGeral } from './paginas/VisaoGeral';
 import './estilos/global.css';
 
@@ -22,6 +23,7 @@ const rotas = createBrowserRouter([
       { path: '/', element: <VisaoGeral /> },
       { path: '/empresas', element: <Empresas /> },
       { path: '/empresas/:id', element: <Empresa /> },
+      { path: '/usuarios', element: <Usuarios /> },
       { path: '/usuarios/:id', element: <Usuario /> },
       { path: '/sugestoes', element: <Sugestoes /> },
       { path: '/cadastro', element: <Cadastro /> },

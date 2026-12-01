@@ -20,6 +20,9 @@ export function Layout() {
         <NavLink to="/empresas" className={({ isActive }) => (isActive ? 'ativo' : '')}>
           Empresas
         </NavLink>
+        <NavLink to="/usuarios" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+          Usuários
+        </NavLink>
         <span className="nav-secao">Entrada de dados</span>
         <NavLink to="/sugestoes" className={({ isActive }) => (isActive ? 'ativo' : '')}>
           Sugestões do Grok

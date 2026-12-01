@@ -35,14 +35,28 @@ describe('contratos do Grok', () => {
     expect(r.success).toBe(true);
   });
 
-  it('recusa telefone fora de E.164', () => {
+  it('recusa telefone que não dá para entender', () => {
     const r = LoteWhatsapp.safeParse({
       lote_id: 'x-1',
       conversas: [
-        { conversa_id: 'abc', tipo: 'direta', participantes: [{ telefone: '11999990001', lado: 'cliente' }] },
+        { conversa_id: 'abc', tipo: 'direta', participantes: [{ telefone: '12345', lado: 'cliente' }] },
       ],
     });
     expect(r.success).toBe(false);
+  });
+
+  it('normaliza telefone na entrada (sem 9º dígito)', () => {
+    const r = LoteWhatsapp.parse({
+      lote_id: 'x-2',
+      conversas: [
+        {
+          conversa_id: 'abc',
+          tipo: 'direta',
+          participantes: [{ telefone: '+551199990001', lado: 'cliente' }],
+        },
+      ],
+    });
+    expect(r.conversas[0]?.participantes[0]?.telefone).toBe('+5511999990001');
   });
 
   it('recusa atrito com confiança abaixo de 0.6', () => {
@@ -80,6 +94,12 @@ describe('normalizarTelefone', () => {
     ['+55 11 99999-0001', '+5511999990001'],
     ['5511999990001@s.whatsapp.net', '+5511999990001'],
     ['1133334444', '+551133334444'],
+    ['+551199990001', '+5511999990001'],
+    ['551199990001', '+5511999990001'],
+    ['1199990001', '+5511999990001'],
+    ['5511999990001@s.whatsapp.net', '+5511999990001'],
+    ['+551133334444', '+551133334444'],
+    ['+15551234567', '+15551234567'],
     ['NULL', null],
     ['850', null],
     ['', null],

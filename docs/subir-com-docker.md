@@ -32,7 +32,7 @@ docker compose build
 Um para o Grok e um para o painel. Cada comando mostra o TOKEN (uma vez só) e a linha JSON para o `.env`.
 
 ```powershell
-docker compose run --rm --no-deps api node dist/scripts/token-novo.js grok ingest:write,sugestoes:write,saude:read,acoes:write
+docker compose run --rm --no-deps api node dist/scripts/token-novo.js grok ingest:write,sugestoes:write,saude:read,acoes:write,cadastro:write,painel:read
 docker compose run --rm --no-deps api node dist/scripts/token-novo.js painel painel:read,painel:write,saude:read
 ```
 
