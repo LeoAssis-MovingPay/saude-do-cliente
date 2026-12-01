@@ -9,7 +9,7 @@ async function main() {
   const db = criarBanco({ url, maxConexoes: 1, aplicacao: 'migracoes' });
   const { error, results } = await migrarParaUltima(db);
   for (const r of results) console.log(`${r.status === 'Success' ? 'ok ' : 'ERRO'} ${r.migrationName}`);
-  if (results.length === 0) console.log('nada a migrar');
+  if (results.length === 0 && !error) console.log('nada a migrar');
   await db.destroy();
   if (error) {
     console.error(error);

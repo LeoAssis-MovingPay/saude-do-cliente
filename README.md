@@ -22,7 +22,22 @@ infra/        docker-compose (Postgres 16 + Redis 7)
 docs/         arquitetura e ADRs
 ```
 
-## Rodando localmente
+## Subindo com Docker (recomendado)
+
+Só precisa do Docker Desktop. Passo a passo completo em [`docs/subir-com-docker.md`](docs/subir-com-docker.md).
+
+```bash
+cp .env.example .env
+docker compose build
+docker compose run --rm --no-deps api node dist/scripts/token-novo.js grok ingest:write,sugestoes:write,saude:read,acoes:write
+docker compose run --rm --no-deps api node dist/scripts/token-novo.js painel painel:read,painel:write,saude:read
+# cole os tokens no .env (API_TOKENS e PAINEL_TOKEN)
+docker compose up -d
+```
+
+Painel em http://localhost:8080 · API em http://localhost:3000/api/v1
+
+## Rodando localmente para desenvolver
 
 Pré-requisitos: Node 22+, pnpm 10 (`corepack enable`), Docker.
 
@@ -39,10 +54,10 @@ pnpm --filter @saude/api token:novo -- dev ingest:write,sugestoes:write,saude:re
 
 pnpm --filter @saude/api dev       # http://localhost:3000/api/v1
 pnpm --filter @saude/worker dev
-VITE_API_TOKEN=<token> pnpm --filter @saude/web dev   # http://localhost:5173
+pnpm --filter @saude/web dev       # http://localhost:5173 (token em apps/web/.env.local)
 ```
 
-As variáveis do `.env` precisam estar no ambiente de cada processo (ex.: `node --env-file=.env`, ou exporte no terminal).
+O `.env` da raiz é lido automaticamente pela API, pelo worker e pelos comandos do banco. Para a web, copie `apps/web/.env.example` para `apps/web/.env.local`.
 
 ## Testes
 
