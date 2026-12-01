@@ -149,6 +149,79 @@ export class CadastroService {
   }
 
   /**
+   * Junta dois cadastros da mesma pessoa (ex.: mesmo celular com e sem o 9º dígito). Fica o `manter`;
+   * o histórico do `remover` (mensagens, atendimentos, tickets, atritos, notas, ajustes) passa para ele,
+   * e os campos que faltam no `manter` são completados com os do `remover`.
+   */
+  async mesclarUsuarios(manterId: string, removerId: string, por: string) {
+    if (manterId === removerId) throw new BadRequestException({ erro: 'mesmo_usuario' });
+    const [m, r] = await Promise.all(
+      [manterId, removerId].map((id) =>
+        this.db.selectFrom('usuarios').selectAll().where('id', '=', id).executeTakeFirst(),
+      ),
+    );
+    if (!m || !r) throw new NotFoundException({ erro: 'usuario_nao_encontrado' });
+    if (m.empresa_id !== r.empresa_id) {
+      throw new BadRequestException({
+        erro: 'empresas_diferentes',
+        mensagem: 'Os dois cadastros estão em empresas diferentes: edite ou exclua um deles.',
+      });
+    }
+    const dias = await this.db.transaction().execute(async (trx) => {
+      const d = await trx
+        .selectFrom('metricas_diarias')
+        .select('dia')
+        .where('usuario_id', '=', r.id)
+        .execute();
+      for (const t of [
+        'mensagens',
+        'atendimentos',
+        'tickets',
+        'atritos',
+        'notas',
+        'ajustes_manuais',
+      ] as const) {
+        await trx.updateTable(t).set({ usuario_id: m.id }).where('usuario_id', '=', r.id).execute();
+      }
+      await trx.deleteFrom('metricas_diarias').where('usuario_id', '=', r.id).execute();
+      await trx
+        .deleteFrom('saude_atual')
+        .where('entidade_tipo', '=', 'usuario')
+        .where('entidade_id', '=', r.id)
+        .execute();
+      await trx
+        .deleteFrom('saude_snapshots')
+        .where('entidade_tipo', '=', 'usuario')
+        .where('entidade_id', '=', r.id)
+        .execute();
+      await trx.deleteFrom('usuarios').where('id', '=', r.id).execute();
+      await trx
+        .updateTable('usuarios')
+        .set({
+          email: m.email ?? r.email,
+          area: m.area ?? r.area,
+          chatwoot_contact_id: m.chatwoot_contact_id ?? r.chatwoot_contact_id,
+          jira_account_id: m.jira_account_id ?? r.jira_account_id,
+          telefone: m.telefone ?? r.telefone,
+          ativo: m.ativo || r.ativo,
+          atualizado_em: new Date(),
+        })
+        .where('id', '=', m.id)
+        .execute();
+      return d.map((x) => x.dia);
+    });
+    if (dias.length) {
+      await this.filaMetricas.add('recalcular', {
+        pares: dias.map((dia) => ({ empresa_id: m.empresa_id, usuario_id: m.id, dia })),
+      });
+    } else {
+      await this.filaSaude.add('recalcular', { usuarios: [m.id], empresas: [m.empresa_id] });
+    }
+    this.log.warn(`usuário ${r.id} mesclado em ${m.id} por ${por}`);
+    return { ok: true, usuario_id: m.id };
+  }
+
+  /**
    * Exclui a empresa e os usuários dela. Mensagens, atendimentos e tickets ficam no banco sem empresa;
    * grupos voltam para "pendentes"; atritos, notas, ajustes, métricas e histórico de score são apagados.
    * Para só tirar do painel mantendo o histórico, prefira inativar.
@@ -284,6 +357,7 @@ export class CadastroService {
         'u.jira_account_id',
         'u.chatwoot_contact_id',
         'u.ativo',
+        'u.interno',
       ])
       .$if(!!f.empresa_id, (q) => q.where('u.empresa_id', '=', f.empresa_id as string))
       .$if(!!f.sem_chatwoot, (q) => q.where('u.chatwoot_contact_id', 'is', null))
@@ -416,12 +490,21 @@ export class CadastroService {
         })),
       )
       .execute();
-    if (g.empresa_id) await this.vincularMensagensDoGrupo(g.jid, g.empresa_id);
+    if (g.empresa_id) {
+      await this.vincularMensagensDoGrupo(g.jid, g.empresa_id);
+      await this.db
+        .updateTable('pendencias_cadastro')
+        .set({ status: 'resolvida', resolucao: 'empresa_definida', resolvida_em: new Date() })
+        .where('grupo_jid', '=', g.jid)
+        .where('motivo', '=', 'empresa_nao_encontrada')
+        .where('status', '=', 'aberta')
+        .execute();
+    }
     return { ok: true };
   }
 
   /** Mensagens de números desconhecidos num grupo recém-associado passam a contar para a empresa. */
-  private async vincularMensagensDoGrupo(jid: string, empresaId: string) {
+  async vincularMensagensDoGrupo(jid: string, empresaId: string) {
     const r = await sql<{ enviada_em: Date }>`
       UPDATE mensagens SET empresa_id = ${empresaId}
       WHERE conversa_id = ${jid} AND lado = 'cliente' AND empresa_id IS NULL

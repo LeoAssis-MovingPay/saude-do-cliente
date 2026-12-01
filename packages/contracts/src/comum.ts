@@ -31,6 +31,8 @@ export function normalizarTelefone(bruto: string | null | undefined, ddiPadrao =
   else if (digitos.length === 12 || digitos.length === 13)
     e164 = digitos; // já com 55
   else return null;
+  // número brasileiro tem 12 ou 13 dígitos com o 55; fora disso é lixo (ex.: 15 dígitos vindos de @lid)
+  if (e164.startsWith('55') && e164.length !== 12 && e164.length !== 13) return null;
   // 9º dígito: +55 DD [6-9]XXXXXXX → +55 DD 9 [6-9]XXXXXXX
   if (/^55[1-9]\d[6-9]\d{7}$/.test(e164)) e164 = `${e164.slice(0, 4)}9${e164.slice(4)}`;
   const r = `+${e164}`;

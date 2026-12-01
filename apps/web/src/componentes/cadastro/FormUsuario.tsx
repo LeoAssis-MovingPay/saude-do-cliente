@@ -14,6 +14,7 @@ export interface DadosUsuario {
   jira_account_id: string | null;
   chatwoot_contact_id: number | null;
   ativo: boolean;
+  interno?: boolean;
 }
 
 interface Props {
@@ -35,6 +36,7 @@ export function FormUsuario({ usuario, empresaId, aoFechar, aoExcluir }: Props) 
     jira_account_id: usuario?.jira_account_id ?? '',
     chatwoot_contact_id: usuario?.chatwoot_contact_id ? String(usuario.chatwoot_contact_id) : '',
     ativo: usuario?.ativo ?? true,
+    interno: usuario?.interno ?? false,
   });
   const empresas = useEmpresasCadastro('', false);
   const salvar = useSalvarUsuario();
@@ -52,6 +54,8 @@ export function FormUsuario({ usuario, empresaId, aoFechar, aoExcluir }: Props) 
               id: usuario?.id,
               dados: {
                 ...d,
+                // tela que não carregou o campo não deve desmarcar quem é interno
+                interno: usuario && usuario.interno === undefined ? undefined : d.interno,
                 chatwoot_contact_id: d.chatwoot_contact_id ? Number(d.chatwoot_contact_id) : null,
               },
             },
@@ -96,9 +100,16 @@ export function FormUsuario({ usuario, empresaId, aoFechar, aoExcluir }: Props) 
             aoMudar={mudar('chatwoot_contact_id')}
           />
         </div>
-        <label className="linha" style={{ gap: 6 }}>
-          <input type="checkbox" checked={d.ativo} onChange={(e) => mudar('ativo')(e.target.checked)} /> Ativo
-        </label>
+        <div className="linha" style={{ gap: 20 }}>
+          <label className="linha" style={{ gap: 6 }}>
+            <input type="checkbox" checked={d.ativo} onChange={(e) => mudar('ativo')(e.target.checked)} />{' '}
+            Ativo
+          </label>
+          <label className="linha" style={{ gap: 6 }} title="Pessoa da MovingPay (teste, homologação)">
+            <input type="checkbox" checked={d.interno} onChange={(e) => mudar('interno')(e.target.checked)} />{' '}
+            Interno (não pesa na saúde da empresa)
+          </label>
+        </div>
         {salvar.error ? <p className="erro">{mensagemErro(salvar.error)}</p> : null}
         <div className="linha">
           <button type="submit" className="botao primario" disabled={salvar.isPending}>

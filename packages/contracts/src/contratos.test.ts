@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LookupQuery, LoteWhatsapp, Sugestao, telefoneDeJid } from './index';
+import { LookupQuery, LoteWhatsapp, RegistroEntrada, Sugestao, telefoneDeJid } from './index';
 
 describe('contratos do Grok', () => {
   it('aceita o lote de WhatsApp do documento do Grok', () => {
@@ -102,6 +102,7 @@ describe('normalizarTelefone', () => {
     ['+15551234567', '+15551234567'],
     ['NULL', null],
     ['850', null],
+    ['+551199999000112', null], // 15 dígitos com 55: lixo
     ['', null],
   ])('%s → %s', (entrada, esperado) => {
     expect(normalizarTelefone(entrada === 'NULL' ? null : entrada)).toBe(esperado);
@@ -109,5 +110,25 @@ describe('normalizarTelefone', () => {
 
   it('normaliza nomes para comparação', () => {
     expect(normalizarNome('  Alfa Páy | Suporte ')).toBe('alfa pay suporte');
+  });
+});
+
+describe('entrada de clientes', () => {
+  it('aceita os três tipos com as refs combinadas com o Grok', () => {
+    for (const r of [
+      { tipo: 'empresa', ref: 'customer:135', nome: 'Alfa Pay', situacao: 1 },
+      { tipo: 'grupo', ref: 'jid:120363111@g.us', nome: 'Alfa | Suporte', empresa_ref: 'customer:135' },
+      { tipo: 'usuario', ref: 'tel:+5511999990001', nome: 'Marcos', grupos: ['120363111@g.us'] },
+      { tipo: 'usuario', ref: 'planilha:77', nome: 'Ana', empresa_ref: 'customer:135', situacao: '0' },
+      { tipo: 'usuario', ref: 'chatwoot:555', nome: null, interno: true },
+    ]) {
+      expect(RegistroEntrada.safeParse(r).success).toBe(true);
+    }
+  });
+
+  it('recusa ref fora do combinado', () => {
+    expect(RegistroEntrada.safeParse({ tipo: 'usuario', ref: '5511999990001' }).success).toBe(false);
+    expect(RegistroEntrada.safeParse({ tipo: 'grupo', ref: 'jid:123@s.whatsapp.net' }).success).toBe(false);
+    expect(RegistroEntrada.safeParse({ tipo: 'empresa', ref: 'emp_1', nome: 'X' }).success).toBe(false);
   });
 });

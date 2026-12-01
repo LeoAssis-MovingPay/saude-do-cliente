@@ -48,6 +48,9 @@ function vazio(referencia: Date): SinaisCarregados {
   };
 }
 
+/** Usuários internos (MovingPay, testes) não pesam na saúde da empresa. */
+const internos = (db: Banco) => db.selectFrom('usuarios').select('id').where('interno', '=', true);
+
 /**
  * Carrega os sinais de várias entidades de uma vez (6 consultas no total, não por entidade).
  * Lê `metricas_diarias`, tickets abertos e atritos — nunca `mensagens`.
@@ -74,6 +77,9 @@ export async function carregarSinais(
       .selectFrom('tickets')
       .select([sql.ref<string>(chave).as('id'), 'chave', 'prioridade', 'dsmm_vinculados'])
       .where(sql.ref(chave), 'in', ids)
+      .$if(tipo === 'empresa', (q) =>
+        q.where((eb) => eb.or([eb('usuario_id', 'is', null), eb('usuario_id', 'not in', internos(db))])),
+      )
       .where('status', 'in', ['aberto', 'aguardando_cliente'])
       .execute(),
     db
@@ -95,6 +101,7 @@ export async function carregarSinais(
         'motivos',
       ])
       .where(sql.ref(chave), 'in', ids)
+      .$if(tipo === 'empresa', (q) => q.where('usuario_id', 'not in', internos(db)))
       .where('dia', '>=', inicioBase)
       .where('dia', '<=', hoje)
       .execute(),

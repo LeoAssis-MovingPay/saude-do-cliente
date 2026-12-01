@@ -1,4 +1,4 @@
-import type { ResultadoImportacao } from '@saude/contracts';
+import type { ResolverPendencias, ResultadoImportacao } from '@saude/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './cliente';
 import type {
@@ -6,7 +6,7 @@ import type {
   DetalheUsuario,
   EmpresaCadastro,
   EmpresaLista,
-  GrupoCadastro,
+  PaginaPendencias,
   PaginaUsuarios,
   SugestaoPendente,
   UsuarioCadastro,
@@ -90,12 +90,6 @@ export const useUsuariosCadastro = (empresaId: string, busca: string) =>
       api<UsuarioCadastro[]>(`/cadastro/usuarios?${new URLSearchParams({ empresa_id: empresaId, busca })}`),
     enabled: !!empresaId || busca.length >= 3,
     placeholderData: (a) => a,
-  });
-
-export const useGruposPendentes = () =>
-  useQuery({
-    queryKey: ['cad-grupos'],
-    queryFn: () => api<GrupoCadastro[]>('/cadastro/grupos?pendentes=true'),
   });
 
 function useSalvar<T>(
@@ -189,3 +183,62 @@ export const useUsuariosMonitorados = (f: FiltroUsuarios) =>
       ),
     placeholderData: (a) => a,
   });
+
+// ---------- Entrada de clientes ----------
+
+export interface FiltroPendencias {
+  status: string;
+  motivo: string;
+  tipo: string;
+  busca: string;
+  pagina: number;
+}
+
+export const usePendencias = (f: FiltroPendencias) =>
+  useQuery({
+    queryKey: ['pendencias', f],
+    queryFn: () =>
+      api<PaginaPendencias>(
+        `/cadastro/pendencias?${new URLSearchParams(
+          Object.fromEntries(
+            Object.entries({ ...f, pagina: String(f.pagina), limite: '50' }).filter(([, v]) => v !== ''),
+          ),
+        )}`,
+      ),
+    placeholderData: (a) => a,
+  });
+
+function useInvalidarEntrada() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['pendencias'] });
+    void qc.invalidateQueries({ queryKey: ['visao-geral'] });
+    void qc.invalidateQueries({ queryKey: ['cad-usuarios'] });
+    void qc.invalidateQueries({ queryKey: ['cad-empresas'] });
+    void qc.invalidateQueries({ queryKey: ['usuarios-monitorados'] });
+  };
+}
+
+export function useResolverPendencias() {
+  const invalidar = useInvalidarEntrada();
+  return useMutation({
+    mutationFn: (b: ResolverPendencias) =>
+      api<{ resolvidas: number; falhas: { id: string; erro: string }[] }>('/cadastro/pendencias/resolver', {
+        method: 'POST',
+        body: JSON.stringify(b),
+      }),
+    onSuccess: invalidar,
+  });
+}
+
+export function useVarrerPendencias() {
+  const invalidar = useInvalidarEntrada();
+  return useMutation({
+    mutationFn: () =>
+      api<{ verificadas: number; fechadas: number }>('/cadastro/pendencias/varrer', {
+        method: 'POST',
+        body: '{}',
+      }),
+    onSuccess: invalidar,
+  });
+}

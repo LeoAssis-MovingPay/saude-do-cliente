@@ -57,6 +57,8 @@ export const UsuarioEntrada = z.object({
   jira_account_id: TextoOpcional(128),
   chatwoot_contact_id: z.coerce.number().int().positive().optional().nullable(),
   ativo: z.boolean().default(true),
+  /** Pessoa da MovingPay (teste, homologação): não pesa na saúde da empresa. Ausente = não mexe. */
+  interno: z.boolean().optional(),
 });
 export type UsuarioEntrada = z.infer<typeof UsuarioEntrada>;
 

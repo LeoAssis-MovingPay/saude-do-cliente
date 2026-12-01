@@ -63,6 +63,7 @@ export async function usuariosDaEmpresa(db: Banco, empresaId: string) {
       'u.jira_account_id',
       'u.chatwoot_contact_id',
       'u.ativo',
+      'u.interno',
       's.score',
       's.faixa',
       's.tendencia_7d',
@@ -87,6 +88,7 @@ export async function obterUsuario(db: Banco, id: string) {
       'u.chatwoot_contact_id',
       'u.empresa_id',
       'u.ativo',
+      'u.interno',
       'e.nome as empresa_nome',
       'e.responsavel',
     ])
@@ -179,6 +181,7 @@ export async function listarUsuariosComSaude(db: Banco, f: FiltroUsuarios) {
         'u.telefone',
         'u.email',
         'u.ativo',
+        'u.interno',
         'u.chatwoot_contact_id',
         'u.jira_account_id',
         'u.empresa_id',

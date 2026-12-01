@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { empresaPorNomeContido } from './cadastro.service';
 import { COLUNAS_USUARIOS, lerAtivo, lerCsv, mapearColunas } from './csv';
+import { lerSituacao } from './entrada.service';
 
 describe('lerCsv', () => {
   it('lê o formato exportado (ponto e vírgula, aspas, NULL, BOM, CRLF)', () => {
@@ -44,5 +45,18 @@ describe('empresaPorNomeContido', () => {
   it('ignora nomes curtos demais e grupos sem pista', () => {
     expect(empresaPorNomeContido('Pay day', empresas)).toBeNull();
     expect(empresaPorNomeContido('Grupo qualquer', empresas)).toBeNull();
+  });
+});
+
+describe('lerSituacao', () => {
+  it('ausente não mexe; 0/inativo desativa; o resto ativa', () => {
+    expect(lerSituacao(undefined)).toBeNull();
+    expect(lerSituacao(null)).toBeNull();
+    expect(lerSituacao(0)).toBe(false);
+    expect(lerSituacao('0')).toBe(false);
+    expect(lerSituacao('Inativo')).toBe(false);
+    expect(lerSituacao(false)).toBe(false);
+    expect(lerSituacao(1)).toBe(true);
+    expect(lerSituacao('ativo')).toBe(true);
   });
 });

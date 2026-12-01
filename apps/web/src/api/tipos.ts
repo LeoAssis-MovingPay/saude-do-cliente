@@ -25,6 +25,7 @@ export interface UsuarioLista {
   jira_account_id: string | null;
   chatwoot_contact_id: number | null;
   ativo: boolean;
+  interno: boolean;
   nome: string;
   area: string | null;
   telefone: string | null;
@@ -75,6 +76,7 @@ export interface DetalheUsuario {
     jira_account_id: string | null;
     chatwoot_contact_id: number | null;
     ativo: boolean;
+    interno: boolean;
     empresa_id: string;
     empresa_nome: string;
   };
@@ -95,6 +97,7 @@ export interface SugestaoPendente {
 export interface VisaoGeral {
   faixas: { faixa: Faixa; n: number; media: number }[];
   sugestoes_pendentes: number;
+  pendencias_entrada: number;
 }
 
 export interface EmpresaCadastro {
@@ -120,6 +123,7 @@ export interface UsuarioCadastro {
   jira_account_id: string | null;
   chatwoot_contact_id: number | null;
   ativo: boolean;
+  interno: boolean;
 }
 
 export interface GrupoCadastro {
@@ -137,6 +141,7 @@ export interface UsuarioMonitorado {
   telefone: string | null;
   email: string | null;
   ativo: boolean;
+  interno: boolean;
   chatwoot_contact_id: number | null;
   jira_account_id: string | null;
   empresa_id: string;
@@ -153,4 +158,53 @@ export interface PaginaUsuarios {
   pagina: number;
   limite: number;
   por_faixa: Record<string, number>;
+}
+
+export interface PendenciaCadastro {
+  id: string;
+  tipo: 'empresa' | 'grupo' | 'usuario';
+  ref: string;
+  motivo: string;
+  origem: string;
+  status: 'aberta' | 'resolvida' | 'ignorada';
+  detalhe: {
+    texto?: string;
+    registro?: Record<string, unknown> & {
+      nome?: string | null;
+      telefone?: string | null;
+      email?: string | null;
+    };
+    sugestao?: { id: string; nome: string } | null;
+    empresas_dos_grupos?: { id: string; nome: string }[];
+    empresa_atual?: { id: string; nome: string };
+    empresa_nova?: { id: string; nome: string };
+    usuarios?: { id: string; nome: string; empresa: string }[];
+  };
+  ocorrencias: number;
+  usuario_id: string | null;
+  usuario_nome: string | null;
+  usuario_empresa_id: string | null;
+  usuario_empresa_nome: string | null;
+  usuario_telefone: string | null;
+  usuario_email: string | null;
+  usuario_area: string | null;
+  usuario_jira_account_id: string | null;
+  usuario_chatwoot_contact_id: number | null;
+  usuario_ativo: boolean | null;
+  usuario_interno: boolean | null;
+  grupo_jid: string | null;
+  grupo_nome: string | null;
+  resolucao: string | null;
+  resolvida_por: string | null;
+  resolvida_em: string | null;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+export interface PaginaPendencias {
+  itens: PendenciaCadastro[];
+  total: number;
+  pagina: number;
+  limite: number;
+  por_motivo: Record<string, number>;
 }

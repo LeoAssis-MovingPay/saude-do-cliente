@@ -28,6 +28,10 @@ export function Layout() {
           Sugestões do Grok
           {!!data?.sugestoes_pendentes && <span className="contador">{data.sugestoes_pendentes}</span>}
         </NavLink>
+        <NavLink to="/entrada" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+          Entrada de clientes
+          {!!data?.pendencias_entrada && <span className="contador">{data.pendencias_entrada}</span>}
+        </NavLink>
         <NavLink to="/cadastro" className={({ isActive }) => (isActive ? 'ativo' : '')}>
           Cadastro
         </NavLink>

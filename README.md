@@ -81,7 +81,9 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `GET /saude/mudancas?desde=` | `saude:read` | Quem mudou de faixa |
 | `POST /acoes` | `acoes:write` | Grok registra o que fez no Chatwoot |
 | `GET /motivos` | `saude:read` | Lista oficial de motivos |
-| `POST /cadastro/usuarios/lote`, `POST /cadastro/chatwoot/contatos`, `POST /cadastro/chatwoot/grupos` | `cadastro:write` | Grok cadastra usuários e sincroniza o Chatwoot |
+| `POST /cadastro/entrada` | `cadastro:write` | Rota única de entrada de empresas, grupos e usuários; o que não entra vira pendência ([docs](docs/entrada-de-clientes.md)) |
+| `GET /cadastro/pendencias`, `POST /cadastro/pendencias/resolver`, `POST /cadastro/pendencias/varrer` | `painel:read` / `painel:write` | Tela Entrada de clientes |
+| `POST /cadastro/usuarios/lote`, `POST /cadastro/chatwoot/contatos`, `POST /cadastro/chatwoot/grupos` | `cadastro:write` | Rotas antigas do Grok, mantidas até a migração para `/cadastro/entrada` |
 | `GET/POST/PUT/DELETE /cadastro/empresas\|usuarios` (DELETE exige `{"confirmacao": "<nome>"}`), `PUT /cadastro/grupos/:jid`, `POST /cadastro/importar/*` | `painel:read` / `painel:write` | Tela de cadastro e importação de planilhas |
 | `GET /painel/...`, `GET /sugestoes` | `painel:read` | Telas |
 | `POST /sugestoes/:id/aprovar\|rejeitar`, `POST /painel/atritos`… | `painel:write` | Ações do time |

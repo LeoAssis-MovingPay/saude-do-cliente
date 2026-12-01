@@ -59,7 +59,7 @@ export class PainelController {
   @Get('visao-geral')
   @Escopos('painel:read')
   async visaoGeral() {
-    const [faixas, pendentes] = await Promise.all([
+    const [faixas, pendentes, entrada] = await Promise.all([
       this.db
         .selectFrom('saude_atual')
         .select([
@@ -71,8 +71,13 @@ export class PainelController {
         .groupBy('faixa')
         .execute(),
       sugestoes.contarPendentes(this.db),
+      this.db
+        .selectFrom('pendencias_cadastro')
+        .select(sql<number>`count(*)::int`.as('n'))
+        .where('status', '=', 'aberta')
+        .executeTakeFirst(),
     ]);
-    return { faixas, sugestoes_pendentes: pendentes };
+    return { faixas, sugestoes_pendentes: pendentes, pendencias_entrada: entrada?.n ?? 0 };
   }
 
   @Get('empresas')

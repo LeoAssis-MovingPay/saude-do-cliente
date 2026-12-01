@@ -34,6 +34,25 @@ export interface UsuariosTable {
   jira_account_id: string | null;
   chatwoot_contact_id: number | null;
   ativo: Generated<boolean>;
+  interno: Generated<boolean>;
+  criado_em: CriadoEm;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface PendenciasCadastroTable {
+  id: Generated<string>;
+  tipo: 'empresa' | 'grupo' | 'usuario';
+  ref: string;
+  motivo: string;
+  origem: string;
+  status: Generated<'aberta' | 'resolvida' | 'ignorada'>;
+  detalhe: Json<Record<string, unknown>>;
+  usuario_id: string | null;
+  grupo_jid: string | null;
+  ocorrencias: Generated<number>;
+  resolucao: string | null;
+  resolvida_por: string | null;
+  resolvida_em: Timestamp | null;
   criado_em: CriadoEm;
   atualizado_em: AtualizadoEm;
 }
@@ -232,6 +251,7 @@ export interface DB {
   empresas: EmpresasTable;
   usuarios: UsuariosTable;
   grupos: GruposTable;
+  pendencias_cadastro: PendenciasCadastroTable;
   motivos: MotivosTable;
   lotes_ingestao: LotesIngestaoTable;
   mensagens: MensagensTable;

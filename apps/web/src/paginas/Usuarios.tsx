@@ -153,6 +153,7 @@ export function Usuarios() {
                       <div className="suave" style={{ fontSize: 12 }}>
                         {[u.area, u.telefone].filter(Boolean).join(' · ') || '—'}
                         {!u.ativo && ' · inativo'}
+                        {u.interno && ' · interno'}
                       </div>
                     </td>
                     <td>

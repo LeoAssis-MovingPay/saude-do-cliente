@@ -2,9 +2,12 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from
 import {
   ConfirmacaoExclusao,
   EmpresaEntrada,
+  FiltroPendencias,
   GrupoEntrada,
   ImportacaoCsv,
+  LoteEntrada,
   LoteUsuarios,
+  ResolverPendencias,
   SyncContatosChatwoot,
   SyncGruposChatwoot,
   UsuarioEntrada,
@@ -13,12 +16,47 @@ import { z } from 'zod';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
 import { CadastroService } from './cadastro.service';
+import { EntradaService } from './entrada.service';
 
 const AssociarGrupo = GrupoEntrada.omit({ jid: true });
 
 @Controller('cadastro')
 export class CadastroController {
-  constructor(private readonly service: CadastroService) {}
+  constructor(
+    private readonly service: CadastroService,
+    private readonly entrada: EntradaService,
+  ) {}
+
+  // ---------- Entrada de clientes (rota única) e pendências ----------
+  @Post('entrada')
+  @HttpCode(200)
+  @Escopos('cadastro:write')
+  entradaLote(@Body(new ZodPipe(LoteEntrada)) b: LoteEntrada) {
+    return this.entrada.processar(b);
+  }
+
+  @Get('pendencias')
+  @Escopos('painel:read')
+  pendencias(@Query(new ZodPipe(FiltroPendencias)) f: FiltroPendencias) {
+    return this.entrada.listar(f);
+  }
+
+  @Post('pendencias/resolver')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  resolverPendencias(
+    @Body(new ZodPipe(ResolverPendencias)) b: ResolverPendencias,
+    @ChamadorAtual() c: Chamador,
+  ) {
+    return this.entrada.resolver(b, c.nome);
+  }
+
+  @Post('pendencias/varrer')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  varrerPendencias(@ChamadorAtual() c: Chamador) {
+    return this.entrada.varrer(c.nome);
+  }
 
   // ---------- Empresas ----------
   @Get('empresas')

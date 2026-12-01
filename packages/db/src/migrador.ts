@@ -2,6 +2,7 @@ import { type Kysely, type Migration, type MigrationProvider, Migrator } from 'k
 import * as m0001 from './migracoes/0001_inicial';
 import * as m0002 from './migracoes/0002_cadastro';
 import * as m0003 from './migracoes/0003_nono_digito';
+import * as m0004 from './migracoes/0004_entrada_pendencias';
 
 /**
  * Lista explícita de migrações (funciona igual em ts e no build). Nova migração:
@@ -11,6 +12,7 @@ const MIGRACOES: Record<string, Migration> = {
   '0001_inicial': m0001,
   '0002_cadastro': m0002,
   '0003_nono_digito': m0003,
+  '0004_entrada_pendencias': m0004,
 };
 
 class ProvedorEmCodigo implements MigrationProvider {

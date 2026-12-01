@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { TabEmpresas } from './cadastro/TabEmpresas';
-import { TabGrupos } from './cadastro/TabGrupos';
 import { TabImportar } from './cadastro/TabImportar';
 import { TabUsuarios } from './cadastro/TabUsuarios';
 
 const ABAS = [
   { id: 'empresas', rotulo: 'Empresas', C: TabEmpresas },
   { id: 'usuarios', rotulo: 'Usuários', C: TabUsuarios },
-  { id: 'grupos', rotulo: 'Grupos pendentes', C: TabGrupos },
   { id: 'importar', rotulo: 'Importar planilha', C: TabImportar },
 ] as const;
 
