@@ -1,8 +1,16 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   EmpresaEntrada,
   type GrupoEntrada,
   type JobRecalcularMetricas,
+  type JobRecalcularSaude,
   type ResultadoImportacao,
   type ResultadoSyncContatos,
   type ResultadoSyncGrupos,
@@ -10,6 +18,7 @@ import {
   type SyncGruposChatwoot,
   UsuarioEntrada,
   type UsuarioLote,
+  confirmacaoConfere,
   normalizarNome,
   normalizarTelefone,
 } from '@saude/contracts';
@@ -19,7 +28,7 @@ import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { CONFIG, type Config } from '../../config/config';
-import { BANCO, FILA_METRICAS } from '../../infra/infra.module';
+import { BANCO, FILA_METRICAS, FILA_SAUDE } from '../../infra/infra.module';
 import { COLUNAS_EMPRESAS, COLUNAS_USUARIOS, lerAtivo, lerCsv, mapearColunas } from './csv';
 
 const LIMITE_LISTA = 500;
@@ -78,11 +87,120 @@ export function empresaPorNomeContido(
 
 @Injectable()
 export class CadastroService {
+  private readonly log = new Logger(CadastroService.name);
+
   constructor(
     @Inject(BANCO) private readonly db: Banco,
     @Inject(CONFIG) private readonly config: Config,
     @Inject(FILA_METRICAS) private readonly filaMetricas: Queue<JobRecalcularMetricas>,
+    @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude>,
   ) {}
+
+  // ---------- Exclusão ----------
+
+  /**
+   * Exclui o usuário. O histórico bruto fica: mensagens, atendimentos e tickets dele passam a "sem vínculo"
+   * na mesma empresa (continuam contando para a empresa). Some o score individual e os ajustes manuais dele.
+   */
+  async excluirUsuario(id: string, confirmacao: string, por: string) {
+    const u = await this.db
+      .selectFrom('usuarios')
+      .select(['id', 'nome', 'empresa_id'])
+      .where('id', '=', id)
+      .executeTakeFirst();
+    if (!u) throw new NotFoundException({ erro: 'usuario_nao_encontrado' });
+    if (!confirmacaoConfere(confirmacao, u.nome)) {
+      throw new BadRequestException({
+        erro: 'confirmacao_nao_confere',
+        mensagem: `Digite o nome exatamente como está: ${u.nome}`,
+      });
+    }
+    const dias = await this.db.transaction().execute(async (trx) => {
+      const d = await trx.selectFrom('metricas_diarias').select('dia').where('usuario_id', '=', id).execute();
+      await trx.updateTable('mensagens').set({ usuario_id: null }).where('usuario_id', '=', id).execute();
+      await trx.updateTable('atendimentos').set({ usuario_id: null }).where('usuario_id', '=', id).execute();
+      await trx.updateTable('tickets').set({ usuario_id: null }).where('usuario_id', '=', id).execute();
+      await trx.updateTable('atritos').set({ usuario_id: null }).where('usuario_id', '=', id).execute();
+      await trx.updateTable('notas').set({ usuario_id: null }).where('usuario_id', '=', id).execute();
+      await trx.deleteFrom('ajustes_manuais').where('usuario_id', '=', id).execute();
+      await trx.deleteFrom('metricas_diarias').where('usuario_id', '=', id).execute();
+      await trx
+        .deleteFrom('saude_atual')
+        .where('entidade_tipo', '=', 'usuario')
+        .where('entidade_id', '=', id)
+        .execute();
+      await trx
+        .deleteFrom('saude_snapshots')
+        .where('entidade_tipo', '=', 'usuario')
+        .where('entidade_id', '=', id)
+        .execute();
+      await trx.deleteFrom('usuarios').where('id', '=', id).execute();
+      return d.map((x) => x.dia);
+    });
+    if (dias.length) {
+      await this.filaMetricas.add('recalcular', {
+        pares: dias.map((dia) => ({ empresa_id: u.empresa_id, usuario_id: SEM_VINCULO, dia })),
+      });
+    } else {
+      await this.filaSaude.add('recalcular', { usuarios: [], empresas: [u.empresa_id] });
+    }
+    this.log.warn(`usuário ${u.id} (${u.nome}) excluído por ${por}`);
+    return { ok: true, empresa_id: u.empresa_id };
+  }
+
+  /**
+   * Exclui a empresa e os usuários dela. Mensagens, atendimentos e tickets ficam no banco sem empresa;
+   * grupos voltam para "pendentes"; atritos, notas, ajustes, métricas e histórico de score são apagados.
+   * Para só tirar do painel mantendo o histórico, prefira inativar.
+   */
+  async excluirEmpresa(id: string, confirmacao: string, por: string) {
+    const e = await this.db
+      .selectFrom('empresas')
+      .select(['id', 'nome'])
+      .where('id', '=', id)
+      .executeTakeFirst();
+    if (!e) throw new NotFoundException({ erro: 'empresa_nao_encontrada' });
+    if (!confirmacaoConfere(confirmacao, e.nome)) {
+      throw new BadRequestException({
+        erro: 'confirmacao_nao_confere',
+        mensagem: `Digite o nome exatamente como está: ${e.nome}`,
+      });
+    }
+    const r = await this.db.transaction().execute(async (trx) => {
+      const usuarios = (
+        await trx.selectFrom('usuarios').select('id').where('empresa_id', '=', id).execute()
+      ).map((u) => u.id);
+      await trx
+        .updateTable('mensagens')
+        .set({ empresa_id: null, usuario_id: null })
+        .where('empresa_id', '=', id)
+        .execute();
+      await trx
+        .updateTable('atendimentos')
+        .set({ empresa_id: null, usuario_id: null })
+        .where('empresa_id', '=', id)
+        .execute();
+      await trx
+        .updateTable('tickets')
+        .set({ empresa_id: null, usuario_id: null })
+        .where('empresa_id', '=', id)
+        .execute();
+      await trx.updateTable('grupos').set({ empresa_id: null }).where('empresa_id', '=', id).execute();
+      await trx.updateTable('sugestoes').set({ empresa_id: null }).where('empresa_id', '=', id).execute();
+      await trx.deleteFrom('atritos').where('empresa_id', '=', id).execute();
+      await trx.deleteFrom('ajustes_manuais').where('empresa_id', '=', id).execute();
+      await trx.deleteFrom('notas').where('empresa_id', '=', id).execute();
+      await trx.deleteFrom('metricas_diarias').where('empresa_id', '=', id).execute();
+      const ids = [id, ...usuarios];
+      await trx.deleteFrom('saude_atual').where('entidade_id', 'in', ids).execute();
+      await trx.deleteFrom('saude_snapshots').where('entidade_id', 'in', ids).execute();
+      if (usuarios.length) await trx.deleteFrom('usuarios').where('empresa_id', '=', id).execute();
+      await trx.deleteFrom('empresas').where('id', '=', id).execute();
+      return { usuarios_excluidos: usuarios.length };
+    });
+    this.log.warn(`empresa ${e.id} (${e.nome}) excluída por ${por}, com ${r.usuarios_excluidos} usuários`);
+    return { ok: true, ...r };
+  }
 
   // ---------- Empresas ----------
 

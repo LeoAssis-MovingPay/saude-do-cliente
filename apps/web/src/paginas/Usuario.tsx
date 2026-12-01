@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useUsuario } from '../api/consultas';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { GraficoSaude } from '../componentes/GraficoSaude';
 import { PorQue } from '../componentes/PorQue';
+import { FormUsuario } from '../componentes/cadastro/FormUsuario';
 
 export function Usuario() {
   const { id = '' } = useParams();
   const [dias, setDias] = useState(84);
+  const [editando, setEditando] = useState(false);
+  const navegar = useNavigate();
   const { data, isLoading, error } = useUsuario(id, dias);
   if (isLoading) return <Carregando />;
   if (error || !data) return <Falha erro={error} />;
@@ -27,14 +30,26 @@ export function Usuario() {
             {usuario.area ?? '—'} · {usuario.telefone ?? 'sem telefone'} · {usuario.email ?? 'sem e-mail'}
           </span>
         </div>
-        {saude && (
-          <div className="linha" style={{ alignItems: 'baseline' }}>
-            <span style={{ fontSize: 44, fontWeight: 700 }}>{saude.score}</span>
-            <BadgeFaixa faixa={saude.faixa} />
-            <Tendencia valor={saude.tendencia_7d} />
-          </div>
-        )}
+        <div className="linha" style={{ gap: 20 }}>
+          {saude && (
+            <div className="linha" style={{ alignItems: 'baseline' }}>
+              <span style={{ fontSize: 44, fontWeight: 700 }}>{saude.score}</span>
+              <BadgeFaixa faixa={saude.faixa} />
+              <Tendencia valor={saude.tendencia_7d} />
+            </div>
+          )}
+          <button type="button" className="botao" onClick={() => setEditando(true)}>
+            Editar usuário
+          </button>
+        </div>
       </header>
+      {editando && (
+        <FormUsuario
+          usuario={usuario}
+          aoFechar={() => setEditando(false)}
+          aoExcluir={(empresaId) => navegar(`/empresas/${empresaId}`)}
+        />
+      )}
       <section className="grade" style={{ ['--min' as string]: '380px' }}>
         <GraficoSaude pontos={data.historico} dias={dias} aoMudar={setDias} />
         {saude ? <PorQue saude={saude} /> : <div className="cartao suave">Score ainda não calculado.</div>}

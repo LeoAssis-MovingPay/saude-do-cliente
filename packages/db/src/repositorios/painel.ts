@@ -53,7 +53,20 @@ export async function usuariosDaEmpresa(db: Banco, empresaId: string) {
     .leftJoin('saude_atual as s', (j) =>
       j.onRef('s.entidade_id', '=', 'u.id').on('s.entidade_tipo', '=', 'usuario'),
     )
-    .select(['u.id', 'u.nome', 'u.area', 'u.telefone', 's.score', 's.faixa', 's.tendencia_7d'])
+    .select([
+      'u.id',
+      'u.empresa_id',
+      'u.nome',
+      'u.area',
+      'u.telefone',
+      'u.email',
+      'u.jira_account_id',
+      'u.chatwoot_contact_id',
+      'u.ativo',
+      's.score',
+      's.faixa',
+      's.tendencia_7d',
+    ])
     .where('u.empresa_id', '=', empresaId)
     .where('u.ativo', '=', true)
     .orderBy(sql`s.score ASC NULLS LAST`)
@@ -73,6 +86,7 @@ export async function obterUsuario(db: Banco, id: string) {
       'u.jira_account_id',
       'u.chatwoot_contact_id',
       'u.empresa_id',
+      'u.ativo',
       'e.nome as empresa_nome',
       'e.responsavel',
     ])

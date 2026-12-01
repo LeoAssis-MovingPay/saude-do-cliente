@@ -1,5 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import {
+  ConfirmacaoExclusao,
   EmpresaEntrada,
   GrupoEntrada,
   ImportacaoCsv,
@@ -9,7 +10,7 @@ import {
   UsuarioEntrada,
 } from '@saude/contracts';
 import { z } from 'zod';
-import { Escopos } from '../../comum/auth';
+import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
 import { CadastroService } from './cadastro.service';
 
@@ -38,6 +39,16 @@ export class CadastroController {
     return this.service.atualizarEmpresa(id, e);
   }
 
+  @Delete('empresas/:id')
+  @Escopos('painel:write')
+  excluirEmpresa(
+    @Param('id') id: string,
+    @Body(new ZodPipe(ConfirmacaoExclusao)) b: ConfirmacaoExclusao,
+    @ChamadorAtual() c: Chamador,
+  ) {
+    return this.service.excluirEmpresa(id, b.confirmacao, c.nome);
+  }
+
   // ---------- Usuários ----------
   @Get('usuarios')
   @Escopos('painel:read')
@@ -59,6 +70,16 @@ export class CadastroController {
   @Escopos('painel:write')
   atualizarUsuario(@Param('id') id: string, @Body(new ZodPipe(UsuarioEntrada)) u: UsuarioEntrada) {
     return this.service.atualizarUsuario(id, u);
+  }
+
+  @Delete('usuarios/:id')
+  @Escopos('painel:write')
+  excluirUsuario(
+    @Param('id') id: string,
+    @Body(new ZodPipe(ConfirmacaoExclusao)) b: ConfirmacaoExclusao,
+    @ChamadorAtual() c: Chamador,
+  ) {
+    return this.service.excluirUsuario(id, b.confirmacao, c.nome);
   }
 
   // ---------- Grupos ----------

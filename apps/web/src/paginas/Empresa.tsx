@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useEmpresa } from '../api/consultas';
+import type { UsuarioLista } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { GraficoSaude } from '../componentes/GraficoSaude';
 import { PorQue } from '../componentes/PorQue';
+import { FormEmpresa } from '../componentes/cadastro/FormEmpresa';
+import { FormUsuario } from '../componentes/cadastro/FormUsuario';
 
 const NOME_GRAVIDADE = { alta: 'Alta', media: 'Média', baixa: 'Baixa' } as const;
 
@@ -13,6 +16,9 @@ export function Empresa() {
   const [dias, setDias] = useState(84);
   const [aba, setAba] = useState<'usuarios' | 'atritos'>('usuarios');
   const [busca, setBusca] = useState('');
+  const [editandoEmpresa, setEditandoEmpresa] = useState(false);
+  const [usuarioAberto, setUsuarioAberto] = useState<UsuarioLista | 'novo' | null>(null);
+  const navegar = useNavigate();
   const { data, isLoading, error } = useEmpresa(id, dias);
   if (isLoading) return <Carregando />;
   if (error || !data) return <Falha erro={error} />;
@@ -30,14 +36,34 @@ export function Empresa() {
           <h1>{empresa.nome}</h1>
           <span className="suave">Responsável: {empresa.responsavel ?? '—'}</span>
         </div>
-        {saude && (
-          <div className="linha" style={{ alignItems: 'baseline' }}>
-            <span style={{ fontSize: 48, fontWeight: 700 }}>{saude.score}</span>
-            <BadgeFaixa faixa={saude.faixa} />
-            <Tendencia valor={saude.tendencia_7d} />
-          </div>
-        )}
+        <div className="linha" style={{ gap: 20 }}>
+          {saude && (
+            <div className="linha" style={{ alignItems: 'baseline' }}>
+              <span style={{ fontSize: 48, fontWeight: 700 }}>{saude.score}</span>
+              <BadgeFaixa faixa={saude.faixa} />
+              <Tendencia valor={saude.tendencia_7d} />
+            </div>
+          )}
+          <button type="button" className="botao" onClick={() => setEditandoEmpresa(true)}>
+            Editar empresa
+          </button>
+        </div>
       </header>
+
+      {editandoEmpresa && (
+        <FormEmpresa
+          empresa={empresa}
+          aoFechar={() => setEditandoEmpresa(false)}
+          aoExcluir={() => navegar('/empresas')}
+        />
+      )}
+      {usuarioAberto && (
+        <FormUsuario
+          usuario={usuarioAberto === 'novo' ? undefined : usuarioAberto}
+          empresaId={empresa.id}
+          aoFechar={() => setUsuarioAberto(null)}
+        />
+      )}
 
       <section className="grade" style={{ ['--min' as string]: '380px' }}>
         <GraficoSaude pontos={data.historico} dias={dias} aoMudar={setDias} />
@@ -65,7 +91,7 @@ export function Empresa() {
         </div>
         {aba === 'usuarios' && (
           <div>
-            <div style={{ padding: 16 }}>
+            <div className="linha entre" style={{ padding: 16 }}>
               <input
                 className="campo"
                 type="search"
@@ -74,6 +100,9 @@ export function Empresa() {
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
               />
+              <button type="button" className="botao primario" onClick={() => setUsuarioAberto('novo')}>
+                Novo usuário
+              </button>
             </div>
             <div className="rolagem">
               <table className="tabela">
@@ -83,6 +112,7 @@ export function Empresa() {
                     <th>Área</th>
                     <th>Saúde</th>
                     <th>Tendência</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -105,6 +135,11 @@ export function Empresa() {
                       </td>
                       <td>
                         <Tendencia valor={u.tendencia_7d} />
+                      </td>
+                      <td>
+                        <button type="button" className="botao" onClick={() => setUsuarioAberto(u)}>
+                          Editar
+                        </button>
                       </td>
                     </tr>
                   ))}

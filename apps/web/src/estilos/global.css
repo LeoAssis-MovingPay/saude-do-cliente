@@ -282,3 +282,7 @@ h2 {
 .erro {
   color: var(--risco);
 }
+.botao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

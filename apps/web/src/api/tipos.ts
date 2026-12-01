@@ -20,6 +20,11 @@ export interface EmpresaLista {
 
 export interface UsuarioLista {
   id: string;
+  empresa_id: string;
+  email: string | null;
+  jira_account_id: string | null;
+  chatwoot_contact_id: number | null;
+  ativo: boolean;
   nome: string;
   area: string | null;
   telefone: string | null;
@@ -45,7 +50,15 @@ export interface PontoHistorico {
 }
 
 export interface DetalheEmpresa {
-  empresa: { id: string; nome: string; responsavel: string | null; cnpj: string | null };
+  empresa: {
+    id: string;
+    nome: string;
+    responsavel: string | null;
+    cnpj: string | null;
+    customer_id: string | null;
+    jira_organizacao: string | null;
+    ativo: boolean;
+  };
   saude: SaudeAtual | null;
   usuarios: UsuarioLista[];
   atritos: Atrito[];
@@ -59,6 +72,9 @@ export interface DetalheUsuario {
     area: string | null;
     telefone: string | null;
     email: string | null;
+    jira_account_id: string | null;
+    chatwoot_contact_id: number | null;
+    ativo: boolean;
     empresa_id: string;
     empresa_nome: string;
   };

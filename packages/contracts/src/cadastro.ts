@@ -137,6 +137,14 @@ export const LoteUsuarios = z.object({
 });
 export type LoteUsuarios = z.infer<typeof LoteUsuarios>;
 
+/** Exclusão exige digitar o nome exatamente como está cadastrado (sem diferenciar maiúsculas). */
+export const ConfirmacaoExclusao = z.object({ confirmacao: z.string().trim().min(1).max(200) });
+export type ConfirmacaoExclusao = z.infer<typeof ConfirmacaoExclusao>;
+
+export function confirmacaoConfere(digitado: string, nome: string): boolean {
+  return digitado.trim().toLocaleLowerCase('pt-BR') === nome.trim().toLocaleLowerCase('pt-BR');
+}
+
 // ---------- Sincronização vinda do Grok (Chatwoot) ----------
 
 export const ContatoChatwoot = z.object({

@@ -82,7 +82,7 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `POST /acoes` | `acoes:write` | Grok registra o que fez no Chatwoot |
 | `GET /motivos` | `saude:read` | Lista oficial de motivos |
 | `POST /cadastro/usuarios/lote`, `POST /cadastro/chatwoot/contatos`, `POST /cadastro/chatwoot/grupos` | `cadastro:write` | Grok cadastra usuários e sincroniza o Chatwoot |
-| `GET/POST/PUT /cadastro/empresas\|usuarios`, `PUT /cadastro/grupos/:jid`, `POST /cadastro/importar/*` | `painel:read` / `painel:write` | Tela de cadastro e importação de planilhas |
+| `GET/POST/PUT/DELETE /cadastro/empresas\|usuarios` (DELETE exige `{"confirmacao": "<nome>"}`), `PUT /cadastro/grupos/:jid`, `POST /cadastro/importar/*` | `painel:read` / `painel:write` | Tela de cadastro e importação de planilhas |
 | `GET /painel/...`, `GET /sugestoes` | `painel:read` | Telas |
 | `POST /sugestoes/:id/aprovar\|rejeitar`, `POST /painel/atritos`… | `painel:write` | Ações do time |
 | `GET /saude-do-servico` | público | Health check |

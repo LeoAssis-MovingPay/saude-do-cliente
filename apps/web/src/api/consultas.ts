@@ -110,6 +110,8 @@ function useSalvar<T>(
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [chave] });
       void qc.invalidateQueries({ queryKey: ['empresas'] });
+      void qc.invalidateQueries({ queryKey: ['empresa'] });
+      void qc.invalidateQueries({ queryKey: ['usuario'] });
     },
   });
 }
@@ -148,3 +150,22 @@ export function useImportar() {
     },
   });
 }
+
+function useExcluir(caminho: string, chaveDetalhe: 'empresa' | 'usuario') {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, confirmacao }: { id: string; confirmacao: string }) =>
+      api(`${caminho}/${id}`, { method: 'DELETE', body: JSON.stringify({ confirmacao }) }),
+    onSuccess: (_r, { id }) => {
+      // o detalhe do que foi excluído não existe mais: descarta em vez de recarregar (evita um 404)
+      qc.removeQueries({ queryKey: [chaveDetalhe, id] });
+      // a exclusão mexe em listas, detalhes e contadores: recarrega o resto
+      void qc.invalidateQueries({
+        predicate: (q) => !(q.queryKey[0] === chaveDetalhe && q.queryKey[1] === id),
+      });
+    },
+  });
+}
+
+export const useExcluirEmpresa = () => useExcluir('/cadastro/empresas', 'empresa');
+export const useExcluirUsuario = () => useExcluir('/cadastro/usuarios', 'usuario');
