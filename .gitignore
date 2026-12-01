@@ -6,3 +6,7 @@ coverage/
 *.log
 dump.rdb
 *.timestamp-*.mjs
+
+# planilhas com dados de clientes nunca vão para o git
+*.csv
+!**/exemplos/*.csv
