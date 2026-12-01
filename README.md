@@ -81,6 +81,8 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `GET /saude/mudancas?desde=` | `saude:read` | Quem mudou de faixa |
 | `POST /acoes` | `acoes:write` | Grok registra o que fez no Chatwoot |
 | `GET /motivos` | `saude:read` | Lista oficial de motivos |
+| `POST /cadastro/usuarios/lote`, `POST /cadastro/chatwoot/contatos`, `POST /cadastro/chatwoot/grupos` | `cadastro:write` | Grok cadastra usuários e sincroniza o Chatwoot |
+| `GET/POST/PUT /cadastro/empresas\|usuarios`, `PUT /cadastro/grupos/:jid`, `POST /cadastro/importar/*` | `painel:read` / `painel:write` | Tela de cadastro e importação de planilhas |
 | `GET /painel/...`, `GET /sugestoes` | `painel:read` | Telas |
 | `POST /sugestoes/:id/aprovar\|rejeitar`, `POST /painel/atritos`… | `painel:write` | Ações do time |
 | `GET /saude-do-servico` | público | Health check |
@@ -102,3 +104,4 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 - DSMM "em aberto" = DSMM ligado a ticket do cliente ainda aberto (sem consultar o status do DSMM no Jira).
 - Mensagens recebidas antes de um vínculo aprovado continuam "sem vínculo" (reprocessamento manual por período).
 - Telas de lançamento manual (atrito, nota, ajuste) já têm API; falta a interface.
+- Um telefone aponta para uma única empresa: a mesma pessoa em dois clientes entra sem telefone no segundo (aparece nos avisos da importação).

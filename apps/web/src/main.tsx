@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { Layout } from './componentes/Layout';
+import { Cadastro } from './paginas/Cadastro';
 import { Empresa } from './paginas/Empresa';
 import { Empresas } from './paginas/Empresas';
 import { Sobre } from './paginas/Sobre';
@@ -23,6 +24,7 @@ const rotas = createBrowserRouter([
       { path: '/empresas/:id', element: <Empresa /> },
       { path: '/usuarios/:id', element: <Usuario /> },
       { path: '/sugestoes', element: <Sugestoes /> },
+      { path: '/cadastro', element: <Cadastro /> },
       { path: '/sobre', element: <Sobre /> },
     ],
   },

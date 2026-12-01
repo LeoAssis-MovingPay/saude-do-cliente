@@ -1,6 +1,16 @@
+import type { ResultadoImportacao } from '@saude/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './cliente';
-import type { DetalheEmpresa, DetalheUsuario, EmpresaLista, SugestaoPendente, VisaoGeral } from './tipos';
+import type {
+  DetalheEmpresa,
+  DetalheUsuario,
+  EmpresaCadastro,
+  EmpresaLista,
+  GrupoCadastro,
+  SugestaoPendente,
+  UsuarioCadastro,
+  VisaoGeral,
+} from './tipos';
 
 /** Uma função por recurso: as telas não sabem de URL nem de fetch. */
 export const useVisaoGeral = () =>
@@ -57,5 +67,84 @@ export function useCriarAtrito() {
       ocorrido_em: string;
     }) => api('/painel/atritos', { method: 'POST', body: JSON.stringify(a) }),
     onSuccess: (_d, a) => void qc.invalidateQueries({ queryKey: ['empresa', a.empresa_id] }),
+  });
+}
+
+// ---------- Cadastro ----------
+
+export const useEmpresasCadastro = (busca: string, inativas: boolean) =>
+  useQuery({
+    queryKey: ['cad-empresas', busca, inativas],
+    queryFn: () =>
+      api<EmpresaCadastro[]>(
+        `/cadastro/empresas?${new URLSearchParams({ busca, inativas: String(inativas) })}`,
+      ),
+    placeholderData: (a) => a,
+  });
+
+export const useUsuariosCadastro = (empresaId: string, busca: string) =>
+  useQuery({
+    queryKey: ['cad-usuarios', empresaId, busca],
+    queryFn: () =>
+      api<UsuarioCadastro[]>(`/cadastro/usuarios?${new URLSearchParams({ empresa_id: empresaId, busca })}`),
+    enabled: !!empresaId || busca.length >= 3,
+    placeholderData: (a) => a,
+  });
+
+export const useGruposPendentes = () =>
+  useQuery({
+    queryKey: ['cad-grupos'],
+    queryFn: () => api<GrupoCadastro[]>('/cadastro/grupos?pendentes=true'),
+  });
+
+function useSalvar<T>(
+  chave: string,
+  montar: (v: T) => { caminho: string; metodo: 'POST' | 'PUT'; corpo: unknown },
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: T) => {
+      const m = montar(v);
+      return api(m.caminho, { method: m.metodo, body: JSON.stringify(m.corpo) });
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [chave] });
+      void qc.invalidateQueries({ queryKey: ['empresas'] });
+    },
+  });
+}
+
+export const useSalvarEmpresa = () =>
+  useSalvar<{ id?: string; dados: Record<string, unknown> }>('cad-empresas', ({ id, dados }) =>
+    id
+      ? { caminho: `/cadastro/empresas/${id}`, metodo: 'PUT', corpo: dados }
+      : { caminho: '/cadastro/empresas', metodo: 'POST', corpo: dados },
+  );
+
+export const useSalvarUsuario = () =>
+  useSalvar<{ id?: string; dados: Record<string, unknown> }>('cad-usuarios', ({ id, dados }) =>
+    id
+      ? { caminho: `/cadastro/usuarios/${id}`, metodo: 'PUT', corpo: dados }
+      : { caminho: '/cadastro/usuarios', metodo: 'POST', corpo: dados },
+  );
+
+export const useAssociarGrupo = () =>
+  useSalvar<{ jid: string; empresa_id: string; nome: string | null }>('cad-grupos', (g) => ({
+    caminho: `/cadastro/grupos/${encodeURIComponent(g.jid)}`,
+    metodo: 'PUT',
+    corpo: { empresa_id: g.empresa_id, nome: g.nome },
+  }));
+
+export function useImportar() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tipo, csv, simular }: { tipo: 'empresas' | 'usuarios'; csv: string; simular: boolean }) =>
+      api<ResultadoImportacao>(`/cadastro/importar/${tipo}`, {
+        method: 'POST',
+        body: JSON.stringify({ csv, simular }),
+      }),
+    onSuccess: (r) => {
+      if (!r.simulado) void qc.invalidateQueries();
+    },
   });
 }

@@ -4,6 +4,7 @@ export * from './sugestoes';
 export * from './ingestao';
 export * from './saude';
 export * from './acoes';
+export * from './cadastro';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {
@@ -27,5 +28,6 @@ export type Escopo =
   | 'sugestoes:write'
   | 'saude:read'
   | 'acoes:write'
+  | 'cadastro:write'
   | 'painel:read'
   | 'painel:write';

@@ -28,8 +28,9 @@ export async function resolverGrupos(db: Banco, jids: string[]): Promise<Map<str
     .selectFrom('grupos')
     .select(['jid', 'empresa_id'])
     .where('jid', 'in', unicos)
+    .where('empresa_id', 'is not', null)
     .execute();
-  return new Map(linhas.map((l) => [l.jid, l.empresa_id]));
+  return new Map(linhas.map((l) => [l.jid, l.empresa_id as string]));
 }
 
 export interface SolicitanteJira {

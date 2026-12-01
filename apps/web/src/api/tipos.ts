@@ -80,3 +80,36 @@ export interface VisaoGeral {
   faixas: { faixa: Faixa; n: number; media: number }[];
   sugestoes_pendentes: number;
 }
+
+export interface EmpresaCadastro {
+  id: string;
+  customer_id: string | null;
+  nome: string;
+  cnpj: string | null;
+  responsavel: string | null;
+  jira_organizacao: string | null;
+  ativo: boolean;
+  usuarios: number;
+  grupos: number;
+}
+
+export interface UsuarioCadastro {
+  id: string;
+  empresa_id: string;
+  empresa_nome: string;
+  nome: string;
+  area: string | null;
+  telefone: string | null;
+  email: string | null;
+  jira_account_id: string | null;
+  chatwoot_contact_id: number | null;
+  ativo: boolean;
+}
+
+export interface GrupoCadastro {
+  jid: string;
+  nome: string | null;
+  empresa_id: string | null;
+  empresa_nome: string | null;
+  criado_em: string;
+}

@@ -98,3 +98,23 @@ Invoke-RestMethod "http://localhost:3000/api/v1/saude/lookup?telefone=%2B5511999
 `localhost:3000` só existe na sua máquina. Se o Grok roda em outro lugar, ele precisa do IP da sua máquina na rede
 (`ipconfig`) ou, de preferência, da API num servidor da empresa. Para servidor, o mesmo `docker compose up -d`
 funciona em qualquer Linux com Docker.
+
+## Carga inicial do cadastro
+
+Depois de atualizar o código (`docker compose up -d --build`), o banco ganha a migração `0002_cadastro` sozinho.
+
+**Empresas (pela tela):** painel → Cadastro → Importar planilha → Empresas → escolha o CSV → Simular → Gravar.
+
+**Ou pelo terminal**, com o CSV na pasta do projeto:
+
+```powershell
+docker compose run --rm -v ${PWD}:/dados api node dist/scripts/importar-csv.js empresas /dados/empresas.csv
+docker compose run --rm -v ${PWD}:/dados api node dist/scripts/importar-csv.js empresas /dados/empresas.csv --gravar
+```
+
+O primeiro comando só simula; o segundo grava. Importar de novo atualiza pelo `customers_id`, sem duplicar.
+O mesmo vale para `usuarios` (CSV com `nome;email;celular;customers_id;situacao`).
+
+**Grok:** para ele cadastrar usuários e sincronizar contatos e grupos do Chatwoot, o token dele precisa do escopo
+`cadastro:write`. Não precisa gerar outro token: no `.env`, acrescente `"cadastro:write"` na lista `escopos` da entrada
+`"nome":"grok"` e rode `docker compose up -d`.

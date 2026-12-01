@@ -25,6 +25,9 @@ export function Layout() {
           Sugestões do Grok
           {!!data?.sugestoes_pendentes && <span className="contador">{data.sugestoes_pendentes}</span>}
         </NavLink>
+        <NavLink to="/cadastro" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+          Cadastro
+        </NavLink>
         <span className="nav-secao">Ajuda</span>
         <NavLink to="/sobre" className={({ isActive }) => (isActive ? 'ativo' : '')}>
           Como o score funciona

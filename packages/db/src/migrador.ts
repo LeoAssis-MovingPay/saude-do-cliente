@@ -1,5 +1,6 @@
 import { type Kysely, type Migration, type MigrationProvider, Migrator } from 'kysely';
 import * as m0001 from './migracoes/0001_inicial';
+import * as m0002 from './migracoes/0002_cadastro';
 
 /**
  * Lista explícita de migrações (funciona igual em ts e no build). Nova migração:
@@ -7,6 +8,7 @@ import * as m0001 from './migracoes/0001_inicial';
  */
 const MIGRACOES: Record<string, Migration> = {
   '0001_inicial': m0001,
+  '0002_cadastro': m0002,
 };
 
 class ProvedorEmCodigo implements MigrationProvider {

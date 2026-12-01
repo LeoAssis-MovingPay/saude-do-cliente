@@ -14,12 +14,14 @@ export const SEM_VINCULO = '_sem_vinculo';
 
 export interface EmpresasTable {
   id: Generated<string>;
+  customer_id: string | null;
   nome: string;
   cnpj: string | null;
   responsavel: string | null;
   jira_organizacao: string | null;
   ativo: Generated<boolean>;
   criado_em: CriadoEm;
+  atualizado_em: AtualizadoEm;
 }
 
 export interface UsuariosTable {
@@ -33,13 +35,16 @@ export interface UsuariosTable {
   chatwoot_contact_id: number | null;
   ativo: Generated<boolean>;
   criado_em: CriadoEm;
+  atualizado_em: AtualizadoEm;
 }
 
 export interface GruposTable {
   jid: string;
-  empresa_id: string;
+  empresa_id: string | null;
   nome: string | null;
+  chatwoot_conversation_id: number | null;
   criado_em: CriadoEm;
+  atualizado_em: AtualizadoEm;
 }
 
 export interface MotivosTable {

@@ -3,6 +3,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { GuardaTokens } from './comum/auth';
 import { InfraModule } from './infra/infra.module';
 import { AcoesController } from './modulos/acoes/acoes.controller';
+import { CadastroController } from './modulos/cadastro/cadastro.controller';
+import { CadastroService } from './modulos/cadastro/cadastro.service';
 import { IngestaoController } from './modulos/ingestao/ingestao.controller';
 import { IngestaoService } from './modulos/ingestao/ingestao.service';
 import { MotivosController } from './modulos/painel/motivos.controller';
@@ -28,12 +30,14 @@ import { SugestoesService } from './modulos/sugestoes/sugestoes.service';
     AcoesController,
     PainelController,
     MotivosController,
+    CadastroController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: GuardaTokens },
     IngestaoService,
     SaudeService,
     SugestoesService,
+    CadastroService,
   ],
 })
 export class AppModule {}

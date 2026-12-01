@@ -68,3 +68,26 @@ describe('contratos do Grok', () => {
     expect(telefoneDeJid('120363xxxx@g.us')).toBeNull();
   });
 });
+
+import { normalizarNome, normalizarTelefone } from './index';
+
+describe('normalizarTelefone', () => {
+  it.each([
+    ['(11) 99999-0001', '+5511999990001'],
+    ['11999990001', '+5511999990001'],
+    ['011999990001', '+5511999990001'],
+    ['5511999990001', '+5511999990001'],
+    ['+55 11 99999-0001', '+5511999990001'],
+    ['5511999990001@s.whatsapp.net', '+5511999990001'],
+    ['1133334444', '+551133334444'],
+    ['NULL', null],
+    ['850', null],
+    ['', null],
+  ])('%s → %s', (entrada, esperado) => {
+    expect(normalizarTelefone(entrada === 'NULL' ? null : entrada)).toBe(esperado);
+  });
+
+  it('normaliza nomes para comparação', () => {
+    expect(normalizarNome('  Alfa Páy | Suporte ')).toBe('alfa pay suporte');
+  });
+});

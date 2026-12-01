@@ -31,6 +31,8 @@ export const SugestaoVinculo = z.object({
   conversa_id: z.string().optional(),
   nome_sugerido: z.string().max(120).optional(),
   area_sugerida: z.string().max(80).optional(),
+  chatwoot_contact_id: z.number().int().positive().optional(),
+  email: z.string().max(200).optional(),
 });
 
 export const SugestaoMotivo = z.object({

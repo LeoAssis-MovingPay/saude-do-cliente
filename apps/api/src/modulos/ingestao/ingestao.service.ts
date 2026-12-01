@@ -44,6 +44,23 @@ export class IngestaoService {
 
     const m = mapearWhatsapp(lote, mapaTel, mapaGrupos, motivos, this.config.FUSO);
 
+    // grupos que o painel ainda não conhece ficam pendentes para alguém associar na tela de cadastro
+    const gruposNovos = lote.conversas.filter((c) => c.tipo === 'grupo' && !mapaGrupos.has(c.conversa_id));
+    if (gruposNovos.length) {
+      await this.db
+        .insertInto('grupos')
+        .values(
+          gruposNovos.map((c) => ({
+            jid: c.conversa_id,
+            nome: c.nome ?? null,
+            empresa_id: null,
+            chatwoot_conversation_id: c.chatwoot_conversation_id ?? null,
+          })),
+        )
+        .onConflict((oc) => oc.column('jid').doNothing())
+        .execute();
+    }
+
     const novas = await this.db.transaction().execute(async (trx) => {
       await ingestao.upsertAtendimentos(trx, m.atendimentos);
       const n = await ingestao.inserirMensagens(trx, m.mensagens);
