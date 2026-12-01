@@ -1,0 +1,82 @@
+import type { ComponenteScore, Faixa } from '@saude/contracts';
+
+export interface SaudeAtual {
+  score: number;
+  faixa: Faixa;
+  tendencia_7d: number;
+  componentes: ComponenteScore[];
+  calculado_em: string;
+}
+
+export interface EmpresaLista {
+  id: string;
+  nome: string;
+  responsavel: string | null;
+  score: number | null;
+  faixa: Faixa | null;
+  tendencia_7d: number | null;
+  usuarios: number;
+}
+
+export interface UsuarioLista {
+  id: string;
+  nome: string;
+  area: string | null;
+  telefone: string | null;
+  score: number | null;
+  faixa: Faixa | null;
+  tendencia_7d: number | null;
+}
+
+export interface Atrito {
+  id: string;
+  titulo: string;
+  gravidade: 'baixa' | 'media' | 'alta';
+  descricao: string | null;
+  ocorrido_em: string;
+  resolvido_em: string | null;
+  origem: 'manual' | 'grok';
+  criado_por: string;
+}
+
+export interface PontoHistorico {
+  dia: string;
+  score: number;
+}
+
+export interface DetalheEmpresa {
+  empresa: { id: string; nome: string; responsavel: string | null; cnpj: string | null };
+  saude: SaudeAtual | null;
+  usuarios: UsuarioLista[];
+  atritos: Atrito[];
+  historico: PontoHistorico[];
+}
+
+export interface DetalheUsuario {
+  usuario: {
+    id: string;
+    nome: string;
+    area: string | null;
+    telefone: string | null;
+    email: string | null;
+    empresa_id: string;
+    empresa_nome: string;
+  };
+  saude: SaudeAtual | null;
+  historico: PontoHistorico[];
+}
+
+export interface SugestaoPendente {
+  id: string;
+  tipo: 'atrito' | 'vinculo' | 'motivo';
+  confianca: number | null;
+  payload: Record<string, unknown>;
+  criada_em: string;
+  empresa_id: string | null;
+  empresa_nome: string | null;
+}
+
+export interface VisaoGeral {
+  faixas: { faixa: Faixa; n: number; media: number }[];
+  sugestoes_pendentes: number;
+}

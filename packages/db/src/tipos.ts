@@ -1,0 +1,253 @@
+import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely';
+
+/**
+ * Tipos das tabelas, espelhando as migrações. Ao criar uma migração, atualize aqui.
+ * (Opcional: gerar com kysely-codegen a partir de um banco migrado.)
+ */
+
+type Timestamp = ColumnType<Date, Date | string, Date | string>;
+type CriadoEm = ColumnType<Date, Date | string | undefined, never>;
+type AtualizadoEm = ColumnType<Date, Date | string | undefined, Date | string>;
+type Json<T = unknown> = ColumnType<T, string | T, string | T>;
+
+export const SEM_VINCULO = '_sem_vinculo';
+
+export interface EmpresasTable {
+  id: Generated<string>;
+  nome: string;
+  cnpj: string | null;
+  responsavel: string | null;
+  jira_organizacao: string | null;
+  ativo: Generated<boolean>;
+  criado_em: CriadoEm;
+}
+
+export interface UsuariosTable {
+  id: Generated<string>;
+  empresa_id: string;
+  nome: string;
+  area: string | null;
+  telefone: string | null;
+  email: string | null;
+  jira_account_id: string | null;
+  chatwoot_contact_id: number | null;
+  ativo: Generated<boolean>;
+  criado_em: CriadoEm;
+}
+
+export interface GruposTable {
+  jid: string;
+  empresa_id: string;
+  nome: string | null;
+  criado_em: CriadoEm;
+}
+
+export interface MotivosTable {
+  codigo: string;
+  descricao: string;
+  ativo: Generated<boolean>;
+}
+
+export interface LotesIngestaoTable {
+  lote_id: string;
+  fonte: 'whatsapp' | 'jira';
+  recebido_em: CriadoEm;
+  resumo: Json;
+}
+
+export interface MensagensTable {
+  msg_id: string;
+  enviada_em: Timestamp;
+  conversa_id: string;
+  atendimento_ref: string;
+  telefone: string;
+  lado: 'cliente' | 'suporte';
+  usuario_id: string | null;
+  empresa_id: string | null;
+  responde_a: string | null;
+  recebido_em: CriadoEm;
+}
+
+export interface AtendimentosTable {
+  atendimento_ref: string;
+  conversa_id: string;
+  chatwoot_conversation_id: number | null;
+  empresa_id: string | null;
+  usuario_id: string | null;
+  motivo: string;
+  motivo_confianca: number | null;
+  resumo: string | null;
+  status: 'aberto' | 'resolvido';
+  inicio_em: Timestamp | null;
+  primeira_resposta_em: Timestamp | null;
+  primeira_resposta_seg: number | null;
+  mensagens_cliente: Generated<number>;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface TicketsTable {
+  chave: string;
+  empresa_id: string | null;
+  usuario_id: string | null;
+  resumo: string | null;
+  prioridade: 'critica' | 'alta' | 'media' | 'baixa';
+  status: 'aberto' | 'aguardando_cliente' | 'resolvido' | 'cancelado';
+  criado_em: Timestamp;
+  primeira_resposta_em: Timestamp | null;
+  resolvido_em: Timestamp | null;
+  reaberturas: Generated<number>;
+  dsmm_vinculados: Generated<string[]>;
+  motivo: string | null;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface SugestoesTable {
+  id: Generated<string>;
+  chave: string;
+  tipo: 'atrito' | 'vinculo' | 'motivo';
+  status: Generated<'pendente' | 'aprovada' | 'rejeitada'>;
+  empresa_id: string | null;
+  confianca: number | null;
+  payload: Json;
+  criada_em: CriadoEm;
+  decidida_em: Timestamp | null;
+  decidida_por: string | null;
+}
+
+export interface AtritosTable {
+  id: Generated<string>;
+  empresa_id: string;
+  usuario_id: string | null;
+  tipo: string;
+  gravidade: 'baixa' | 'media' | 'alta';
+  titulo: string;
+  descricao: string | null;
+  referencia: string | null;
+  ocorrido_em: Timestamp;
+  resolvido_em: Timestamp | null;
+  origem: 'manual' | 'grok';
+  sugestao_id: string | null;
+  criado_por: string;
+  criado_em: CriadoEm;
+}
+
+export interface AjustesManuaisTable {
+  id: Generated<string>;
+  empresa_id: string;
+  usuario_id: string | null;
+  valor: number;
+  nota: string;
+  criado_por: string;
+  criado_em: CriadoEm;
+}
+
+export interface NotasTable {
+  id: Generated<string>;
+  empresa_id: string;
+  usuario_id: string | null;
+  texto: string;
+  autor: string;
+  criado_em: CriadoEm;
+}
+
+export interface MetricasDiariasTable {
+  empresa_id: string;
+  usuario_id: string;
+  dia: ColumnType<string, string, string>;
+  mensagens_cliente: Generated<number>;
+  atendimentos: Generated<number>;
+  tickets_criados: Generated<number>;
+  soma_primeira_resposta_seg: Generated<number>;
+  n_primeira_resposta: Generated<number>;
+  motivos: Json<Record<string, number>>;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface ConfigScoreTable {
+  versao: string;
+  config: Json;
+  ativa: Generated<boolean>;
+  criada_em: CriadoEm;
+}
+
+export type EntidadeTipo = 'empresa' | 'usuario';
+
+export interface ContextoSaude {
+  temCriticoAberto?: boolean;
+  temAtritoAltoAtivo?: boolean;
+  motivoPrincipal?: string | null;
+}
+
+export interface SaudeSnapshotsTable {
+  entidade_tipo: EntidadeTipo;
+  entidade_id: string;
+  calculado_em: Timestamp;
+  score: number;
+  faixa: string;
+  componentes: Json;
+  versao_regras: string;
+}
+
+export interface SaudeAtualTable {
+  entidade_tipo: EntidadeTipo;
+  entidade_id: string;
+  score: number;
+  faixa: string;
+  faixa_anterior: string | null;
+  tendencia_7d: Generated<number>;
+  componentes: Json;
+  contexto: Json<ContextoSaude>;
+  versao_regras: string;
+  calculado_em: Timestamp;
+  faixa_mudou_em: Timestamp | null;
+}
+
+export interface AcoesTable {
+  chave: string;
+  tipo: string;
+  chatwoot_conversation_id: number | null;
+  empresa_id: string | null;
+  usuario_id: string | null;
+  de: Json | null;
+  para: Json | null;
+  baseado_em_score: number | null;
+  resultado: 'ok' | 'erro';
+  erro: string | null;
+  executado_em: Timestamp;
+  registrado_em: CriadoEm;
+}
+
+export interface RelatoriosSemanaisTable {
+  semana: string;
+  resumo: string;
+  gerado_em: CriadoEm;
+}
+
+export interface DB {
+  empresas: EmpresasTable;
+  usuarios: UsuariosTable;
+  grupos: GruposTable;
+  motivos: MotivosTable;
+  lotes_ingestao: LotesIngestaoTable;
+  mensagens: MensagensTable;
+  atendimentos: AtendimentosTable;
+  tickets: TicketsTable;
+  sugestoes: SugestoesTable;
+  atritos: AtritosTable;
+  ajustes_manuais: AjustesManuaisTable;
+  notas: NotasTable;
+  metricas_diarias: MetricasDiariasTable;
+  config_score: ConfigScoreTable;
+  saude_snapshots: SaudeSnapshotsTable;
+  saude_atual: SaudeAtualTable;
+  acoes: AcoesTable;
+  relatorios_semanais: RelatoriosSemanaisTable;
+}
+
+export type Empresa = Selectable<EmpresasTable>;
+export type Usuario = Selectable<UsuariosTable>;
+export type NovaEmpresa = Insertable<EmpresasTable>;
+export type NovoUsuario = Insertable<UsuariosTable>;
+export type AtualizacaoUsuario = Updateable<UsuariosTable>;
+export type Atrito = Selectable<AtritosTable>;
+export type SaudeAtual = Selectable<SaudeAtualTable>;

@@ -1,0 +1,39 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { GuardaTokens } from './comum/auth';
+import { InfraModule } from './infra/infra.module';
+import { AcoesController } from './modulos/acoes/acoes.controller';
+import { IngestaoController } from './modulos/ingestao/ingestao.controller';
+import { IngestaoService } from './modulos/ingestao/ingestao.service';
+import { MotivosController } from './modulos/painel/motivos.controller';
+import { PainelController } from './modulos/painel/painel.controller';
+import { SaudeController } from './modulos/saude/saude.controller';
+import { SaudeService } from './modulos/saude/saude.service';
+import { SistemaController } from './modulos/sistema/sistema.controller';
+import { SugestoesController } from './modulos/sugestoes/sugestoes.controller';
+import { SugestoesService } from './modulos/sugestoes/sugestoes.service';
+
+/**
+ * Para adicionar um módulo: crie a pasta em `modulos/`, com controller + service,
+ * e registre aqui. Regra: controller valida e delega; regra de negócio fica no service
+ * ou no @saude/score-engine; SQL fica no @saude/db.
+ */
+@Module({
+  imports: [InfraModule],
+  controllers: [
+    SistemaController,
+    IngestaoController,
+    SaudeController,
+    SugestoesController,
+    AcoesController,
+    PainelController,
+    MotivosController,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: GuardaTokens },
+    IngestaoService,
+    SaudeService,
+    SugestoesService,
+  ],
+})
+export class AppModule {}

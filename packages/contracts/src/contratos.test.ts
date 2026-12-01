@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { LookupQuery, LoteWhatsapp, Sugestao, telefoneDeJid } from './index';
+
+describe('contratos do Grok', () => {
+  it('aceita o lote de WhatsApp do documento do Grok', () => {
+    const r = LoteWhatsapp.safeParse({
+      lote_id: 'grok-2026-11-30-whatsapp',
+      conversas: [
+        {
+          conversa_id: '120363xxxx@g.us',
+          chatwoot_conversation_id: 99812,
+          tipo: 'grupo',
+          participantes: [
+            { telefone: '+5511999990001', lado: 'cliente' },
+            { telefone: '+5511999990099', lado: 'suporte' },
+          ],
+          atendimentos: [
+            {
+              atendimento_ref: '120363xxxx@g.us#2026-11-30T17:42',
+              motivo: 'repasse',
+              mensagens: [
+                { msg_id: '3EB0A1', telefone: '+5511999990001', enviada_em: '2026-11-30T17:42:10-03:00' },
+                {
+                  msg_id: '3EB0B2',
+                  telefone: '+5511999990099',
+                  enviada_em: '2026-11-30T19:52:40-03:00',
+                  responde_a: '3EB0A1',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('recusa telefone fora de E.164', () => {
+    const r = LoteWhatsapp.safeParse({
+      lote_id: 'x-1',
+      conversas: [
+        { conversa_id: 'abc', tipo: 'direta', participantes: [{ telefone: '11999990001', lado: 'cliente' }] },
+      ],
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('recusa atrito com confiança abaixo de 0.6', () => {
+    const r = Sugestao.safeParse({
+      tipo: 'atrito',
+      chave: 'atrito:x',
+      gravidade: 'alta',
+      titulo: 'Ameaçou sair',
+      evidencia: { trecho: '...' },
+      confianca: 0.4,
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('lookup exige exatamente um identificador', () => {
+    expect(LookupQuery.safeParse({}).success).toBe(false);
+    expect(LookupQuery.safeParse({ telefone: '+5511999990001', grupo_jid: 'x@g.us' }).success).toBe(false);
+    expect(LookupQuery.safeParse({ chatwoot_contact_id: '4821' }).success).toBe(true);
+  });
+
+  it('converte remoteJid da Evolution', () => {
+    expect(telefoneDeJid('5511999990001@s.whatsapp.net')).toBe('+5511999990001');
+    expect(telefoneDeJid('120363xxxx@g.us')).toBeNull();
+  });
+});

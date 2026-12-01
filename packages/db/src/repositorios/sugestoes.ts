@@ -1,0 +1,74 @@
+import { sql } from 'kysely';
+import type { Banco } from '../conexao';
+
+export interface NovaSugestao {
+  chave: string;
+  tipo: 'atrito' | 'vinculo' | 'motivo';
+  empresa_id: string | null;
+  confianca: number | null;
+  payload: unknown;
+}
+
+/** Insere sugestões; a mesma chave nunca entra duas vezes (inclusive se já foi rejeitada). */
+export async function inserirSugestoes(
+  db: Banco,
+  itens: NovaSugestao[],
+): Promise<{ novas: number; duplicadas: number }> {
+  if (itens.length === 0) return { novas: 0, duplicadas: 0 };
+  const r = await db
+    .insertInto('sugestoes')
+    .values(itens.map((i) => ({ ...i, payload: JSON.stringify(i.payload) })))
+    .onConflict((oc) => oc.column('chave').doNothing())
+    .returning('id')
+    .execute();
+  return { novas: r.length, duplicadas: itens.length - r.length };
+}
+
+export async function listarPendentes(db: Banco, limite = 100, tipo?: string) {
+  return db
+    .selectFrom('sugestoes')
+    .leftJoin('empresas', 'empresas.id', 'sugestoes.empresa_id')
+    .select([
+      'sugestoes.id',
+      'sugestoes.chave',
+      'sugestoes.tipo',
+      'sugestoes.confianca',
+      'sugestoes.payload',
+      'sugestoes.criada_em',
+      'sugestoes.empresa_id',
+      'empresas.nome as empresa_nome',
+    ])
+    .where('sugestoes.status', '=', 'pendente')
+    .$if(!!tipo, (q) => q.where('sugestoes.tipo', '=', tipo as 'atrito'))
+    .orderBy('sugestoes.criada_em')
+    .limit(limite)
+    .execute();
+}
+
+export async function contarPendentes(db: Banco): Promise<number> {
+  const r = await db
+    .selectFrom('sugestoes')
+    .select(sql<number>`count(*)::int`.as('n'))
+    .where('status', '=', 'pendente')
+    .executeTakeFirstOrThrow();
+  return r.n;
+}
+
+export async function obterSugestao(db: Banco, id: string) {
+  return db.selectFrom('sugestoes').selectAll().where('id', '=', id).executeTakeFirst();
+}
+
+export async function decidirSugestao(
+  db: Banco,
+  id: string,
+  status: 'aprovada' | 'rejeitada',
+  por: string,
+): Promise<boolean> {
+  const r = await db
+    .updateTable('sugestoes')
+    .set({ status, decidida_em: new Date(), decidida_por: por })
+    .where('id', '=', id)
+    .where('status', '=', 'pendente')
+    .executeTakeFirst();
+  return Number(r.numUpdatedRows) === 1;
+}

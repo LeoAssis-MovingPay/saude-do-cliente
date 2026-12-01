@@ -1,0 +1,31 @@
+export * from './comum';
+export * from './motivos';
+export * from './sugestoes';
+export * from './ingestao';
+export * from './saude';
+export * from './acoes';
+
+/** Nomes das filas e jobs compartilhados entre API e worker. */
+export const FILAS = {
+  metricas: 'metricas',
+  saude: 'saude',
+  manutencao: 'manutencao',
+} as const;
+
+export interface JobRecalcularMetricas {
+  /** Trios empresa + usuário (ou "_sem_vinculo") + dia (YYYY-MM-DD, America/Sao_Paulo) afetados por uma ingestão. */
+  pares: { empresa_id: string; usuario_id: string; dia: string }[];
+}
+
+export interface JobRecalcularSaude {
+  usuarios: string[];
+  empresas: string[];
+}
+
+export type Escopo =
+  | 'ingest:write'
+  | 'sugestoes:write'
+  | 'saude:read'
+  | 'acoes:write'
+  | 'painel:read'
+  | 'painel:write';

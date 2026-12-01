@@ -1,0 +1,66 @@
+import { Link } from 'react-router-dom';
+import type { SaudeAtual } from '../api/tipos';
+
+/** "Por que está em N": cada componente do score com a barra do quanto já pesa perto do limite. */
+export function PorQue({ saude }: { saude: SaudeAtual }) {
+  return (
+    <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="linha entre">
+        <h2>Por que está em {saude.score}</h2>
+        <Link to="/sobre" style={{ fontSize: 13 }}>
+          Como é calculado
+        </Link>
+      </div>
+      <div className="linha entre suave">
+        <span>Ponto de partida</span>
+        <strong style={{ color: 'var(--texto)' }}>100</strong>
+      </div>
+      {saude.componentes.length === 0 && <p className="suave">Nenhum sinal negativo.</p>}
+      {saude.componentes.map((c) => (
+        <div
+          key={c.regra}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 110px 44px',
+            gap: 12,
+            alignItems: 'center',
+            padding: '6px 0',
+            borderTop: '1px solid #f2f4f7',
+          }}
+        >
+          <span>
+            <div>{c.texto}</div>
+            <div className="suave" style={{ fontSize: 12 }}>
+              {c.fonte} · máx. {c.pontos < 0 ? '+' : '−'}
+              {c.maximo}
+            </div>
+          </span>
+          <span
+            style={{
+              height: 6,
+              background: '#f2f4f7',
+              borderRadius: 3,
+              display: 'flex',
+              justifyContent: 'flex-end',
+            }}
+          >
+            <span
+              style={{
+                width: `${Math.min(100, (Math.abs(c.pontos) / c.maximo) * 100)}%`,
+                background: c.pontos < 0 ? '#12b76a' : '#d92d20',
+                borderRadius: 3,
+              }}
+            />
+          </span>
+          <strong style={{ color: c.pontos < 0 ? '#067647' : 'var(--risco)', textAlign: 'right' }}>
+            {c.pontos < 0 ? `+${-c.pontos}` : `−${c.pontos}`}
+          </strong>
+        </div>
+      ))}
+      <div className="linha entre" style={{ paddingTop: 6 }}>
+        <strong>Score atual</strong>
+        <strong>{saude.score}</strong>
+      </div>
+    </section>
+  );
+}
