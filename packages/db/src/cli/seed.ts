@@ -1,5 +1,6 @@
 import { MOTIVOS_PADRAO } from '@saude/contracts';
 import { criarBanco } from '../conexao';
+import { carregarEnvLocal } from '../env-local';
 
 /**
  * Carga inicial: motivos oficiais. Com `--demo`, cria empresas e usuários fictícios para testar localmente.
@@ -7,6 +8,7 @@ import { criarBanco } from '../conexao';
  *      pnpm db:seed -- --demo  (motivos + dados de exemplo)
  */
 async function main() {
+  carregarEnvLocal();
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL não definida');
   const db = criarBanco({ url, maxConexoes: 1, aplicacao: 'seed' });
@@ -20,7 +22,7 @@ async function main() {
     .execute();
   console.log(`motivos: ${MOTIVOS_PADRAO.length}`);
 
-  if (process.argv.includes('--demo')) {
+  if (process.argv.includes('--demo') || process.env.SEED_DEMO === '1') {
     const empresas = [
       { id: 'emp_alfapay', nome: 'Alfa Pay', responsavel: 'Ana', jira_organizacao: 'Alfa Pay' },
       { id: 'emp_deltacard', nome: 'Delta Card', responsavel: 'Bruno', jira_organizacao: 'Delta Card' },

@@ -1,7 +1,9 @@
 import { criarBanco } from '../conexao';
+import { carregarEnvLocal } from '../env-local';
 import { migrarParaUltima } from '../migrador';
 
 async function main() {
+  carregarEnvLocal();
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL não definida');
   const db = criarBanco({ url, maxConexoes: 1, aplicacao: 'migracoes' });

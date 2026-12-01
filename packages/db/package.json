@@ -9,7 +9,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "migrate": "tsx src/cli/migrar.ts",
-    "seed": "tsx src/cli/seed.ts"
+    "seed": "tsx src/cli/seed.ts",
+    "migrate:prod": "node dist/cli/migrar.js",
+    "seed:prod": "node dist/cli/seed.js"
   },
   "dependencies": {
     "kysely": "^0.27.5",
@@ -22,5 +24,6 @@
     "tsx": "^4.19.2",
     "vitest": "^2.1.8",
     "typescript": "^5.7.2"
-  }
+  },
+  "files": ["dist"]
 }

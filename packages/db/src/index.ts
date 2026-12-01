@@ -1,3 +1,4 @@
+export { carregarEnvLocal } from './env-local';
 export * from './conexao';
 export * from './tipos';
 export { migrarParaUltima } from './migrador';

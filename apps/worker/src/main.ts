@@ -1,5 +1,5 @@
 import { FILAS, type JobRecalcularMetricas, type JobRecalcularSaude } from '@saude/contracts';
-import { criarBanco } from '@saude/db';
+import { carregarEnvLocal, criarBanco } from '@saude/db';
 import { Queue, Worker } from 'bullmq';
 import { carregarConfig } from './config';
 import { type Contexto, processarManutencao, processarMetricas, processarSaude } from './jobs/processadores';
@@ -15,6 +15,7 @@ function conexaoRedis(url: string) {
 }
 
 async function main() {
+  carregarEnvLocal();
   const cfg = carregarConfig();
   const connection = conexaoRedis(cfg.REDIS_URL);
   const db = criarBanco({ url: cfg.DATABASE_URL, maxConexoes: cfg.DB_MAX_CONEXOES, aplicacao: 'worker' });
