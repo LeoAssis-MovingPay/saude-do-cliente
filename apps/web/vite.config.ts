@@ -14,5 +14,7 @@ export default defineConfig({
       ),
     },
   },
-  server: { port: 5173, proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' } },
+  // 0.0.0.0: aceita conexão de outras máquinas da rede (não só do próprio computador)
+  server: { host: '0.0.0.0', port: 5173, proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' } },
+  preview: { host: '0.0.0.0', port: 4173, proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' } },
 });
