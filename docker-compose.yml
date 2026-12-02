@@ -64,8 +64,10 @@ services:
   web:
     build: { context: ., target: web }
     restart: unless-stopped
-    # 0.0.0.0: o painel atende qualquer interface (rede da empresa e o nginx da empresa)
-    ports: ["0.0.0.0:8080:80"]
+    # sem IP na frente: o Docker publica em todas as interfaces, IPv4 e IPv6 (0.0.0.0 e [::]).
+    # "0.0.0.0:8080:80" deixava só IPv4 e quebrava quem encaminha para localhost (::1), como o
+    # portproxy 18080 -> 8080 do DEV06 usado pelo nginx da empresa.
+    ports: ["8080:80"]
     depends_on: [api]
 
 volumes:
