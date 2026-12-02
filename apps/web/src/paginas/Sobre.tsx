@@ -104,7 +104,7 @@ const REGRAS: Regra[] = [
   },
   {
     icone: 'usuarios',
-    sinal: 'Ajuste do responsável',
+    sinal: 'Ajuste manual',
     fonte: 'Manual',
     regra: `Percepção de quem cuida da conta, de −${C.ajusteManual.maximo} a +${C.ajusteManual.maximo}. Sempre com nota.`,
     maximo: C.ajusteManual.maximo,
@@ -407,7 +407,7 @@ export function Sobre() {
                           textAlign: 'right',
                         }}
                       >
-                        {r.bonus ? '+' : r.sinal === 'Ajuste do responsável' ? '±' : '−'}
+                        {r.bonus ? '+' : r.sinal === 'Ajuste manual' ? '±' : '−'}
                         {fmt(r.maximo)}
                       </strong>
                     </div>

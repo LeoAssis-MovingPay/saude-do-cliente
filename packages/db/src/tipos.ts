@@ -22,6 +22,9 @@ export interface EmpresasTable {
   ativo: Generated<boolean>;
   criado_em: CriadoEm;
   atualizado_em: AtualizadoEm;
+  oculta: Generated<boolean>;
+  oculta_em: Timestamp | null;
+  oculta_por: string | null;
 }
 
 export interface UsuariosTable {

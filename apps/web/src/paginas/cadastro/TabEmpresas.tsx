@@ -45,7 +45,6 @@ export function TabEmpresas() {
             <tr>
               <th>customers_id</th>
               <th>Empresa</th>
-              <th>Responsável</th>
               <th>Usuários</th>
               <th>Grupos</th>
               <th>Situação</th>
@@ -66,7 +65,6 @@ export function TabEmpresas() {
                     </div>
                   )}
                 </td>
-                <td>{e.responsavel ?? '—'}</td>
                 <td>{e.usuarios}</td>
                 <td>{e.grupos}</td>
                 <td>

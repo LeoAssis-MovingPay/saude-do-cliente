@@ -6,6 +6,7 @@ import { Layout, SoAdmin } from './componentes/Layout';
 import { Cadastro } from './paginas/Cadastro';
 import { Empresa } from './paginas/Empresa';
 import { Empresas } from './paginas/Empresas';
+import { EmpresasOcultas } from './paginas/EmpresasOcultas';
 import { EntradaClientes } from './paginas/EntradaClientes';
 import { Gerencia } from './paginas/Gerencia';
 import { Lancar } from './paginas/Lancar';
@@ -28,6 +29,7 @@ const rotas = createBrowserRouter([
     children: [
       { path: '/', element: <VisaoGeral /> },
       { path: '/empresas', element: <Empresas /> },
+      { path: '/empresas/ocultas', element: <EmpresasOcultas /> },
       { path: '/empresas/:id', element: <Empresa /> },
       { path: '/usuarios', element: <Usuarios /> },
       { path: '/usuarios/:id', element: <Usuario /> },

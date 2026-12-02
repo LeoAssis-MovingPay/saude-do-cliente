@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { type JobRecalcularSaude, NovaNota, NovoAtrito } from '@saude/contracts';
 import { type Banco, inicio, painel, saude, sugestoes, tickets } from '@saude/db';
 import type { Queue } from 'bullmq';
@@ -11,6 +22,7 @@ import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
 import { LancamentosService } from '../lancamentos/lancamentos.service';
 import { TpvService } from '../tpv/tpv.service';
 
+const OcultarEmpresas = z.object({ ids: z.array(z.string()).min(1).max(500), oculta: z.boolean() });
 const NovoAjuste = z.object({
   empresa_id: z.string(),
   usuario_id: z.string().nullable().default(null),
@@ -90,6 +102,11 @@ export class PainelController {
           sql<number>`round(avg(score))::int`.as('media'),
         ])
         .where('entidade_tipo', '=', 'empresa')
+        .where(
+          'entidade_id',
+          'not in',
+          this.db.selectFrom('empresas').select('id').where('oculta', '=', true),
+        )
         .groupBy('faixa')
         .execute(),
       sugestoes.contarPendentes(this.db),
@@ -173,8 +190,12 @@ export class PainelController {
 
   @Get('empresas')
   @Escopos('painel:read')
-  async empresas(@Query('busca') busca?: string, @Query('faixa') faixa?: string) {
-    const lista = await painel.listarEmpresasComSaude(this.db, { busca, faixa });
+  async empresas(
+    @Query('busca') busca?: string,
+    @Query('faixa') faixa?: string,
+    @Query('ocultas') ocultas?: string,
+  ) {
+    const lista = await painel.listarEmpresasComSaude(this.db, { busca, faixa, ocultas: ocultas === 'true' });
     const { porEmpresa } = await this.tpv.calcular(new Map(lista.map((e) => [e.id, e.score])));
     return lista.map((e) => ({ ...e, tpv: porEmpresa.get(e.id) ?? null }));
   }
@@ -185,18 +206,39 @@ export class PainelController {
     return painel.listarUsuariosComSaude(this.db, f);
   }
 
+  /** Ocultar (ou mostrar de novo) empresas da lista e da visão geral. */
+  @Post('empresas/ocultar')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  async ocultar(
+    @Body(new ZodPipe(OcultarEmpresas)) o: z.infer<typeof OcultarEmpresas>,
+    @ChamadorAtual() c: Chamador,
+  ) {
+    const r = await this.db
+      .updateTable('empresas')
+      .set(
+        o.oculta
+          ? { oculta: true, oculta_em: new Date(), oculta_por: c.nome }
+          : { oculta: false, oculta_em: null, oculta_por: null },
+      )
+      .where('id', 'in', o.ids)
+      .executeTakeFirst();
+    return { alteradas: Number(r.numUpdatedRows) };
+  }
+
   @Get('empresas/:id')
   @Escopos('painel:read')
   async empresa(@Param('id') id: string, @Query(new ZodPipe(Periodo)) p: z.infer<typeof Periodo>) {
     const empresa = await painel.obterEmpresa(this.db, id);
     if (!empresa) throw new NotFoundException({ erro: 'empresa_nao_encontrada' });
     const desde = new Date(Date.now() - p.dias * 86_400_000);
-    const [atual, usuarios, atritos, historico, serieTpv] = await Promise.all([
+    const [atual, usuarios, atritos, historico, serieTpv, indicadores] = await Promise.all([
       saude.lerSaudeAtual(this.db, 'empresa', [id]),
       painel.usuariosDaEmpresa(this.db, id),
       painel.atritosDaEmpresa(this.db, id),
       saude.historicoDiario(this.db, 'empresa', id, desde),
       this.tpv.serie(id),
+      painel.indicadoresEmpresa(this.db, id),
     ]);
     const s = atual.get(id) ?? null;
     // ranking e participação precisam da carteira toda: calcula com todas e pega esta
@@ -210,6 +252,7 @@ export class PainelController {
       usuarios,
       atritos,
       historico,
+      indicadores,
       tpv: porEmpresa.get(id)
         ? { ...porEmpresa.get(id), serie: serieTpv, totalCarteira, empresasComTpv }
         : null,

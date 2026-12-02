@@ -1006,3 +1006,134 @@ h2 {
 .tabela .botao {
   white-space: nowrap;
 }
+
+/* ---------- Colmeia de indicadores (página da empresa) ---------- */
+.colmeia-cartao {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.colmeia {
+  /* 4 favos por fileira cabendo na largura do card */
+  --lado: min(140px, calc((100cqw - 18px) / 4));
+  --alto: calc(var(--lado) * 1.1547);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0 8px;
+}
+.colmeia-linha {
+  display: flex;
+  gap: 6px;
+}
+.colmeia-linha.deslocada {
+  /* encaixa a segunda fileira entre os favos de cima */
+  margin-top: calc(var(--alto) * -0.25 + 6px);
+}
+.favo {
+  width: var(--lado);
+  height: var(--alto);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  padding: 0 16px;
+  background: #f2f4f7;
+  color: var(--texto);
+  transition: transform 0.15s;
+}
+.favo:hover {
+  transform: scale(1.04);
+}
+.favo strong {
+  font-size: 24px;
+  line-height: 1.1;
+}
+.favo-rotulo {
+  font-size: 11px;
+  color: var(--texto-3);
+  line-height: 1.2;
+}
+.favo-detalhe {
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--texto-3);
+}
+.favo.ruim {
+  background: #fee4e2;
+}
+.favo.ruim .favo-detalhe {
+  color: #b42318;
+}
+.favo.bom {
+  background: #d1fadf;
+}
+.favo.bom .favo-detalhe {
+  color: #067647;
+}
+@media (max-width: 640px) {
+  .colmeia-linha {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .colmeia-linha.deslocada {
+    margin-top: 6px;
+  }
+}
+
+/* ---------- Seleção de empresas (ocultar) ---------- */
+button.cartao-empresa {
+  position: relative;
+  padding-top: 42px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+.cartao-empresa.marcado {
+  outline: 3px solid var(--primaria);
+  outline-offset: -1px;
+}
+.marca-selecao {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid var(--borda-forte);
+  background: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+}
+.cartao-empresa.marcado .marca-selecao {
+  background: var(--primaria);
+  border-color: var(--primaria);
+}
+.barra-selecao {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--nav);
+  color: #fff;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.25);
+}
+
+a.botao {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}

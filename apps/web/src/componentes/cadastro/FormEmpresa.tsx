@@ -53,7 +53,6 @@ export function FormEmpresa({ empresa, aoFechar, aoExcluir }: Props) {
             dica="id no sistema MovingPay"
           />
           <Campo rotulo="CNPJ" valor={d.cnpj} aoMudar={mudar('cnpj')} />
-          <Campo rotulo="Responsável" valor={d.responsavel} aoMudar={mudar('responsavel')} />
           <Campo
             rotulo="Organização no Jira"
             valor={d.jira_organizacao}

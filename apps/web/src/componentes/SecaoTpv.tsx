@@ -1,19 +1,16 @@
-import { Link } from 'react-router-dom';
 import type { DetalheEmpresa } from '../api/tipos';
-import { CORES_PRIORIDADE, TEXTO_PRIORIDADE, nomeMes, nomeMesLongo, pct, reais } from './tpv';
+import { nomeMes, nomeMesLongo, pct, reais } from './tpv';
 
 type Tpv = NonNullable<DetalheEmpresa['tpv']>;
 const fmtPeso = (p: number) => p.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
-/** Card do TPV (números, 12 meses, alerta) e o "por que é Px". Na página da empresa. */
-export function SecaoTpv({ tpv, score }: { tpv: Tpv; score: number | null }) {
+/** Card do TPV (números, 12 meses, alerta). Na página da empresa. */
+export function SecaoTpv({ tpv }: { tpv: Tpv }) {
   const max = Math.max(1, ...tpv.serie.map((s) => s.centavos ?? 0));
-  const { classe, valor, falta } = tpv.prioridade;
-  const [fundo, texto] = CORES_PRIORIDADE[classe];
   const semTpv = tpv.atual == null;
 
   return (
-    <section className="grade" style={{ ['--min' as string]: '420px' }}>
+    <>
       <article className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div>
           <h2 style={{ margin: 0 }}>TPV no console</h2>
@@ -116,69 +113,6 @@ export function SecaoTpv({ tpv, score }: { tpv: Tpv; score: number | null }) {
           </div>
         )}
       </article>
-
-      <article className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div className="linha entre">
-          <div>
-            <h2 style={{ margin: 0 }}>Por que é {classe}</h2>
-            <span className="suave" style={{ fontSize: 12 }}>
-              O TPV não muda a saúde: muda a ordem de quem atender primeiro
-            </span>
-          </div>
-          <Link to="/tpv" style={{ fontSize: 13 }}>
-            Níveis e pesos
-          </Link>
-        </div>
-        <div className="conta-prioridade">
-          <span style={{ background: '#fee4e2', color: '#912018' }}>
-            <small>{score == null ? 'Sem dados de saúde' : 'Falta de saúde'}</small>
-            <strong>{score == null ? falta : `100 − ${score} = ${falta}`}</strong>
-          </span>
-          <span aria-hidden="true">×</span>
-          <span style={{ background: '#ede9fe', color: '#5b21b6' }}>
-            <small>
-              {tpv.nivel
-                ? `Peso do nível ${tpv.nivel.letra}${tpv.excecao ? ' (fixo)' : ''}`
-                : 'Peso (sem TPV)'}
-            </small>
-            <strong>{fmtPeso(tpv.peso)}</strong>
-          </span>
-          <span aria-hidden="true">=</span>
-          <span style={{ background: fundo, color: texto }}>
-            <small>Prioridade</small>
-            <strong>
-              {valor} · {classe}
-            </strong>
-          </span>
-        </div>
-        <div className="escala-prioridade">
-          {(['P1', 'P2', 'P3', 'P4', 'P5'] as const).map((p) => (
-            <div key={p} className={p === classe ? 'atual' : ''}>
-              <span
-                className="selo-prioridade"
-                style={{
-                  background: CORES_PRIORIDADE[p][0],
-                  color: CORES_PRIORIDADE[p][1],
-                  minWidth: 34,
-                  textAlign: 'center',
-                }}
-              >
-                {p}
-              </span>
-              <span style={{ flex: 1 }}>{TEXTO_PRIORIDADE[p]}</span>
-            </div>
-          ))}
-        </div>
-        {tpv.excecao && (
-          <p className="suave" style={{ margin: 0, fontSize: 13 }}>
-            Nível fixado em {tpv.excecao.letra} por {tpv.excecao.criado_por}: {tpv.excecao.motivo}
-            {tpv.excecao.valido_ate
-              ? ` (até ${new Date(`${tpv.excecao.valido_ate}T12:00:00`).toLocaleDateString('pt-BR')})`
-              : ''}
-            .
-          </p>
-        )}
-      </article>
-    </section>
+    </>
   );
 }

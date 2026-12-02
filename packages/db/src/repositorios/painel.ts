@@ -4,43 +4,46 @@ import type { Banco } from '../conexao';
 /** Lista de empresas com a saúde atual, para a tela Empresas e a visão geral. */
 export async function listarEmpresasComSaude(
   db: Banco,
-  filtros: { busca?: string; faixa?: string; limite?: number },
+  filtros: { busca?: string; faixa?: string; limite?: number; ocultas?: boolean },
 ) {
-  return db
-    .selectFrom('empresas as e')
-    .leftJoin('saude_atual as s', (j) =>
-      j.onRef('s.entidade_id', '=', 'e.id').on('s.entidade_tipo', '=', 'empresa'),
-    )
-    .select([
-      'e.id',
-      'e.nome',
-      'e.responsavel',
-      's.score',
-      's.faixa',
-      's.tendencia_7d',
-      's.calculado_em',
-      (eb) =>
-        eb
-          .selectFrom('usuarios as u')
-          .select(sql<number>`count(*)::int`.as('n'))
-          .whereRef('u.empresa_id', '=', 'e.id')
-          .where('u.ativo', '=', true)
-          .as('usuarios'),
-      // prévia do card: mensagens 7d, SUP abertos, 1ª resposta 30d, motivo principal e 8 semanas de score
-      sql<number>`(SELECT coalesce(sum(m.mensagens_cliente), 0)::int FROM metricas_diarias m
+  return (
+    db
+      .selectFrom('empresas as e')
+      .leftJoin('saude_atual as s', (j) =>
+        j.onRef('s.entidade_id', '=', 'e.id').on('s.entidade_tipo', '=', 'empresa'),
+      )
+      .select([
+        'e.id',
+        'e.nome',
+        'e.responsavel',
+        'e.oculta_em',
+        'e.oculta_por',
+        's.score',
+        's.faixa',
+        's.tendencia_7d',
+        's.calculado_em',
+        (eb) =>
+          eb
+            .selectFrom('usuarios as u')
+            .select(sql<number>`count(*)::int`.as('n'))
+            .whereRef('u.empresa_id', '=', 'e.id')
+            .where('u.ativo', '=', true)
+            .as('usuarios'),
+        // prévia do card: mensagens 7d, SUP abertos, 1ª resposta 30d, motivo principal e 8 semanas de score
+        sql<number>`(SELECT coalesce(sum(m.mensagens_cliente), 0)::int FROM metricas_diarias m
                     WHERE m.empresa_id = e.id AND m.dia > current_date - 7)`.as('msgs_7d'),
-      sql<number>`(SELECT count(*)::int FROM tickets t
+        sql<number>`(SELECT count(*)::int FROM tickets t
                     WHERE t.empresa_id = e.id AND t.area = 'suporte'
                       AND t.status IN ('aberto', 'aguardando_cliente'))`.as('tickets_abertos'),
-      sql<
-        number | null
-      >`(SELECT (sum(m.soma_primeira_resposta_seg) / nullif(sum(m.n_primeira_resposta), 0))::int
+        sql<
+          number | null
+        >`(SELECT (sum(m.soma_primeira_resposta_seg) / nullif(sum(m.n_primeira_resposta), 0))::int
                            FROM metricas_diarias m
                           WHERE m.empresa_id = e.id AND m.dia > current_date - 30)`.as(
-        'primeira_resposta_seg',
-      ),
-      sql<string | null>`s.contexto->>'motivoPrincipal'`.as('motivo_principal'),
-      sql<(number | null)[]>`(SELECT array_agg(w.score ORDER BY w.semana)
+          'primeira_resposta_seg',
+        ),
+        sql<string | null>`s.contexto->>'motivoPrincipal'`.as('motivo_principal'),
+        sql<(number | null)[]>`(SELECT array_agg(w.score ORDER BY w.semana)
                                FROM (SELECT g.semana,
                                             (SELECT sn.score FROM saude_snapshots sn
                                               WHERE sn.entidade_tipo = 'empresa' AND sn.entidade_id = e.id
@@ -49,26 +52,29 @@ export async function listarEmpresasComSaude(
                                               ORDER BY sn.calculado_em DESC LIMIT 1) AS score
                                        FROM generate_series(date_trunc('week', now()) - interval '7 weeks',
                                                             date_trunc('week', now()), interval '1 week') AS g(semana)) w)`.as(
-        'semanas',
-      ),
-    ])
-    .where('e.ativo', '=', true)
-    .$if(!!filtros.busca, (q) =>
-      q.where((eb) =>
-        eb.or([
-          eb('e.nome', 'ilike', `%${filtros.busca}%`),
-          eb('e.responsavel', 'ilike', `%${filtros.busca}%`),
-        ]),
-      ),
-    )
-    .$if(filtros.faixa === 'sem_dados', (q) => q.where('s.score', 'is', null))
-    .$if(!!filtros.faixa && filtros.faixa !== 'sem_dados', (q) =>
-      q.where('s.faixa', '=', filtros.faixa as string),
-    )
-    .orderBy(sql`s.score ASC NULLS LAST`)
-    .orderBy('e.nome')
-    .limit(filtros.limite ?? 200)
-    .execute();
+          'semanas',
+        ),
+      ])
+      .where('e.ativo', '=', true)
+      // ocultas só na tela delas
+      .where('e.oculta', '=', !!filtros.ocultas)
+      .$if(!!filtros.busca, (q) =>
+        q.where((eb) =>
+          eb.or([
+            eb('e.nome', 'ilike', `%${filtros.busca}%`),
+            eb('e.responsavel', 'ilike', `%${filtros.busca}%`),
+          ]),
+        ),
+      )
+      .$if(filtros.faixa === 'sem_dados', (q) => q.where('s.score', 'is', null))
+      .$if(!!filtros.faixa && filtros.faixa !== 'sem_dados', (q) =>
+        q.where('s.faixa', '=', filtros.faixa as string),
+      )
+      .orderBy(sql`s.score ASC NULLS LAST`)
+      .orderBy('e.nome')
+      .limit(filtros.limite ?? 200)
+      .execute()
+  );
 }
 
 export async function obterEmpresa(db: Banco, id: string) {
@@ -248,4 +254,55 @@ export async function listarUsuariosComSaude(db: Banco, f: FiltroUsuarios) {
     limite,
     por_faixa: Object.fromEntries(porFaixa.map((p) => [p.faixa, p.n])),
   };
+}
+
+export interface IndicadoresEmpresa {
+  msgs_7d: number;
+  /** Média semanal de mensagens nas 12 semanas antes destes 7 dias. */
+  msgs_media_semana: number | null;
+  resposta_seg: number | null;
+  resposta_geral_seg: number | null;
+  sup_abertos: number;
+  sup_criticos: number;
+  resolucao_media_seg: number | null;
+  reabertos_30d: number;
+  dsmm_abertos: number;
+  dsmm_chaves: string[];
+  atritos_ativos: number;
+  elogios_60d: number;
+}
+
+/** Números dos cards da página da empresa (os hexágonos). */
+export async function indicadoresEmpresa(db: Banco, id: string): Promise<IndicadoresEmpresa> {
+  const r = await sql<IndicadoresEmpresa>`
+    WITH te AS (
+      SELECT t.* FROM tickets t JOIN ticket_empresas x ON x.chave = t.chave WHERE x.empresa_id = ${id}
+    )
+    SELECT
+      (SELECT coalesce(sum(mensagens_cliente), 0)::int FROM metricas_diarias
+        WHERE empresa_id = ${id} AND dia > current_date - 7) AS msgs_7d,
+      (SELECT round(sum(mensagens_cliente)::numeric / 12, 1)::float FROM metricas_diarias
+        WHERE empresa_id = ${id} AND dia > current_date - 91 AND dia <= current_date - 7
+        HAVING count(*) > 0) AS msgs_media_semana,
+      (SELECT (sum(soma_primeira_resposta_seg) / nullif(sum(n_primeira_resposta), 0))::int FROM metricas_diarias
+        WHERE empresa_id = ${id} AND dia > current_date - 30) AS resposta_seg,
+      (SELECT (sum(soma_primeira_resposta_seg) / nullif(sum(n_primeira_resposta), 0))::int FROM metricas_diarias
+        WHERE dia > current_date - 30) AS resposta_geral_seg,
+      (SELECT count(*)::int FROM te WHERE area = 'suporte' AND status IN ('aberto', 'aguardando_cliente')) AS sup_abertos,
+      (SELECT count(*)::int FROM te WHERE area = 'suporte' AND status IN ('aberto', 'aguardando_cliente')
+        AND prioridade = 'critica') AS sup_criticos,
+      (SELECT extract(epoch FROM avg(resolvido_em - criado_em))::int FROM te
+        WHERE area = 'suporte' AND resolvido_em > now() - interval '30 days') AS resolucao_media_seg,
+      (SELECT count(*)::int FROM te WHERE area = 'suporte' AND reaberturas > 0
+        AND coalesce(resolvido_em, atualizado_em) > now() - interval '30 days') AS reabertos_30d,
+      (SELECT count(*)::int FROM te WHERE area = 'dev' AND natureza = 'bug'
+        AND status IN ('aberto', 'aguardando_cliente')) AS dsmm_abertos,
+      (SELECT coalesce(array_agg(chave ORDER BY criado_em), '{}') FROM (
+        SELECT chave, criado_em FROM te WHERE area = 'dev' AND natureza = 'bug'
+          AND status IN ('aberto', 'aguardando_cliente') ORDER BY criado_em LIMIT 3) d) AS dsmm_chaves,
+      (SELECT count(*)::int FROM atritos WHERE empresa_id = ${id} AND resolvido_em IS NULL
+        AND ocorrido_em > now() - interval '180 days') AS atritos_ativos,
+      (SELECT count(*)::int FROM elogios WHERE empresa_id = ${id} AND tipo = 'elogio'
+        AND ocorrido_em > now() - interval '60 days') AS elogios_60d`.execute(db);
+  return r.rows[0] as IndicadoresEmpresa;
 }

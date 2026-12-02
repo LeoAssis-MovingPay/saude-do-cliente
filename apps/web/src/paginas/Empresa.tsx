@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useEmpresa } from '../api/consultas';
+import { useEmpresa, useLancamentosRecentes } from '../api/consultas';
 import { useAdmin } from '../api/conta';
 import type { UsuarioLista } from '../api/tipos';
+import { Colmeia } from '../componentes/Colmeia';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { GraficoSaude } from '../componentes/GraficoSaude';
@@ -13,12 +14,13 @@ import { FormUsuario } from '../componentes/cadastro/FormUsuario';
 import { estiloGravidade, nomeGravidade } from '../componentes/gravidade';
 import { ListaTickets } from '../componentes/tickets/Tickets';
 import { SeloPrioridade, reais } from '../componentes/tpv';
+import { ItemLancamento } from './Lancar';
 
 export function Empresa() {
   const admin = useAdmin();
   const { id = '' } = useParams();
   const [dias, setDias] = useState(84);
-  const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets'>('usuarios');
+  const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets' | 'notas'>('usuarios');
   const [busca, setBusca] = useState('');
   const [editandoEmpresa, setEditandoEmpresa] = useState(false);
   const [usuarioAberto, setUsuarioAberto] = useState<UsuarioLista | 'novo' | null>(null);
@@ -38,7 +40,6 @@ export function Empresa() {
       <header className="cartao linha entre">
         <div>
           <h1>{empresa.nome}</h1>
-          <span className="suave">Responsável: {empresa.responsavel ?? '—'}</span>
           {data.tpv?.nivel && (
             <div style={{ marginTop: 6 }}>
               <span className="selo-tipo" style={{ background: '#ede9fe', color: '#5b21b6' }}>
@@ -58,9 +59,17 @@ export function Empresa() {
           )}
           {data.tpv && <SeloPrioridade tpv={data.tpv} grande />}
           {admin && (
-            <button type="button" className="botao" onClick={() => setEditandoEmpresa(true)}>
-              Editar empresa
-            </button>
+            <div className="linha" style={{ gap: 8 }}>
+              <Link className="botao" to={`/lancar?empresa=${id}&aba=nota`}>
+                Adicionar nota
+              </Link>
+              <Link className="botao primario" to={`/lancar?empresa=${id}&aba=atrito`}>
+                Registrar atrito
+              </Link>
+              <button type="button" className="botao" onClick={() => setEditandoEmpresa(true)}>
+                Editar empresa
+              </button>
+            </div>
           )}
         </div>
       </header>
@@ -80,7 +89,10 @@ export function Empresa() {
         />
       )}
 
-      {data.tpv && <SecaoTpv tpv={data.tpv} score={saude?.score ?? null} />}
+      <section className="grade" style={{ ['--min' as string]: '420px' }}>
+        {data.tpv && <SecaoTpv tpv={data.tpv} />}
+        {data.indicadores && <Colmeia i={data.indicadores} />}
+      </section>
 
       <section className="grade" style={{ ['--min' as string]: '380px' }}>
         <GraficoSaude pontos={data.historico} dias={dias} aoMudar={setDias} />
@@ -113,7 +125,11 @@ export function Empresa() {
           >
             Tickets (Jira)
           </button>
+          <button type="button" role="tab" aria-selected={aba === 'notas'} onClick={() => setAba('notas')}>
+            Notas e lançamentos
+          </button>
         </div>
+        {aba === 'notas' && <NotasDaEmpresa empresaId={id} admin={admin} />}
         {aba === 'tickets' && (
           <div style={{ padding: 16, background: 'var(--fundo)' }}>
             <ListaTickets empresaId={id} />
@@ -225,5 +241,29 @@ export function Empresa() {
         )}
       </section>
     </>
+  );
+}
+
+/** Notas, interações, elogios e atritos lançados à mão para a empresa. */
+function NotasDaEmpresa({ empresaId, admin }: { empresaId: string; admin: boolean }) {
+  const { data, isLoading } = useLancamentosRecentes(empresaId);
+  return (
+    <div style={{ padding: '8px 24px 16px' }}>
+      <div className="linha entre" style={{ padding: '8px 0' }}>
+        <span className="suave">
+          O que o time registrou à mão: notas, interações fora do WhatsApp, elogios e atritos.
+        </span>
+        {admin && (
+          <Link className="botao primario" to={`/lancar?empresa=${empresaId}&aba=nota`}>
+            Adicionar nota
+          </Link>
+        )}
+      </div>
+      {isLoading && <Carregando />}
+      {data?.length === 0 && <p className="suave">Nada lançado ainda.</p>}
+      {data?.map((l) => (
+        <ItemLancamento key={`${l.tipo}-${l.id}`} l={l} />
+      ))}
+    </div>
   );
 }

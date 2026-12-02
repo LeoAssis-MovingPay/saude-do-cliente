@@ -580,7 +580,7 @@ const NOME_TIPO: Record<LancamentoRecente['tipo'], string> = {
   feedback: 'Feedback',
 };
 
-function ItemLancamento({ l }: { l: LancamentoRecente }) {
+export function ItemLancamento({ l }: { l: LancamentoRecente }) {
   let titulo = l.titulo;
   let detalhe = l.detalhe;
   if (l.tipo === 'interacao') {

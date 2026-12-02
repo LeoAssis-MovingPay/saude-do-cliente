@@ -24,6 +24,8 @@ export interface EmpresaLista {
   /** Score das últimas 8 semanas, da mais antiga para a atual (null = sem cálculo na semana). */
   semanas: (number | null)[] | null;
   tpv: TpvEmpresa | null;
+  oculta_em?: string | null;
+  oculta_por?: string | null;
 }
 
 export type ClassePrioridade = 'P1' | 'P2' | 'P3' | 'P4' | 'P5';
@@ -119,6 +121,20 @@ export interface DetalheEmpresa {
   usuarios: UsuarioLista[];
   atritos: Atrito[];
   historico: PontoHistorico[];
+  indicadores: {
+    msgs_7d: number;
+    msgs_media_semana: number | null;
+    resposta_seg: number | null;
+    resposta_geral_seg: number | null;
+    sup_abertos: number;
+    sup_criticos: number;
+    resolucao_media_seg: number | null;
+    reabertos_30d: number;
+    dsmm_abertos: number;
+    dsmm_chaves: string[];
+    atritos_ativos: number;
+    elogios_60d: number;
+  } | null;
   tpv:
     | (TpvEmpresa & {
         serie: { mes: string; centavos: number | null }[];

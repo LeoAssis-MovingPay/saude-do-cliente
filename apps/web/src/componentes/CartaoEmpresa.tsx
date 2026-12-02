@@ -30,15 +30,40 @@ function Semanas({ semanas }: { semanas: (number | null)[] }) {
 }
 
 /** Card da empresa como no protótipo: score, tendência, 8 semanas, números da semana e motivo. */
-export function CartaoEmpresa({ e }: { e: EmpresaLista }) {
+export function CartaoEmpresa({
+  e,
+  selecao,
+}: {
+  e: EmpresaLista;
+  /** Modo seleção (ocultar): o clique marca o card em vez de abrir a empresa. */
+  selecao?: { marcado: boolean; alternar: () => void };
+}) {
   const faixa = e.score == null ? 'sem_dados' : (e.faixa ?? 'sem_dados');
+  const classe = `cartao cartao-empresa faixa-${faixa}${selecao?.marcado ? ' marcado' : ''}`;
+  if (selecao)
+    return (
+      <button type="button" className={classe} aria-pressed={selecao.marcado} onClick={selecao.alternar}>
+        <span className="marca-selecao" aria-hidden="true">
+          {selecao.marcado ? '✓' : ''}
+        </span>
+        <Conteudo e={e} />
+      </button>
+    );
   return (
-    <Link to={`/empresas/${e.id}`} className={`cartao cartao-empresa faixa-${faixa}`}>
+    <Link to={`/empresas/${e.id}`} className={classe}>
+      <Conteudo e={e} />
+    </Link>
+  );
+}
+
+function Conteudo({ e }: { e: EmpresaLista }) {
+  return (
+    <>
       <div className="linha entre" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
         <div style={{ minWidth: 0 }}>
           <div className="cartao-empresa-nome">{e.nome}</div>
           <div className="suave" style={{ fontSize: 12 }}>
-            Resp.: {e.responsavel ?? '—'} · {e.usuarios} usuários
+            {e.usuarios} {e.usuarios === 1 ? 'usuário' : 'usuários'}
           </div>
         </div>
         {e.tpv ? <SeloPrioridade tpv={e.tpv} /> : <BadgeFaixa faixa={e.faixa} />}
@@ -114,6 +139,6 @@ export function CartaoEmpresa({ e }: { e: EmpresaLista }) {
       <div className="cartao-empresa-motivo">
         Motivo principal: <strong>{e.motivo_principal ? nomeMotivo(e.motivo_principal) : '—'}</strong>
       </div>
-    </Link>
+    </>
   );
 }

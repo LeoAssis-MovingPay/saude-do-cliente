@@ -23,12 +23,29 @@ import type {
 export const useVisaoGeral = () =>
   useQuery({ queryKey: ['visao-geral'], queryFn: () => api<VisaoGeral>('/painel/visao-geral') });
 
-export const useEmpresas = (busca: string, faixa: string) =>
+export const useEmpresas = (busca: string, faixa: string, ocultas = false) =>
   useQuery({
-    queryKey: ['empresas', busca, faixa],
-    queryFn: () => api<EmpresaLista[]>(`/painel/empresas?${new URLSearchParams({ busca, faixa })}`),
+    queryKey: ['empresas', busca, faixa, ocultas],
+    queryFn: () =>
+      api<EmpresaLista[]>(
+        `/painel/empresas?${new URLSearchParams({ busca, faixa, ocultas: String(ocultas) })}`,
+      ),
     placeholderData: (anterior) => anterior,
   });
+
+/** Ocultar empresas da lista e da visão geral (ou mostrar de novo). */
+export function useOcultarEmpresas() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { ids: string[]; oculta: boolean }) =>
+      api<{ alteradas: number }>('/painel/empresas/ocultar', { method: 'POST', body: JSON.stringify(v) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['empresas'] });
+      void qc.invalidateQueries({ queryKey: ['inicio'] });
+      void qc.invalidateQueries({ queryKey: ['visao-geral'] });
+    },
+  });
+}
 
 export const useEmpresa = (id: string, dias: number) =>
   useQuery({

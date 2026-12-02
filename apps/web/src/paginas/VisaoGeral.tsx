@@ -47,7 +47,8 @@ function Delta({
   sufixo?: string;
 }) {
   if (valor === null) return <span className="delta suave">sem base de comparação</span>;
-  if (valor === 0) return <span className="delta suave">= {sufixo}</span>;
+  // sem mudança: não mostra nada (só aparece quando mudou)
+  if (valor === 0) return null;
   const melhor = valor > 0 === maiorEhMelhor;
   return (
     <span className={`delta ${melhor ? 'melhor' : 'pior'}`}>
@@ -537,9 +538,6 @@ function PrecisamDeAtencao({ itens, dias }: { itens: Inicio['atencao']; dias: nu
                     <Link to={`/empresas/${e.id}`} style={{ fontWeight: 600, color: 'inherit' }}>
                       {e.nome}
                     </Link>
-                    <div className="suave" style={{ fontSize: 12 }}>
-                      Resp.: {e.responsavel ?? '—'}
-                    </div>
                   </td>
                   <td>
                     <SeloPrioridade tpv={e.tpv} />

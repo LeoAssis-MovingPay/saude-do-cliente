@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { useEmpresas } from '../api/consultas';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useEmpresas, useOcultarEmpresas } from '../api/consultas';
+import { useAdmin } from '../api/conta';
 import type { EmpresaLista } from '../api/tipos';
 import { CartaoEmpresa } from '../componentes/CartaoEmpresa';
 import { Carregando, Falha } from '../componentes/Estado';
 import { nomeMesLongo, reais } from '../componentes/tpv';
+import { mensagemErro } from './cadastro/comum';
 
 const FAIXAS = [
   { valor: '', rotulo: 'Todas' },
@@ -59,6 +61,21 @@ export function Empresas() {
   const [ordem, setOrdem] = useState<keyof typeof ORDENS>('prioridade');
   const [nivel, setNivel] = useState('');
   const { data, isLoading, error } = useEmpresas(busca, faixa);
+  const admin = useAdmin();
+  const [selecionando, setSelecionando] = useState(false);
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
+  const ocultar = useOcultarEmpresas();
+  const alternar = (id: string) =>
+    setMarcadas((m) => {
+      const n = new Set(m);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const sairDaSelecao = () => {
+    setSelecionando(false);
+    setMarcadas(new Set());
+  };
   const niveis = [...new Set(data?.map((e) => e.tpv?.nivel?.letra).filter((l): l is string => !!l))].sort();
   const lista = data
     ? data.filter((e) => !nivel || (e.tpv?.nivel?.letra ?? '-') === nivel).sort(ORDENS[ordem].comparar)
@@ -76,7 +93,19 @@ export function Empresas() {
             {tpvTotal > 0 && mesTpv && ` · TPV de ${nomeMesLongo(mesTpv)}: ${reais(tpvTotal)}`}
           </span>
         )}
-        <h1>Empresas</h1>
+        <div className="linha entre" style={{ alignItems: 'flex-end' }}>
+          <h1>Empresas</h1>
+          <div className="linha" style={{ gap: 8 }}>
+            <Link to="/empresas/ocultas" className="botao">
+              Empresas ocultas
+            </Link>
+            {admin && !selecionando && (
+              <button type="button" className="botao" onClick={() => setSelecionando(true)}>
+                Selecionar para ocultar
+              </button>
+            )}
+          </div>
+        </div>
       </header>
       <section className="cartao linha">
         <input
@@ -84,7 +113,7 @@ export function Empresas() {
           style={{ flex: '1 1 320px' }}
           type="search"
           aria-label="Pesquisar empresa"
-          placeholder="Pesquisar por nome ou responsável"
+          placeholder="Pesquisar por nome"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
         />
@@ -133,9 +162,38 @@ export function Empresas() {
       {error && <Falha erro={error} />}
       <section className="grade" style={{ ['--min' as string]: '300px' }}>
         {lista?.map((e) => (
-          <CartaoEmpresa key={e.id} e={e} />
+          <CartaoEmpresa
+            key={e.id}
+            e={e}
+            selecao={
+              selecionando ? { marcado: marcadas.has(e.id), alternar: () => alternar(e.id) } : undefined
+            }
+          />
         ))}
       </section>
+      {selecionando && (
+        <div className="barra-selecao" role="region" aria-label="Empresas selecionadas">
+          <strong>
+            {marcadas.size} selecionada{marcadas.size === 1 ? '' : 's'}
+          </strong>
+          <span style={{ fontSize: 13, color: '#d0d5dd', flex: 1 }}>
+            Ocultas saem desta lista e da visão geral, mas continuam calculadas e aparecem em Empresas
+            ocultas.
+          </span>
+          {ocultar.error && <span style={{ color: '#fda29b' }}>{mensagemErro(ocultar.error)}</span>}
+          <button
+            type="button"
+            className="botao primario"
+            disabled={marcadas.size === 0 || ocultar.isPending}
+            onClick={() => ocultar.mutate({ ids: [...marcadas], oculta: true }, { onSuccess: sairDaSelecao })}
+          >
+            Ocultar selecionadas
+          </button>
+          <button type="button" className="botao" onClick={sairDaSelecao}>
+            Cancelar
+          </button>
+        </div>
+      )}
       {data?.length === 0 && <p className="suave">Nenhuma empresa encontrada.</p>}
     </>
   );

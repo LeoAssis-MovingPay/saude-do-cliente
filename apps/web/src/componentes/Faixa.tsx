@@ -17,12 +17,17 @@ export function BadgeFaixa({ faixa }: { faixa: Faixa | null }) {
   return <span className={`badge ${faixa}`}>{NOME[faixa]}</span>;
 }
 
+/** Mudança do score em 7 dias: some quando não mudou; seta verde para cima, vermelha para baixo. */
 export function Tendencia({ valor }: { valor: number | null }) {
-  if (valor == null) return null;
-  const cor = valor < 0 ? 'var(--risco)' : valor > 0 ? '#067647' : 'var(--texto-3)';
+  if (!valor) return null;
+  const subiu = valor > 0;
   return (
-    <span style={{ color: cor, fontWeight: 600 }}>
-      {valor < 0 ? '↓' : valor > 0 ? '↑' : '='} {Math.abs(valor)}
+    <span
+      style={{ color: subiu ? '#067647' : 'var(--risco)', fontWeight: 700, whiteSpace: 'nowrap' }}
+      title={`${subiu ? 'Subiu' : 'Caiu'} ${Math.abs(valor)} pontos em 7 dias`}
+    >
+      {subiu ? '↑' : '↓'}
+      {Math.abs(valor)}
     </span>
   );
 }
