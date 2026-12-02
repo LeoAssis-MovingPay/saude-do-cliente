@@ -4,8 +4,8 @@ import { useInicio } from '../api/consultas';
 import type { Inicio } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
-import { FormAtrito } from '../componentes/FormAtrito';
 import { Icone, type NomeIcone } from '../componentes/Icone';
+import { duracao } from '../componentes/formato';
 import { nomeMotivo } from '../componentes/motivos';
 
 const DIAS = [
@@ -24,17 +24,6 @@ const COR_FAIXA: Record<string, string> = { risco: '#b42318', atencao: '#f79009'
 const TEXTO_FAIXA: Record<string, string> = { risco: '#b42318', atencao: '#b54708', saudavel: '#067647' };
 const ORDEM: Record<string, number> = { risco: 0, atencao: 1, saudavel: 2 };
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-
-/** 2280 → "38 min"; 12000 → "3h20"; 40 → "40 s". */
-function duracao(seg: number | null | undefined): string {
-  if (seg == null) return '—';
-  if (seg < 60) return `${seg} s`;
-  const min = Math.round(seg / 60);
-  if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
-}
 
 function semanaIso(d: Date): number {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -122,7 +111,6 @@ function Vazio({ children }: { children: ReactNode }) {
 export function VisaoGeral() {
   const [dias, setDias] = useState(7);
   const [periodo, setPeriodo] = useState('12sem');
-  const [registrando, setRegistrando] = useState(false);
   const { data, isLoading, error, isFetching } = useInicio(dias, periodo);
 
   if (isLoading) return <Carregando />;
@@ -142,12 +130,8 @@ export function VisaoGeral() {
         </div>
         <div className="linha">
           <Segmentado opcoes={DIAS} valor={dias} aoMudar={setDias} rotulo="Período dos indicadores" />
-          <button type="button" className="botao primario" onClick={() => setRegistrando(true)}>
-            Registrar atrito
-          </button>
         </div>
       </header>
-      {registrando && <FormAtrito aoFechar={() => setRegistrando(false)} />}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 22, opacity: isFetching ? 0.75 : 1 }}>
         <section className="grade" style={{ ['--min' as string]: '190px' }} aria-label="Indicadores">

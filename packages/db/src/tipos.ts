@@ -107,7 +107,24 @@ export interface AtendimentosTable {
   primeira_resposta_em: Timestamp | null;
   primeira_resposta_seg: number | null;
   mensagens_cliente: Generated<number>;
+  canal: Generated<CanalAtendimento>;
+  criado_por: string | null;
   atualizado_em: AtualizadoEm;
+}
+
+export type CanalAtendimento = 'whatsapp' | 'ligacao' | 'email' | 'reuniao' | 'whatsapp_fora';
+
+export interface ElogiosTable {
+  id: Generated<string>;
+  empresa_id: string;
+  usuario_id: string | null;
+  tipo: 'elogio' | 'feedback';
+  canal: string | null;
+  texto: string;
+  ocorrido_em: Timestamp;
+  origem: Generated<'manual' | 'grok'>;
+  criado_por: string;
+  criado_em: CriadoEm;
 }
 
 export interface TicketsTable {
@@ -205,7 +222,8 @@ export interface AtritosTable {
   empresa_id: string;
   usuario_id: string | null;
   tipo: string;
-  gravidade: 'baixa' | 'media' | 'alta';
+  gravidade: 'baixa' | 'media' | 'alta' | 'altissima';
+  motivo: string | null;
   titulo: string;
   descricao: string | null;
   referencia: string | null;
@@ -328,6 +346,7 @@ export interface DB {
   ticket_empresas: TicketEmpresasTable;
   sugestoes: SugestoesTable;
   atritos: AtritosTable;
+  elogios: ElogiosTable;
   ajustes_manuais: AjustesManuaisTable;
   notas: NotasTable;
   metricas_diarias: MetricasDiariasTable;

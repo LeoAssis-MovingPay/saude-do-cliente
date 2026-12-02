@@ -8,6 +8,8 @@ import type {
   EmpresaCadastro,
   EmpresaLista,
   Inicio,
+  LancamentoRecente,
+  Motivo,
   PaginaPendencias,
   PaginaTickets,
   PaginaUsuarios,
@@ -58,6 +60,31 @@ export function useDecidirSugestao() {
   });
 }
 
+export const useMotivos = () =>
+  useQuery({ queryKey: ['motivos'], queryFn: () => api<Motivo[]>('/motivos'), staleTime: 5 * 60_000 });
+
+export const useLancamentosRecentes = (empresaId = '') =>
+  useQuery({
+    queryKey: ['lancamentos', empresaId],
+    queryFn: () =>
+      api<LancamentoRecente[]>(`/lancamentos/recentes?${new URLSearchParams({ empresa_id: empresaId })}`),
+  });
+
+/** Lançamento manual: atritos, interacoes, notas ou elogios. */
+export function useLancar(recurso: 'atritos' | 'interacoes' | 'notas' | 'elogios') {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (corpo: { empresa_id: string; usuario_id?: string | null } & Record<string, unknown>) =>
+      api<{ id: string }>(`/lancamentos/${recurso}`, { method: 'POST', body: JSON.stringify(corpo) }),
+    onSuccess: (_d, c) => {
+      void qc.invalidateQueries({ queryKey: ['lancamentos'] });
+      void qc.invalidateQueries({ queryKey: ['empresa', c.empresa_id] });
+      void qc.invalidateQueries({ queryKey: ['inicio'] });
+      void qc.invalidateQueries({ queryKey: ['empresas'] });
+    },
+  });
+}
+
 export function useCriarAtrito() {
   const qc = useQueryClient();
   return useMutation({
@@ -70,7 +97,7 @@ export function useCriarAtrito() {
       descricao?: string;
       referencia?: string;
       ocorrido_em: string;
-    }) => api('/painel/atritos', { method: 'POST', body: JSON.stringify(a) }),
+    }) => api('/lancamentos/atritos', { method: 'POST', body: JSON.stringify(a) }),
     onSuccess: (_d, a) => {
       void qc.invalidateQueries({ queryKey: ['empresa', a.empresa_id] });
       void qc.invalidateQueries({ queryKey: ['inicio'] });

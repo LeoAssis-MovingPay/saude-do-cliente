@@ -90,8 +90,16 @@ const REGRAS: Regra[] = [
     icone: 'alerta',
     sinal: 'Atritos ativos',
     fonte: 'Manual',
-    regra: `Alto −${C.atritos.pesos.alta}, médio −${C.atritos.pesos.media}, baixo −${C.atritos.pesos.baixa} no dia; perdem peso até zerar em ${C.atritos.diasAteZerar.alta}, ${C.atritos.diasAteZerar.media} e ${C.atritos.diasAteZerar.baixa} dias. Resolvido sai do cálculo.`,
+    regra: `Altíssimo −${C.atritos.pesos.altissima}, alto −${C.atritos.pesos.alta}, médio −${C.atritos.pesos.media}, baixo −${C.atritos.pesos.baixa} no dia; perdem peso até zerar em ${C.atritos.diasAteZerar.altissima}, ${C.atritos.diasAteZerar.alta}, ${C.atritos.diasAteZerar.media} e ${C.atritos.diasAteZerar.baixa} dias. Resolvido sai do cálculo.`,
     maximo: C.atritos.maximo,
+  },
+  {
+    icone: 'estrela',
+    sinal: 'Elogio do cliente',
+    fonte: 'Manual',
+    regra: `Elogio lançado à mão: +${C.elogios.porElogio} por ${C.elogios.dias} dias, no usuário que elogiou e na empresa dele. Feedback sem elogio fica só registrado.`,
+    maximo: C.elogios.maximo,
+    bonus: true,
   },
   {
     icone: 'usuarios',
@@ -127,6 +135,7 @@ const EXEMPLO: SinaisSaude = {
   ],
   dsmmBugs: [{ chave: 'DSMM-1432', prioridade: 'critica', diasAberto: 4, grupo: 'g' }],
   entregas: [{ chave: 'DSMM-1398', resolvidoEm: new Date('2026-11-20T11:00:00-03:00') }],
+  elogios: [],
   ajusteManual: null,
 };
 const RESULTADO = calcularSaude(EXEMPLO);
@@ -140,6 +149,7 @@ const NOME_REGRA: Record<string, string> = {
   primeira_resposta_jira: '1ª resp. SUP',
   dsmm: 'Bug DSMM',
   entregas: 'Entrega',
+  elogios: 'Elogio',
   ajuste_manual: 'Ajuste',
 };
 
@@ -200,9 +210,10 @@ export function Sobre() {
             <Icone nome="estrela" tamanho={16} />
           </span>
           <strong style={{ fontSize: 32, color: '#067647' }}>+ pontos</strong>
-          <strong>Entregas contam</strong>
+          <strong>Entregas e elogios contam</strong>
           <span className="suave">
-            Pedido do cliente entregue devolve até {C.entregas.maximo} pontos. Nunca passa de 100.
+            Pedido do cliente entregue devolve até {C.entregas.maximo} pontos e elogio até {C.elogios.maximo}.
+            Nunca passa de 100.
           </span>
         </Cartao>
         <Cartao>
@@ -496,11 +507,12 @@ export function Sobre() {
             Pesa tudo no dia em que acontece e vai perdendo peso até sumir. Resolvido, sai do cálculo e fica
             só no histórico.
           </p>
-          {(['alta', 'media', 'baixa'] as const).map((g) => (
+          {(['altissima', 'alta', 'media', 'baixa'] as const).map((g) => (
             <div key={g} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div className="linha entre" style={{ fontSize: 13 }}>
                 <strong>
-                  {{ alta: 'Alto', media: 'Médio', baixa: 'Baixo' }[g]} · {C.atritos.pesos[g]} pts
+                  {{ altissima: 'Altíssimo', alta: 'Alto', media: 'Médio', baixa: 'Baixo' }[g]} ·{' '}
+                  {C.atritos.pesos[g]} pts
                 </strong>
                 <span className="suave">some em {C.atritos.diasAteZerar[g]} dias</span>
               </div>
@@ -508,7 +520,7 @@ export function Sobre() {
                 <div
                   style={{
                     height: 12,
-                    width: `${(C.atritos.diasAteZerar[g] / C.atritos.diasAteZerar.alta) * 100}%`,
+                    width: `${(C.atritos.diasAteZerar[g] / C.atritos.diasAteZerar.altissima) * 100}%`,
                     background: 'linear-gradient(90deg, #b42318, #fee4e2)',
                     borderRadius: 6,
                   }}

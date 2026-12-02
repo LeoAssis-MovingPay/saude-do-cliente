@@ -48,6 +48,7 @@ export function semDados(s: SinaisSaude): boolean {
     s.dsmmBugs.length === 0 &&
     s.supParados.length === 0 &&
     s.entregas.length === 0 &&
+    s.elogios.length === 0 &&
     s.primeiraRespostaJira.n === 0 &&
     !s.ajusteManual
   );

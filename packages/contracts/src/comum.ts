@@ -59,7 +59,7 @@ export type Faixa = z.infer<typeof Faixa>;
 export const FaixaSaude = z.enum(['risco', 'atencao', 'saudavel', 'sem_dados']);
 export type FaixaSaude = z.infer<typeof FaixaSaude>;
 
-export const Gravidade = z.enum(['baixa', 'media', 'alta']);
+export const Gravidade = z.enum(['baixa', 'media', 'alta', 'altissima']);
 export type Gravidade = z.infer<typeof Gravidade>;
 
 export const PrioridadeChatwoot = z.enum(['none', 'low', 'medium', 'high', 'urgent']);

@@ -15,6 +15,10 @@ export const SugestaoAtrito = z.object({
   telefones: z.array(Telefone).default([]),
   gravidade: Gravidade,
   titulo: z.string().min(3).max(140),
+  /** Opcionais: o que o Grok já souber. A pessoa pode trocar ao aprovar. */
+  descricao: z.string().max(2000).optional(),
+  tipo_atrito: z.string().max(40).optional(),
+  motivo: CodigoMotivo.optional(),
   evidencia: z.object({
     trecho: z.string().max(200),
     msg_ids: z.array(z.string()).default([]),

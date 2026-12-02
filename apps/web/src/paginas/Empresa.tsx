@@ -4,14 +4,12 @@ import { useEmpresa } from '../api/consultas';
 import type { UsuarioLista } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
-import { FormAtrito } from '../componentes/FormAtrito';
 import { GraficoSaude } from '../componentes/GraficoSaude';
 import { PorQue } from '../componentes/PorQue';
 import { FormEmpresa } from '../componentes/cadastro/FormEmpresa';
 import { FormUsuario } from '../componentes/cadastro/FormUsuario';
+import { estiloGravidade, nomeGravidade } from '../componentes/gravidade';
 import { ListaTickets } from '../componentes/tickets/Tickets';
-
-const NOME_GRAVIDADE = { alta: 'Alta', media: 'Média', baixa: 'Baixa' } as const;
 
 export function Empresa() {
   const { id = '' } = useParams();
@@ -19,7 +17,6 @@ export function Empresa() {
   const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets'>('usuarios');
   const [busca, setBusca] = useState('');
   const [editandoEmpresa, setEditandoEmpresa] = useState(false);
-  const [registrando, setRegistrando] = useState(false);
   const [usuarioAberto, setUsuarioAberto] = useState<UsuarioLista | 'novo' | null>(null);
   const navegar = useNavigate();
   const { data, isLoading, error } = useEmpresa(id, dias);
@@ -168,11 +165,10 @@ export function Empresa() {
               <span className="suave">
                 Atritos pesam no score até serem resolvidos ou perderem o peso com o tempo.
               </span>
-              <button type="button" className="botao primario" onClick={() => setRegistrando(true)}>
+              <Link className="botao primario" to={`/lancar?empresa=${id}`}>
                 Registrar atrito
-              </button>
+              </Link>
             </div>
-            {registrando && <FormAtrito empresaId={id} aoFechar={() => setRegistrando(false)} />}
             {data.atritos.length === 0 && <p className="suave">Nenhum atrito registrado.</p>}
             {data.atritos.map((a) => (
               <div
@@ -189,11 +185,7 @@ export function Empresa() {
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <span
-                    className={`badge ${a.gravidade === 'alta' ? 'risco' : a.gravidade === 'media' ? 'atencao' : 'neutro'}`}
-                  >
-                    {NOME_GRAVIDADE[a.gravidade]}
-                  </span>
+                  <span style={estiloGravidade(a.gravidade)}>{nomeGravidade(a.gravidade)}</span>
                   <div className="suave" style={{ fontSize: 12, marginTop: 6 }}>
                     {a.resolvido_em ? 'Resolvido' : 'Em aberto'}
                   </div>

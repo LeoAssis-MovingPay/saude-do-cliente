@@ -6,7 +6,28 @@ const BLOCO = 500;
 /** Config ativa no banco (tabela config_score) ou a padrão do código. */
 export async function configAtiva(db: Banco): Promise<ConfigScore> {
   const r = await db.selectFrom('config_score').select('config').where('ativa', '=', true).executeTakeFirst();
-  return r ? ({ ...CONFIG_PADRAO, ...(r.config as Partial<ConfigScore>) } as ConfigScore) : CONFIG_PADRAO;
+  if (!r) return CONFIG_PADRAO;
+  // mescla por grupo: uma config antiga no banco sem 'altissima' ou sem 'elogios' herda o padrão
+  const banco = r.config as Partial<Record<keyof ConfigScore, unknown>>;
+  const c: Record<string, unknown> = { ...CONFIG_PADRAO };
+  for (const [k, v] of Object.entries(banco)) {
+    const padrao = (CONFIG_PADRAO as unknown as Record<string, unknown>)[k];
+    c[k] =
+      v && typeof v === 'object' && padrao && typeof padrao === 'object'
+        ? mesclar(padrao as Record<string, unknown>, v as Record<string, unknown>)
+        : v;
+  }
+  return c as unknown as ConfigScore;
+}
+
+function mesclar(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+  const r: Record<string, unknown> = { ...a };
+  for (const [k, v] of Object.entries(b))
+    r[k] =
+      v && typeof v === 'object' && a[k] && typeof a[k] === 'object'
+        ? { ...(a[k] as object), ...(v as object) }
+        : v;
+  return r;
 }
 
 /**
@@ -31,9 +52,9 @@ export async function recalcularSaude(
       const r = calcularSaude(s, config);
       const atritoAltoAtivo = s.atritos.some(
         (a) =>
-          a.gravidade === 'alta' &&
+          (a.gravidade === 'alta' || a.gravidade === 'altissima') &&
           !a.resolvido &&
-          diasEntre(a.ocorridoEm, agora) < config.atritos.diasAteZerar.alta,
+          diasEntre(a.ocorridoEm, agora) < config.atritos.diasAteZerar[a.gravidade],
       );
       return {
         id,

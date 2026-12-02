@@ -31,6 +31,8 @@ export interface SinaisSaude {
   dsmmBugs: { chave: string; prioridade: PrioridadeTicket; diasAberto: number; grupo: string }[];
   /** Pedidos do cliente (Melhoria, Feature, Nova função) entregues. Um por grupo de tickets ligados. */
   entregas: { chave: string; resolvidoEm: Date }[];
+  /** Elogios do cliente (lançados à mão). Na empresa entram os de todos os usuários dela. */
+  elogios: { ocorridoEm: Date }[];
   /** Ajuste do responsável pela conta, de -5 a +5. Negativo = piora. */
   ajusteManual: { valor: number; nota: string } | null;
 }
@@ -56,6 +58,8 @@ export interface ConfigScore {
   primeiraRespostaJira: { horasPorPonto: number; minimoTickets: number; maximo: number };
   /** Pedido entregue: devolve pontos (bônus) por `dias`. */
   entregas: { porEntrega: number; dias: number; maximo: number };
+  /** Elogio do cliente: devolve pontos por `dias`. */
+  elogios: { porElogio: number; dias: number; maximo: number };
   primeiraResposta: { minutosPorPonto: number; maximo: number };
   reaberturas: { porReabertura: number; maximo: number };
   ajusteManual: { maximo: number };

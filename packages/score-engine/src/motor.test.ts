@@ -16,6 +16,7 @@ function sinais(parcial: Partial<SinaisSaude> = {}): SinaisSaude {
     primeiraRespostaJira: { mediaSeg: null, n: 0, mediaGeralSeg: null },
     dsmmBugs: [],
     entregas: [],
+    elogios: [],
     ajusteManual: null,
     ...parcial,
   };
@@ -224,6 +225,32 @@ describe('calcularSaude', () => {
     expect(r.componentes.find((c) => c.regra === 'entregas')?.pontos).toBe(-6);
     expect(r.score).toBe(98); // 100 − 2 (SUP parado) − 6 (2 reaberturas) + 6 (teto do bônus)
     expect(calcularSaude(sinais({ entregas: [entregue('D', 1)] })).score).toBe(100);
+  });
+
+  it('atrito altíssimo tira 20 no dia e ainda pesa depois de 120 dias, até sumir em 180', () => {
+    const atr = (dias: number) => ({
+      id: 'x',
+      titulo: 'Ameaçou sair',
+      gravidade: 'altissima' as const,
+      ocorridoEm: new Date(ref.getTime() - dias * 86_400_000),
+      resolvido: false,
+    });
+    expect(calcularSaude(sinais({ atritos: [atr(0)] })).score).toBe(80);
+    expect(calcularSaude(sinais({ atritos: [atr(150)] })).score).toBe(97);
+    expect(calcularSaude(sinais({ atritos: [atr(180)] })).score).toBe(100);
+  });
+
+  it('elogio devolve 3 pontos cada, até 6, por 60 dias', () => {
+    const elo = (dias: number) => ({ ocorridoEm: new Date(ref.getTime() - dias * 86_400_000) });
+    const r = calcularSaude(
+      sinais({
+        ticketsAbertos: [{ chave: 'S', prioridade: 'critica' }],
+        elogios: [elo(1), elo(10), elo(20), elo(61)],
+      }),
+    );
+    expect(r.componentes.find((c) => c.regra === 'elogios')?.pontos).toBe(-6);
+    expect(r.score).toBe(98); // 100 − 8 (SUP Altíssima arredonda 7,5) + 6
+    expect(semDados(sinais({ elogios: [elo(1)] }))).toBe(false);
   });
 
   it('1ª resposta dos SUP: 1 ponto a cada 2h acima da média, com pelo menos 2 tickets', () => {

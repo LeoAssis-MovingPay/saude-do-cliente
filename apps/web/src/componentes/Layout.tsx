@@ -57,6 +57,9 @@ export function Layout() {
           Sugestões do Grok
           {!!data?.sugestoes_pendentes && <span className="contador">{data.sugestoes_pendentes}</span>}
         </Item>
+        <Item para="/lancar" icone="lancar">
+          Lançar manualmente
+        </Item>
         <Item para="/entrada" icone="entrada">
           Entrada de clientes
           {!!data?.pendencias_entrada && <span className="contador">{data.pendencias_entrada}</span>}

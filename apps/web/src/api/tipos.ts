@@ -1,4 +1,4 @@
-import type { ComponenteScore, FaixaSaude as Faixa } from '@saude/contracts';
+import type { ComponenteScore, FaixaSaude as Faixa, Gravidade } from '@saude/contracts';
 
 export interface SaudeAtual {
   /** null = sem dados para medir */
@@ -17,6 +17,12 @@ export interface EmpresaLista {
   faixa: Faixa | null;
   tendencia_7d: number | null;
   usuarios: number;
+  msgs_7d: number;
+  tickets_abertos: number;
+  primeira_resposta_seg: number | null;
+  motivo_principal: string | null;
+  /** Score das últimas 8 semanas, da mais antiga para a atual (null = sem cálculo na semana). */
+  semanas: (number | null)[] | null;
 }
 
 export interface UsuarioLista {
@@ -38,7 +44,7 @@ export interface UsuarioLista {
 export interface Atrito {
   id: string;
   titulo: string;
-  gravidade: 'baixa' | 'media' | 'alta';
+  gravidade: Gravidade;
   descricao: string | null;
   ocorrido_em: string;
   resolvido_em: string | null;
@@ -93,6 +99,28 @@ export interface SugestaoPendente {
   criada_em: string;
   empresa_id: string | null;
   empresa_nome: string | null;
+  /** Atrito: usuário do telefone da evidência, se já cadastrado. */
+  usuario_id: string | null;
+  usuario_nome: string | null;
+}
+
+export interface Motivo {
+  codigo: string;
+  descricao: string;
+  ativo: boolean;
+}
+
+export interface LancamentoRecente {
+  tipo: 'atrito' | 'interacao' | 'nota' | 'elogio' | 'feedback';
+  id: string;
+  empresa_id: string;
+  empresa_nome: string;
+  usuario_id: string | null;
+  usuario_nome: string | null;
+  titulo: string;
+  detalhe: string | null;
+  quando: string;
+  por: string | null;
 }
 
 export interface VisaoGeral {

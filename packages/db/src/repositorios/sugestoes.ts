@@ -37,6 +37,15 @@ export async function listarPendentes(db: Banco, limite = 100, tipo?: string) {
       'sugestoes.criada_em',
       'sugestoes.empresa_id',
       'empresas.nome as empresa_nome',
+      // atrito: usuário do primeiro telefone da evidência, se já estiver cadastrado
+      sql<
+        string | null
+      >`(SELECT u.id FROM usuarios u WHERE u.telefone = sugestoes.payload->'telefones'->>0)`.as('usuario_id'),
+      sql<
+        string | null
+      >`(SELECT u.nome FROM usuarios u WHERE u.telefone = sugestoes.payload->'telefones'->>0)`.as(
+        'usuario_nome',
+      ),
     ])
     .where('sugestoes.status', '=', 'pendente')
     .$if(!!tipo, (q) => q.where('sugestoes.tipo', '=', tipo as 'atrito'))

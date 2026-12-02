@@ -1,6 +1,8 @@
 import type { RegraSaude } from '../tipos';
 import { diasEntre, formatarDiaMes } from '../util/tempo';
 
+const NOME = { baixa: 'baixa', media: 'média', alta: 'alta', altissima: 'altíssima' } as const;
+
 /** Atritos ativos, perdendo peso linearmente até zerar. Resolvidos não contam. */
 export const regraAtritos: RegraSaude = {
   id: 'atritos',
@@ -15,7 +17,7 @@ export const regraAtritos: RegraSaude = {
       const fracao = Math.max(0, 1 - dias / c.atritos.diasAteZerar[a.gravidade]);
       if (fracao === 0) continue;
       total += c.atritos.pesos[a.gravidade] * fracao;
-      descritos.push(`${a.titulo} (${a.gravidade}, ${formatarDiaMes(a.ocorridoEm)})`);
+      descritos.push(`${a.titulo} (${NOME[a.gravidade]}, ${formatarDiaMes(a.ocorridoEm)})`);
     }
     if (total === 0) return null;
     const rotulo = descritos.length === 1 ? 'Atrito ativo' : `${descritos.length} atritos ativos`;

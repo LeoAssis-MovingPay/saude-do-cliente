@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { JobRecalcularSaude, Sugestao } from '@saude/contracts';
+import { Gravidade, type JobRecalcularSaude, type Sugestao } from '@saude/contracts';
 import { type Banco, sugestoes } from '@saude/db';
 import { registrarSugestoes } from '@saude/ingestao';
 import type { Queue } from 'bullmq';
@@ -16,9 +16,14 @@ export const DadosAprovacao = z
       .string()
       .regex(/^[a-z][a-z0-9_]{1,39}$/)
       .optional(),
-    descricao: z.string().optional(),
-    gravidade: z.enum(['baixa', 'media', 'alta']).optional(),
-    titulo: z.string().optional(),
+    descricao: z.string().max(2000).optional(),
+    gravidade: Gravidade.optional(),
+    titulo: z.string().min(3).max(140).optional(),
+    /** Atrito: o que a pessoa editou antes de aprovar. */
+    usuario_id: z.string().nullable().optional(),
+    tipo_atrito: z.string().min(2).max(40).optional(),
+    motivo: z.string().optional(),
+    ocorrido_em: z.string().datetime({ offset: true }).optional(),
   })
   .default({});
 export type DadosAprovacao = z.infer<typeof DadosAprovacao>;
@@ -50,20 +55,44 @@ export class SugestoesService {
         const empresa = dados.empresa_id ?? s.empresa_id;
         if (!empresa) throw new BadRequestException({ erro: 'informe_empresa_id' });
         const tel = p.telefones[0];
-        const usuario = tel
-          ? await trx.selectFrom('usuarios').select('id').where('telefone', '=', tel).executeTakeFirst()
-          : undefined;
+        // usuário escolhido na tela (null = empresa toda); sem escolha, o do telefone da evidência
+        const usuario =
+          dados.usuario_id !== undefined
+            ? dados.usuario_id
+              ? await trx
+                  .selectFrom('usuarios')
+                  .select('id')
+                  .where('id', '=', dados.usuario_id)
+                  .where('empresa_id', '=', empresa)
+                  .executeTakeFirst()
+              : undefined
+            : tel
+              ? await trx
+                  .selectFrom('usuarios')
+                  .select('id')
+                  .where('telefone', '=', tel)
+                  .where('empresa_id', '=', empresa)
+                  .executeTakeFirst()
+              : undefined;
+        if (dados.usuario_id && !usuario) throw new BadRequestException({ erro: 'usuario_de_outra_empresa' });
+        const motivo = dados.motivo ?? p.motivo;
+        if (
+          motivo &&
+          !(await trx.selectFrom('motivos').select('codigo').where('codigo', '=', motivo).executeTakeFirst())
+        )
+          throw new BadRequestException({ erro: 'motivo_desconhecido', motivo });
         await trx
           .insertInto('atritos')
           .values({
             empresa_id: empresa,
             usuario_id: usuario?.id ?? null,
-            tipo: 'sugerido_grok',
+            tipo: dados.tipo_atrito ?? p.tipo_atrito ?? 'sugerido_grok',
             gravidade: dados.gravidade ?? p.gravidade,
+            motivo: motivo || null,
             titulo: dados.titulo ?? p.titulo,
-            descricao: p.evidencia.trecho,
+            descricao: dados.descricao ?? p.descricao ?? p.evidencia.trecho,
             referencia: p.evidencia.conversa_id ?? null,
-            ocorrido_em: s.criada_em,
+            ocorrido_em: dados.ocorrido_em ?? s.criada_em,
             origem: 'grok',
             sugestao_id: s.id,
             criado_por: por,

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
-import type { JobRecalcularSaude } from '@saude/contracts';
+import { type JobRecalcularSaude, NovaNota, NovoAtrito } from '@saude/contracts';
 import { type Banco, inicio, painel, saude, sugestoes, tickets } from '@saude/db';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
@@ -8,23 +8,8 @@ import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
 import { CONFIG, type Config } from '../../config/config';
 import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
+import { LancamentosService } from '../lancamentos/lancamentos.service';
 
-const NovoAtrito = z.object({
-  empresa_id: z.string(),
-  usuario_id: z.string().nullable().default(null),
-  tipo: z.string().min(2),
-  gravidade: z.enum(['baixa', 'media', 'alta']),
-  titulo: z.string().min(3).max(140),
-  descricao: z.string().max(2000).optional(),
-  referencia: z.string().max(200).optional(),
-  ocorrido_em: z.string().datetime({ offset: true }),
-});
-
-const NovaNota = z.object({
-  empresa_id: z.string(),
-  usuario_id: z.string().nullable().default(null),
-  texto: z.string().min(1).max(4000),
-});
 const NovoAjuste = z.object({
   empresa_id: z.string(),
   usuario_id: z.string().nullable().default(null),
@@ -88,6 +73,7 @@ export class PainelController {
     @Inject(BANCO) private readonly db: Banco,
     @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude>,
     @Inject(CONFIG) private readonly config: Config,
+    private readonly lancamentos: LancamentosService,
   ) {}
 
   @Get('visao-geral')
@@ -208,25 +194,11 @@ export class PainelController {
     return { usuario, saude: atual.get(id) ?? null, historico };
   }
 
+  /** Mesmo que POST /lancamentos/atritos (mantido para quem já chama aqui). */
   @Post('atritos')
   @Escopos('painel:write')
-  async criarAtrito(
-    @Body(new ZodPipe(NovoAtrito)) a: z.infer<typeof NovoAtrito>,
-    @ChamadorAtual() c: Chamador,
-  ) {
-    const r = await this.db
-      .insertInto('atritos')
-      .values({
-        ...a,
-        descricao: a.descricao ?? null,
-        referencia: a.referencia ?? null,
-        origem: 'manual',
-        criado_por: c.nome,
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    await this.recalcular(a.empresa_id, a.usuario_id);
-    return r;
+  criarAtrito(@Body(new ZodPipe(NovoAtrito)) a: NovoAtrito, @ChamadorAtual() c: Chamador) {
+    return this.lancamentos.atrito(a, c.nome);
   }
 
   @Patch('atritos/:id/resolver')
@@ -243,14 +215,11 @@ export class PainelController {
     return { ok: true };
   }
 
+  /** Mesmo que POST /lancamentos/notas. */
   @Post('notas')
   @Escopos('painel:write')
-  criarNota(@Body(new ZodPipe(NovaNota)) n: z.infer<typeof NovaNota>, @ChamadorAtual() c: Chamador) {
-    return this.db
-      .insertInto('notas')
-      .values({ ...n, autor: c.nome })
-      .returning('id')
-      .executeTakeFirstOrThrow();
+  criarNota(@Body(new ZodPipe(NovaNota)) n: NovaNota, @ChamadorAtual() c: Chamador) {
+    return this.lancamentos.nota(n, c.nome);
   }
 
   @Post('ajustes')

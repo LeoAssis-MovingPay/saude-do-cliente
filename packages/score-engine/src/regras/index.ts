@@ -2,6 +2,7 @@ import type { RegraSaude } from '../tipos';
 import { regraAjusteManual } from './ajuste-manual';
 import { regraAtritos } from './atritos';
 import { regraDsmm } from './dsmm';
+import { regraElogios } from './elogios';
 import { regraEntregas } from './entregas';
 import { regraPrimeiraResposta } from './primeira-resposta';
 import { regraPrimeiraRespostaJira } from './primeira-resposta-jira';
@@ -26,6 +27,7 @@ export const REGRAS: readonly RegraSaude[] = [
   regraPrimeiraRespostaJira,
   regraDsmm,
   regraEntregas,
+  regraElogios,
   regraAjusteManual,
 ];
 
@@ -33,6 +35,7 @@ export {
   regraAjusteManual,
   regraAtritos,
   regraDsmm,
+  regraElogios,
   regraEntregas,
   regraPrimeiraResposta,
   regraPrimeiraRespostaJira,

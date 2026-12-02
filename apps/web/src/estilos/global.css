@@ -484,3 +484,230 @@ h2 {
   background: #f2f4f7;
   color: #344054;
 }
+
+/* ---------- Card da empresa (lista de Empresas) ---------- */
+.cartao-empresa {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-decoration: none;
+  color: inherit;
+  border-top: 4px solid var(--borda);
+  transition: box-shadow 0.15s, transform 0.15s;
+}
+.cartao-empresa:hover {
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.08);
+  transform: translateY(-1px);
+}
+.cartao-empresa.faixa-risco {
+  border-top-color: var(--risco);
+}
+.cartao-empresa.faixa-atencao {
+  border-top-color: var(--atencao);
+}
+.cartao-empresa.faixa-saudavel {
+  border-top-color: var(--saudavel);
+}
+.cartao-empresa-nome {
+  font-weight: 600;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cartao-empresa-score {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+}
+.semanas {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 36px;
+  width: 112px;
+  flex: none;
+}
+.semanas span {
+  flex: 1;
+  border-radius: 3px;
+}
+.cartao-empresa-numeros {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  border-top: 1px solid var(--borda);
+  padding-top: 12px;
+}
+.cartao-empresa-numeros div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cartao-empresa-numeros strong {
+  font-size: 17px;
+}
+.cartao-empresa-numeros span {
+  font-size: 12px;
+  color: var(--texto-3);
+}
+.cartao-empresa-motivo {
+  background: #f9fafb;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--texto-2);
+}
+.cartao-empresa-motivo strong {
+  font-weight: 600;
+}
+
+/* ---------- Gravidade (lançamento manual e sugestões) ---------- */
+.escolha-gravidade {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.escolha-gravidade legend {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--texto-2);
+  margin-bottom: 6px;
+  padding: 0;
+}
+.escolha-gravidade button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 2px solid var(--borda-forte);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* ---------- Lançar manualmente ---------- */
+.lancar-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px 24px;
+}
+.rotulo-campo textarea {
+  min-height: 84px;
+  resize: vertical;
+  font: inherit;
+  padding: 10px 12px;
+}
+.lancamento-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+  border-bottom: 1px solid #f2f4f7;
+}
+.lancamento-item:last-child {
+  border-bottom: 0;
+}
+.selo-tipo {
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.selo-atrito {
+  background: #fee4e2;
+  color: #912018;
+}
+.selo-interacao {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+.selo-nota {
+  background: #f2f4f7;
+  color: #344054;
+}
+.selo-elogio {
+  background: #d1fadf;
+  color: #05603a;
+}
+.selo-feedback {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+.selo-motivo {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+.selo-vinculo {
+  background: #fef0c7;
+  color: #7a2e0e;
+}
+
+/* ---------- Sugestões do Grok ---------- */
+.pilula {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--borda-forte);
+  background: #fff;
+  color: var(--texto-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pilula.ativa {
+  background: var(--primaria);
+  border-color: var(--primaria);
+  color: #fff;
+}
+.cartao-sugestao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-left: 4px solid var(--borda);
+}
+.cartao-sugestao.tipo-atrito {
+  border-left-color: var(--risco);
+}
+.cartao-sugestao.tipo-vinculo {
+  border-left-color: var(--atencao);
+}
+.cartao-sugestao.tipo-motivo {
+  border-left-color: var(--primaria);
+}
+.chip-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  background: #f9fafb;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+.chip-info > span:first-child {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+.evidencia {
+  margin: 0;
+  padding: 10px 14px;
+  background: #f9fafb;
+  border-left: 3px solid var(--borda-forte);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--texto-2);
+}
+.aprovacao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px;
+  background: #fcfcfd;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+}

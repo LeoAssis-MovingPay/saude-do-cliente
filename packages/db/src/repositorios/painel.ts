@@ -26,6 +26,31 @@ export async function listarEmpresasComSaude(
           .whereRef('u.empresa_id', '=', 'e.id')
           .where('u.ativo', '=', true)
           .as('usuarios'),
+      // prévia do card: mensagens 7d, SUP abertos, 1ª resposta 30d, motivo principal e 8 semanas de score
+      sql<number>`(SELECT coalesce(sum(m.mensagens_cliente), 0)::int FROM metricas_diarias m
+                    WHERE m.empresa_id = e.id AND m.dia > current_date - 7)`.as('msgs_7d'),
+      sql<number>`(SELECT count(*)::int FROM tickets t
+                    WHERE t.empresa_id = e.id AND t.area = 'suporte'
+                      AND t.status IN ('aberto', 'aguardando_cliente'))`.as('tickets_abertos'),
+      sql<
+        number | null
+      >`(SELECT (sum(m.soma_primeira_resposta_seg) / nullif(sum(m.n_primeira_resposta), 0))::int
+                           FROM metricas_diarias m
+                          WHERE m.empresa_id = e.id AND m.dia > current_date - 30)`.as(
+        'primeira_resposta_seg',
+      ),
+      sql<string | null>`s.contexto->>'motivoPrincipal'`.as('motivo_principal'),
+      sql<(number | null)[]>`(SELECT array_agg(w.score ORDER BY w.semana)
+                               FROM (SELECT g.semana,
+                                            (SELECT sn.score FROM saude_snapshots sn
+                                              WHERE sn.entidade_tipo = 'empresa' AND sn.entidade_id = e.id
+                                                AND sn.calculado_em < g.semana + interval '7 days'
+                                                AND sn.calculado_em >= g.semana
+                                              ORDER BY sn.calculado_em DESC LIMIT 1) AS score
+                                       FROM generate_series(date_trunc('week', now()) - interval '7 weeks',
+                                                            date_trunc('week', now()), interval '1 week') AS g(semana)) w)`.as(
+        'semanas',
+      ),
     ])
     .where('e.ativo', '=', true)
     .$if(!!filtros.busca, (q) =>

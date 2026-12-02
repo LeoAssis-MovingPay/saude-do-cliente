@@ -9,6 +9,8 @@ import { CadastroService } from './modulos/cadastro/cadastro.service';
 import { EntradaService } from './modulos/cadastro/entrada.service';
 import { IngestaoController } from './modulos/ingestao/ingestao.controller';
 import { IngestaoService } from './modulos/ingestao/ingestao.service';
+import { LancamentosController } from './modulos/lancamentos/lancamentos.controller';
+import { LancamentosService } from './modulos/lancamentos/lancamentos.service';
 import { MotivosController } from './modulos/painel/motivos.controller';
 import { PainelController } from './modulos/painel/painel.controller';
 import { SaudeController } from './modulos/saude/saude.controller';
@@ -35,6 +37,7 @@ import { SyncController } from './modulos/sync/sync.controller';
     MotivosController,
     CadastroController,
     SyncController,
+    LancamentosController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: GuardaTokens },
@@ -44,6 +47,7 @@ import { SyncController } from './modulos/sync/sync.controller';
     SugestoesService,
     CadastroService,
     EntradaService,
+    LancamentosService,
   ],
 })
 export class AppModule {}

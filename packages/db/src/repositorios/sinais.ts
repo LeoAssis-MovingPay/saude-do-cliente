@@ -24,10 +24,11 @@ export interface SinaisCarregados extends SinaisJira {
   atritos: {
     id: string;
     titulo: string;
-    gravidade: 'baixa' | 'media' | 'alta';
+    gravidade: 'baixa' | 'media' | 'alta' | 'altissima';
     ocorridoEm: Date;
     resolvido: boolean;
   }[];
+  elogios: { ocorridoEm: Date }[];
   ajusteManual: { valor: number; nota: string } | null;
   motivoPrincipal: string | null;
 }
@@ -39,6 +40,7 @@ function vazio(referencia: Date): SinaisCarregados {
     volume: { atual: 0, mediaBase: null },
     primeiraResposta: { mediaSeg: null, mediaGeralSeg: null },
     atritos: [],
+    elogios: [],
     ajusteManual: null,
     motivoPrincipal: null,
   };
@@ -66,9 +68,10 @@ export async function carregarSinais(
   const inicioJanela = diaLocal(new Date(referencia.getTime() - (JANELA_DIAS - 1) * MS_DIA), fuso);
   const inicioBase = diaLocal(new Date(referencia.getTime() - (JANELA_DIAS + BASE_DIAS - 1) * MS_DIA), fuso);
   const ha30 = new Date(referencia.getTime() - 30 * MS_DIA);
-  const ha120 = new Date(referencia.getTime() - 120 * MS_DIA);
+  // atrito altíssimo pesa por até 180 dias; elogio por até 60 (o motor corta pelo config)
+  const ha180 = new Date(referencia.getTime() - 180 * MS_DIA);
 
-  const [jira, metricas, geral, atritos, ajustes] = await Promise.all([
+  const [jira, metricas, geral, atritos, ajustes, elogios] = await Promise.all([
     carregarSinaisJira(db, tipo, ids, referencia),
     db
       .selectFrom('metricas_diarias')
@@ -107,7 +110,7 @@ export async function carregarSinais(
       ])
       .where(sql.ref(chave), 'in', ids)
       .where('resolvido_em', 'is', null)
-      .where('ocorrido_em', '>=', ha120)
+      .where('ocorrido_em', '>=', ha180)
       .execute(),
     db
       .selectFrom('ajustes_manuais')
@@ -118,6 +121,13 @@ export async function carregarSinais(
       .where('criado_em', '>=', ha30)
       .orderBy(sql.ref(chave))
       .orderBy('criado_em', 'desc')
+      .execute(),
+    db
+      .selectFrom('elogios')
+      .select([sql.ref<string>(chave).as('id'), 'ocorrido_em'])
+      .where(sql.ref(chave), 'in', ids)
+      .where('tipo', '=', 'elogio')
+      .where('ocorrido_em', '>=', ha180)
       .execute(),
   ]);
 
@@ -165,6 +175,7 @@ export async function carregarSinais(
       resolvido: a.resolvido_em !== null,
     });
   }
+  for (const e of elogios) resultado.get(e.id)?.elogios.push({ ocorridoEm: new Date(e.ocorrido_em) });
   for (const a of ajustes) {
     const s = resultado.get(a.id);
     if (s) s.ajusteManual = { valor: a.valor, nota: a.nota };

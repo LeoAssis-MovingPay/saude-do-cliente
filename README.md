@@ -90,6 +90,7 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `GET/POST/PUT/DELETE /cadastro/empresas\|usuarios` (DELETE exige `{"confirmacao": "<nome>"}`), `PUT /cadastro/grupos/:jid`, `POST /cadastro/importar/*` | `painel:read` / `painel:write` | Tela de cadastro e importação de planilhas |
 | `GET /painel/...`, `GET /sugestoes` | `painel:read` | Telas |
 | `POST /sugestoes/:id/aprovar\|rejeitar`, `POST /painel/atritos`… | `painel:write` | Ações do time |
+| `POST /lancamentos/atritos\|interacoes\|notas\|elogios`, `GET /lancamentos/recentes` | `painel:write` / `painel:read` | Tela Lançar manualmente: atrito (gravidade baixa a altíssima), interação fora do WhatsApp/Jira (conta como atendimento), nota e elogio/feedback (elogio soma pontos no usuário e na empresa) |
 | `GET /saude-do-servico` | público | Health check |
 
 ## Como evoluir
