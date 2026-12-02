@@ -46,8 +46,10 @@ export function useLogin() {
     mutationFn: (v: { email: string; senha: string }) =>
       api<Eu>('/auth/login', { method: 'POST', body: JSON.stringify(v) }),
     onSuccess: (eu) => {
-      qc.clear();
+      // não usar qc.clear(): ele solta a consulta que a tela de login observa e a tela não troca.
+      // Grava quem entrou (a tela troca na hora) e manda reler o resto com a sessão nova.
       qc.setQueryData(['eu'], eu);
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'eu' });
     },
   });
 }
