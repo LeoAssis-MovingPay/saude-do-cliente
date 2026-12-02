@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useEmpresa } from '../api/consultas';
+import { useAdmin } from '../api/conta';
 import type { UsuarioLista } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
@@ -14,6 +15,7 @@ import { ListaTickets } from '../componentes/tickets/Tickets';
 import { SeloPrioridade, reais } from '../componentes/tpv';
 
 export function Empresa() {
+  const admin = useAdmin();
   const { id = '' } = useParams();
   const [dias, setDias] = useState(84);
   const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets'>('usuarios');
@@ -55,9 +57,11 @@ export function Empresa() {
             </div>
           )}
           {data.tpv && <SeloPrioridade tpv={data.tpv} grande />}
-          <button type="button" className="botao" onClick={() => setEditandoEmpresa(true)}>
-            Editar empresa
-          </button>
+          {admin && (
+            <button type="button" className="botao" onClick={() => setEditandoEmpresa(true)}>
+              Editar empresa
+            </button>
+          )}
         </div>
       </header>
 
@@ -126,7 +130,12 @@ export function Empresa() {
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
               />
-              <button type="button" className="botao primario" onClick={() => setUsuarioAberto('novo')}>
+              <button
+                type="button"
+                className="botao primario"
+                hidden={!admin}
+                onClick={() => setUsuarioAberto('novo')}
+              >
                 Novo usuário
               </button>
             </div>
@@ -161,7 +170,12 @@ export function Empresa() {
                       </td>
                       <td>{u.score !== null && <Tendencia valor={u.tendencia_7d} />}</td>
                       <td>
-                        <button type="button" className="botao" onClick={() => setUsuarioAberto(u)}>
+                        <button
+                          type="button"
+                          className="botao"
+                          hidden={!admin}
+                          onClick={() => setUsuarioAberto(u)}
+                        >
                           Editar
                         </button>
                       </td>
@@ -178,9 +192,11 @@ export function Empresa() {
               <span className="suave">
                 Atritos pesam no score até serem resolvidos ou perderem o peso com o tempo.
               </span>
-              <Link className="botao primario" to={`/lancar?empresa=${id}`}>
-                Registrar atrito
-              </Link>
+              {admin && (
+                <Link className="botao primario" to={`/lancar?empresa=${id}`}>
+                  Registrar atrito
+                </Link>
+              )}
             </div>
             {data.atritos.length === 0 && <p className="suave">Nenhum atrito registrado.</p>}
             {data.atritos.map((a) => (

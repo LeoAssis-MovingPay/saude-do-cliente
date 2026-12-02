@@ -7,6 +7,8 @@ import { AcoesController } from './modulos/acoes/acoes.controller';
 import { CadastroController } from './modulos/cadastro/cadastro.controller';
 import { CadastroService } from './modulos/cadastro/cadastro.service';
 import { EntradaService } from './modulos/cadastro/entrada.service';
+import { AuthController, ContasController } from './modulos/contas/contas.controller';
+import { ContasService } from './modulos/contas/contas.service';
 import { IngestaoController } from './modulos/ingestao/ingestao.controller';
 import { IngestaoService } from './modulos/ingestao/ingestao.service';
 import { LancamentosController } from './modulos/lancamentos/lancamentos.controller';
@@ -41,6 +43,8 @@ import { TpvService } from './modulos/tpv/tpv.service';
     SyncController,
     LancamentosController,
     TpvController,
+    AuthController,
+    ContasController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: GuardaTokens },
@@ -52,6 +56,7 @@ import { TpvService } from './modulos/tpv/tpv.service';
     EntradaService,
     LancamentosService,
     TpvService,
+    ContasService,
   ],
 })
 export class AppModule {}

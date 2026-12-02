@@ -2,12 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
-import { Layout } from './componentes/Layout';
+import { Layout, SoAdmin } from './componentes/Layout';
 import { Cadastro } from './paginas/Cadastro';
 import { Empresa } from './paginas/Empresa';
 import { Empresas } from './paginas/Empresas';
 import { EntradaClientes } from './paginas/EntradaClientes';
+import { Gerencia } from './paginas/Gerencia';
 import { Lancar } from './paginas/Lancar';
+import { MinhaConta } from './paginas/MinhaConta';
 import { Sobre } from './paginas/Sobre';
 import { Sugestoes } from './paginas/Sugestoes';
 import { Tickets } from './paginas/Tickets';
@@ -30,12 +32,56 @@ const rotas = createBrowserRouter([
       { path: '/usuarios', element: <Usuarios /> },
       { path: '/usuarios/:id', element: <Usuario /> },
       { path: '/tickets', element: <Tickets /> },
-      { path: '/sugestoes', element: <Sugestoes /> },
-      { path: '/lancar', element: <Lancar /> },
-      { path: '/tpv', element: <Tpv /> },
-      { path: '/cadastro', element: <Cadastro /> },
-      { path: '/entrada', element: <EntradaClientes /> },
+      {
+        path: '/sugestoes',
+        element: (
+          <SoAdmin>
+            <Sugestoes />
+          </SoAdmin>
+        ),
+      },
+      {
+        path: '/lancar',
+        element: (
+          <SoAdmin>
+            <Lancar />
+          </SoAdmin>
+        ),
+      },
+      {
+        path: '/tpv',
+        element: (
+          <SoAdmin>
+            <Tpv />
+          </SoAdmin>
+        ),
+      },
+      {
+        path: '/cadastro',
+        element: (
+          <SoAdmin>
+            <Cadastro />
+          </SoAdmin>
+        ),
+      },
+      {
+        path: '/entrada',
+        element: (
+          <SoAdmin>
+            <EntradaClientes />
+          </SoAdmin>
+        ),
+      },
       { path: '/sobre', element: <Sobre /> },
+      { path: '/conta', element: <MinhaConta /> },
+      {
+        path: '/gerencia',
+        element: (
+          <SoAdmin>
+            <Gerencia />
+          </SoAdmin>
+        ),
+      },
     ],
   },
 ]);

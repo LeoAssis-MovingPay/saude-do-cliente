@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useUsuario } from '../api/consultas';
+import { useAdmin } from '../api/conta';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { GraficoSaude } from '../componentes/GraficoSaude';
@@ -8,6 +9,7 @@ import { PorQue } from '../componentes/PorQue';
 import { FormUsuario } from '../componentes/cadastro/FormUsuario';
 
 export function Usuario() {
+  const admin = useAdmin();
   const { id = '' } = useParams();
   const [dias, setDias] = useState(84);
   const [editando, setEditando] = useState(false);
@@ -38,9 +40,11 @@ export function Usuario() {
               {saude.score !== null && <Tendencia valor={saude.tendencia_7d} />}
             </div>
           )}
-          <button type="button" className="botao" onClick={() => setEditando(true)}>
-            Editar usuário
-          </button>
+          {admin && (
+            <button type="button" className="botao" onClick={() => setEditando(true)}>
+              Editar usuário
+            </button>
+          )}
         </div>
       </header>
       {editando && (

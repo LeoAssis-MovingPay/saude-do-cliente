@@ -162,6 +162,33 @@ export interface TpvExcecoesTable {
   criado_em: CriadoEm;
 }
 
+export type PapelConta = 'usuario' | 'admin';
+
+export interface ContasTable {
+  id: Generated<string>;
+  nome: string;
+  email: string;
+  senha_hash: string;
+  foto: string | null;
+  papel: Generated<PapelConta>;
+  ativo: Generated<boolean>;
+  trocar_senha: Generated<boolean>;
+  ultimo_login_em: Timestamp | null;
+  criado_por: string | null;
+  criado_em: CriadoEm;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface SessoesTable {
+  token_hash: string;
+  conta_id: string;
+  criada_em: CriadoEm;
+  expira_em: Timestamp;
+  ultimo_uso_em: AtualizadoEm;
+  ip: string | null;
+  navegador: string | null;
+}
+
 export interface TicketsTable {
   chave: string;
   empresa_id: string | null;
@@ -386,6 +413,8 @@ export interface DB {
   tpv_niveis: TpvNiveisTable;
   tpv_config: TpvConfigTable;
   tpv_excecoes: TpvExcecoesTable;
+  contas: ContasTable;
+  sessoes: SessoesTable;
   ajustes_manuais: AjustesManuaisTable;
   notas: NotasTable;
   metricas_diarias: MetricasDiariasTable;

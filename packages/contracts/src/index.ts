@@ -10,6 +10,7 @@ export * from './jira';
 export * from './sync';
 export * from './lancamentos';
 export * from './tpv';
+export * from './contas';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {
@@ -36,4 +37,6 @@ export type Escopo =
   | 'acoes:write'
   | 'cadastro:write'
   | 'painel:read'
-  | 'painel:write';
+  | 'painel:write'
+  /** Gerência de contas do painel (só admin). */
+  | 'contas:admin';

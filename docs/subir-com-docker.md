@@ -46,7 +46,8 @@ notepad .env
 
 - `API_TOKENS`: as duas linhas JSON, entre colchetes, separadas por vírgula, tudo entre aspas simples:
   `API_TOKENS='[{"nome":"grok",...},{"nome":"painel",...}]'`
-- `PAINEL_TOKEN`: o TOKEN do painel (o texto puro, não o JSON).
+- O painel não usa mais token: entra com conta e senha. Depois de subir, crie o primeiro admin:
+  `docker compose run --rm api node dist/scripts/criar-conta.js --email voce@movingpay.com.br --nome "Seu Nome" --admin`
 - `POSTGRES_PASSWORD`: troque por uma senha sua.
 - `SEED_DEMO=1` se quiser dados de exemplo para testar (volte para 0 depois).
 
@@ -87,8 +88,7 @@ Invoke-RestMethod "http://localhost:3000/api/v1/saude/lookup?telefone=%2B5511999
 ## Problemas comuns
 
 - **`env file ... .env not found`**: faltou o passo 2.
-- **Painel abre mas mostra erro 401**: `PAINEL_TOKEN` vazio ou diferente do token cujo hash está em `API_TOKENS`.
-  Corrija e rode `docker compose up -d`.
+- **Painel só mostra a tela de login e ninguém tem conta**: crie o primeiro admin com `criar-conta.js` (acima).
 - **`port is already allocated`**: algo já usa a porta; troque o lado esquerdo do mapeamento no `docker-compose.yml`.
 - **`migrate` com `Exited (1)`**: `docker compose logs migrate` mostra o motivo (geralmente senha do banco mudada
   depois que o volume já existia; nesse caso `docker compose down -v` e suba de novo).

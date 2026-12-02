@@ -8,6 +8,7 @@ import {
   useMotivos,
   useUsuariosCadastro,
 } from '../api/consultas';
+import { useEu } from '../api/conta';
 import type { LancamentoRecente } from '../api/tipos';
 import { EscolhaGravidade } from '../componentes/EscolhaGravidade';
 import { TIPOS_ATRITO, nomeGravidade } from '../componentes/gravidade';
@@ -93,6 +94,7 @@ export function Lancar() {
   const [usuarioId, setUsuarioId] = useState(params.get('usuario') ?? '');
   const [por, setPor] = useState(lerPor);
   const [ok, setOk] = useState<string | null>(null);
+  const { data: eu } = useEu();
 
   const empresas = useEmpresasCadastro('', false);
   const usuarios = useUsuariosCadastro(empresaId, '');
@@ -114,8 +116,8 @@ export function Lancar() {
       <header>
         <h1>Lançar manualmente</h1>
         <p className="suave" style={{ maxWidth: 760, margin: '4px 0 0' }}>
-          Usa a mesma API que o Grok. O que é lançado aqui entra já aprovado, com origem “manual” e o nome de
-          quem lançou. Com usuário escolhido, fica nele e conta também na empresa em que ele está.
+          Usa a mesma API que o Grok. O que é lançado aqui entra já aprovado, com origem “manual” e o nome da
+          sua conta. Com usuário escolhido, fica nele e conta também na empresa em que ele está.
         </p>
       </header>
 
@@ -176,14 +178,17 @@ export function Lancar() {
                 ))}
               </select>
             </Rotulo>
-            <Rotulo texto="Lançado por" largura="0 1 220px">
-              <input
-                className="campo"
-                value={por}
-                placeholder="Seu nome"
-                onChange={(e) => setPor(e.target.value)}
-              />
-            </Rotulo>
+            {/* com login, quem lançou é a própria conta; o campo só aparece no token de desenvolvimento */}
+            {eu?.via === 'token' && (
+              <Rotulo texto="Lançado por" largura="0 1 220px">
+                <input
+                  className="campo"
+                  value={por}
+                  placeholder="Seu nome"
+                  onChange={(e) => setPor(e.target.value)}
+                />
+              </Rotulo>
+            )}
           </div>
         </div>
 

@@ -902,3 +902,107 @@ h2 {
   font-size: 12px;
   font-weight: 700;
 }
+
+/* ---------- Barra lateral fixa (não rola junto com a página) ---------- */
+@media (min-width: 900px) {
+  .app {
+    flex-wrap: nowrap;
+  }
+  .nav {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    overflow-y: auto;
+    flex: 0 0 252px;
+  }
+  .conteudo {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+}
+
+/* ---------- Login e contas ---------- */
+.tela-login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 20% 10%, #1d2939 0, var(--nav) 55%);
+  padding: 24px;
+}
+.tela-login .cartao {
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px;
+}
+.avatar {
+  border-radius: 50%;
+  background: #eef4ff;
+  color: #1e3a8a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  flex: none;
+  overflow: hidden;
+  object-fit: cover;
+}
+.nav-conta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-top: 8px;
+  border-radius: 10px;
+  background: #111a2e;
+}
+.nav-conta .botao-link {
+  background: none;
+  border: 0;
+  color: #98a2b3;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}
+.nav .nav-conta a {
+  min-height: auto;
+  padding: 0;
+  color: #98a2b3;
+  font-size: 12px;
+  text-decoration: underline;
+}
+.selo-papel {
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.selo-papel.admin {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+.selo-papel.usuario {
+  background: #f2f4f7;
+  color: #344054;
+}
+.senha-gerada {
+  font-family: ui-monospace, monospace;
+  font-size: 18px;
+  letter-spacing: 0.05em;
+  background: #f9fafb;
+  border: 1px dashed var(--borda-forte);
+  border-radius: 8px;
+  padding: 10px 14px;
+  user-select: all;
+}
+
+[hidden] {
+  display: none !important;
+}
+.tabela .botao {
+  white-space: nowrap;
+}

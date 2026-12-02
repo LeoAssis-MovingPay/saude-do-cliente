@@ -1,0 +1,323 @@
+import { useState } from 'react';
+import {
+  type Conta,
+  type Papel,
+  reduzirFoto,
+  useAtualizarConta,
+  useContas,
+  useCriarConta,
+  useEncerrarSessoes,
+  useEu,
+  useRedefinirSenha,
+} from '../api/conta';
+import { Avatar } from '../componentes/Avatar';
+import { Carregando, Falha } from '../componentes/Estado';
+import { Modal } from '../componentes/cadastro/Modal';
+import { mensagemErro } from './cadastro/comum';
+
+const quando = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
+
+/** Gerência (admin): quem acessa o painel, com que papel, e as ações sobre cada conta. */
+export function Gerencia() {
+  const { data, isLoading, error } = useContas();
+  const { data: eu } = useEu();
+  const [busca, setBusca] = useState('');
+  const [nova, setNova] = useState(false);
+  const [editando, setEditando] = useState<Conta | null>(null);
+  const [senha, setSenha] = useState<{ email: string; senha: string } | null>(null);
+  const redefinir = useRedefinirSenha();
+  const encerrar = useEncerrarSessoes();
+  const atualizar = useAtualizarConta();
+
+  if (isLoading) return <Carregando />;
+  if (error || !data) return <Falha erro={error} />;
+  const lista = data.filter((c) => `${c.nome} ${c.email}`.toLowerCase().includes(busca.toLowerCase()));
+  const admins = data.filter((c) => c.papel === 'admin' && c.ativo).length;
+
+  return (
+    <>
+      <header className="linha entre" style={{ alignItems: 'flex-end' }}>
+        <div>
+          <span className="suave" style={{ fontSize: 13 }}>
+            {data.filter((c) => c.ativo).length} contas ativas · {admins} admin{admins === 1 ? '' : 's'}
+          </span>
+          <h1>Contas do painel</h1>
+          <p className="suave" style={{ margin: '4px 0 0', maxWidth: 760 }}>
+            Contas internas da MovingPay. <strong>Visualização</strong> vê tudo e não altera nada;{' '}
+            <strong>Admin</strong> altera dados (cadastro, lançamentos, sugestões, níveis de TPV) e gerencia
+            estas contas.
+          </p>
+        </div>
+        <button type="button" className="botao primario" onClick={() => setNova(true)}>
+          Nova conta
+        </button>
+      </header>
+
+      <section className="cartao" style={{ padding: 0 }}>
+        <div style={{ padding: '16px 24px' }}>
+          <input
+            className="campo"
+            type="search"
+            aria-label="Pesquisar conta"
+            placeholder="Pesquisar por nome ou e-mail"
+            style={{ width: 'min(380px, 100%)' }}
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="tabela" style={{ minWidth: 900 }}>
+            <thead>
+              <tr>
+                <th>Conta</th>
+                <th>Papel</th>
+                <th>Situação</th>
+                <th>Último acesso</th>
+                <th>Criada por</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {lista.map((c) => (
+                <tr key={c.id} style={{ opacity: c.ativo ? 1 : 0.55 }}>
+                  <td>
+                    <span className="linha" style={{ gap: 10, flexWrap: 'nowrap' }}>
+                      <Avatar nome={c.nome} foto={c.foto} tamanho={34} />
+                      <span>
+                        <strong style={{ fontWeight: 600 }}>{c.nome}</strong>
+                        {c.id === eu?.id && <span className="suave"> (você)</span>}
+                        <div className="suave" style={{ fontSize: 12 }}>
+                          {c.email}
+                        </div>
+                      </span>
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`selo-papel ${c.papel}`}>
+                      {c.papel === 'admin' ? 'Admin' : 'Visualização'}
+                    </span>
+                  </td>
+                  <td style={{ fontSize: 13 }}>
+                    {!c.ativo
+                      ? 'Desativada'
+                      : c.trocar_senha
+                        ? 'Aguardando 1º acesso / troca de senha'
+                        : 'Ativa'}
+                    {!!c.sessoes_ativas && (
+                      <div className="suave" style={{ fontSize: 12 }}>
+                        {c.sessoes_ativas} sessão{c.sessoes_ativas > 1 ? 'ões' : ''} aberta
+                        {c.sessoes_ativas > 1 ? 's' : ''}
+                      </div>
+                    )}
+                  </td>
+                  <td style={{ fontSize: 13 }}>{quando(c.ultimo_login_em)}</td>
+                  <td style={{ fontSize: 13 }}>{c.criado_por ?? '—'}</td>
+                  <td>
+                    <span
+                      className="linha"
+                      style={{ gap: 6, justifyContent: 'flex-end', flexWrap: 'nowrap' }}
+                    >
+                      <button type="button" className="botao" onClick={() => setEditando(c)}>
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="botao"
+                        disabled={redefinir.isPending}
+                        onClick={() =>
+                          redefinir.mutate(c.id, {
+                            onSuccess: (r) => setSenha({ email: c.email, senha: r.senha_provisoria }),
+                          })
+                        }
+                      >
+                        Nova senha
+                      </button>
+                      {c.id !== eu?.id && (
+                        <button
+                          type="button"
+                          className={c.ativo ? 'botao perigo' : 'botao'}
+                          disabled={atualizar.isPending}
+                          onClick={() => atualizar.mutate({ id: c.id, ativo: !c.ativo })}
+                        >
+                          {c.ativo ? 'Desativar' : 'Reativar'}
+                        </button>
+                      )}
+                      {!!c.sessoes_ativas && c.id !== eu?.id && (
+                        <button type="button" className="botao" onClick={() => encerrar.mutate(c.id)}>
+                          Desconectar
+                        </button>
+                      )}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {(atualizar.error || redefinir.error) && (
+          <p className="erro" style={{ padding: '0 24px 16px' }}>
+            {mensagemErro(atualizar.error || redefinir.error)}
+          </p>
+        )}
+      </section>
+
+      {nova && (
+        <FormConta
+          aoFechar={() => setNova(false)}
+          aoCriar={(email, s) => {
+            setNova(false);
+            if (s) setSenha({ email, senha: s });
+          }}
+        />
+      )}
+      {editando && <FormConta conta={editando} aoFechar={() => setEditando(null)} />}
+      {senha && (
+        <Modal titulo="Senha provisória" aoFechar={() => setSenha(null)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <p style={{ margin: 0 }}>
+              Passe esta senha para <strong>{senha.email}</strong>. Ela aparece só agora; no primeiro acesso a
+              pessoa escolhe a própria senha.
+            </p>
+            <div className="senha-gerada">{senha.senha}</div>
+            <div className="linha">
+              <button
+                type="button"
+                className="botao"
+                onClick={() => void navigator.clipboard?.writeText(senha.senha)}
+              >
+                Copiar
+              </button>
+              <button type="button" className="botao primario" onClick={() => setSenha(null)}>
+                Pronto
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function FormConta({
+  conta,
+  aoFechar,
+  aoCriar,
+}: {
+  conta?: Conta;
+  aoFechar: () => void;
+  aoCriar?: (email: string, senhaProvisoria: string | null) => void;
+}) {
+  const [d, setD] = useState({
+    nome: conta?.nome ?? '',
+    email: conta?.email ?? '',
+    papel: (conta?.papel ?? 'usuario') as Papel,
+    foto: conta?.foto ?? null,
+  });
+  const criar = useCriarConta();
+  const atualizar = useAtualizarConta();
+  const erro = criar.error || atualizar.error;
+
+  return (
+    <Modal titulo={conta ? `Editar ${conta.nome}` : 'Nova conta'} aoFechar={aoFechar}>
+      <form
+        style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (conta) atualizar.mutate({ id: conta.id, ...d }, { onSuccess: aoFechar });
+          else criar.mutate(d, { onSuccess: (r) => aoCriar?.(r.conta.email, r.senha_provisoria) });
+        }}
+      >
+        <div className="linha" style={{ gap: 14 }}>
+          <Avatar nome={d.nome || '?'} foto={d.foto} tamanho={56} />
+          <label className="botao" style={{ cursor: 'pointer' }}>
+            {d.foto ? 'Trocar foto' : 'Colocar foto'}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (f) setD({ ...d, foto: await reduzirFoto(f) });
+              }}
+            />
+          </label>
+          {d.foto && (
+            <button type="button" className="botao" onClick={() => setD({ ...d, foto: null })}>
+              Tirar
+            </button>
+          )}
+          <span className="suave" style={{ fontSize: 12 }}>
+            Opcional
+          </span>
+        </div>
+        <label className="rotulo-campo">
+          Nome *
+          <input
+            className="campo"
+            required
+            minLength={2}
+            value={d.nome}
+            onChange={(e) => setD({ ...d, nome: e.target.value })}
+          />
+        </label>
+        <label className="rotulo-campo">
+          E-mail (@movingpay.com.br) *
+          <input
+            className="campo"
+            type="email"
+            required
+            value={d.email}
+            onChange={(e) => setD({ ...d, email: e.target.value })}
+          />
+        </label>
+        <fieldset className="escolha-gravidade">
+          <legend>Papel *</legend>
+          <div className="linha" style={{ gap: 8 }}>
+            {(
+              [
+                ['usuario', 'Visualização', 'Vê tudo, não altera nada'],
+                ['admin', 'Admin', 'Altera dados e gerencia contas'],
+              ] as const
+            ).map(([v, r, dica]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={d.papel === v}
+                title={dica}
+                onClick={() => setD({ ...d, papel: v })}
+                style={{
+                  background: d.papel === v ? (v === 'admin' ? '#ede9fe' : '#f2f4f7') : '#fff',
+                  color: v === 'admin' ? '#5b21b6' : '#344054',
+                  borderColor: d.papel === v ? (v === 'admin' ? '#5b21b6' : '#344054') : 'var(--borda-forte)',
+                  fontWeight: d.papel === v ? 600 : 400,
+                }}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <span className="suave" style={{ fontSize: 13 }}>
+            {d.papel === 'admin'
+              ? 'Altera dados e gerencia as contas.'
+              : 'Vê todas as telas, sem alterar nada.'}
+          </span>
+        </fieldset>
+        {!conta && (
+          <span className="suave" style={{ fontSize: 13 }}>
+            O painel gera uma senha provisória e mostra uma vez; no primeiro acesso a pessoa escolhe a dela.
+          </span>
+        )}
+        {!!erro && <span className="erro">{mensagemErro(erro)}</span>}
+        <div className="linha">
+          <button type="submit" className="botao primario" disabled={criar.isPending || atualizar.isPending}>
+            {conta ? 'Salvar' : 'Criar conta'}
+          </button>
+          <button type="button" className="botao" onClick={aoFechar}>
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

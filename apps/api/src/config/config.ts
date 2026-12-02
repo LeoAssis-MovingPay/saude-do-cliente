@@ -16,6 +16,15 @@ const Env = ConfigSync.extend({
   DB_MAX_CONEXOES: z.coerce.number().int().default(10),
   /** Base do Jira, para os links dos tickets na tela. */
   JIRA_URL: z.string().url().default('https://movingpay.atlassian.net'),
+  /** Duração da sessão do login, em horas. */
+  SESSAO_HORAS: z.coerce.number().int().min(1).max(720).default(12),
+  /** Domínio obrigatório dos e-mails das contas (vazio = qualquer). */
+  CONTAS_DOMINIO: z.string().default('movingpay.com.br'),
+  /** Cookie só por HTTPS. Ligue quando o painel estiver atrás de HTTPS. */
+  COOKIE_SEGURO: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   API_TOKENS: z
     .string()
     .default('[]')

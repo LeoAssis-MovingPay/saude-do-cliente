@@ -64,8 +64,6 @@ services:
   web:
     build: { context: ., target: web }
     restart: unless-stopped
-    environment:
-      PAINEL_TOKEN: ${PAINEL_TOKEN:-}
     # 0.0.0.0: o painel atende qualquer interface (rede da empresa e o nginx da empresa)
     ports: ["0.0.0.0:8080:80"]
     depends_on: [api]

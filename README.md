@@ -30,10 +30,15 @@ Só precisa do Docker Desktop. Passo a passo completo em [`docs/subir-com-docker
 cp .env.example .env
 docker compose build
 docker compose run --rm --no-deps api node dist/scripts/token-novo.js grok ingest:write,sugestoes:write,saude:read,acoes:write,cadastro:write,painel:read
-docker compose run --rm --no-deps api node dist/scripts/token-novo.js painel painel:read,painel:write,saude:read
-# cole os tokens no .env (API_TOKENS e PAINEL_TOKEN)
+# cole o token no .env (API_TOKENS)
 docker compose up -d
+# primeiro admin do painel (mostra uma senha provisória; troca no 1º acesso)
+docker compose run --rm api node dist/scripts/criar-conta.js --email voce@movingpay.com.br --nome "Seu Nome" --admin
 ```
+
+Login: contas internas (@movingpay.com.br) com papel **Visualização** (só vê) ou **Admin** (altera dados e
+gerencia as contas em *Contas do painel*). Esqueceu a senha: um admin gera outra em *Contas do painel*, ou
+`criar-conta.js --email ... --redefinir`.
 
 Painel em http://localhost:8080 · API em http://localhost:3000/api/v1
 
@@ -93,6 +98,8 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `POST /lancamentos/atritos\|interacoes\|notas\|elogios`, `GET /lancamentos/recentes` | `painel:write` / `painel:read` | Tela Lançar manualmente: atrito (gravidade baixa a altíssima), interação fora do WhatsApp/Jira (conta como atendimento), nota e elogio/feedback (elogio soma pontos no usuário e na empresa) |
 | `POST /ingest/tpv` | `ingest:write` | TPV mensal por empresa (Grok/sync); não mexe na saúde, só na prioridade ([docs](docs/tpv.md)) |
 | `GET /painel/tpv`, `PUT /painel/tpv/niveis\|config`, `POST/DELETE /painel/tpv/excecoes` | `painel:read` / `painel:write` | Tela Níveis de TPV |
+| `POST /auth/login`, `POST /auth/sair`, `GET/PUT /auth/eu`, `PUT /auth/eu/senha` | público / sessão | Login do painel (cookie httpOnly) e a própria conta |
+| `GET/POST /contas`, `PUT /contas/:id`, `POST /contas/:id/senha`, `POST /contas/:id/encerrar-sessoes` | `contas:admin` (papel Admin) | Gerência das contas do painel |
 | `GET /saude-do-servico` | público | Health check |
 
 ## Como evoluir

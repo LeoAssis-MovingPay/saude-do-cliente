@@ -1,7 +1,5 @@
-# O nginx substitui ${PAINEL_TOKEN} ao subir o contêiner (variável do docker compose).
-# O token fica só no servidor; o navegador nunca o vê.
-# Atenção: quem acessa o painel consegue usar a API com esse token. Mantenha o painel na rede interna
-# até o login por SSO entrar.
+# Login por conta (e-mail e senha): o navegador manda o cookie de sessão e a API decide o que cada
+# papel pode fazer. O nginx não injeta mais token nenhum: sem login, a API responde 401.
 server {
   listen 80;
   root /usr/share/nginx/html;
@@ -14,7 +12,8 @@ server {
     set $api_upstream http://api:3000;
     proxy_pass $api_upstream;
     proxy_set_header Host $host;
-    proxy_set_header Authorization "Bearer ${PAINEL_TOKEN}";
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     client_max_body_size 50m;
   }
 

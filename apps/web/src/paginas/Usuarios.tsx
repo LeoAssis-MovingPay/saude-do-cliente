@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useEmpresasCadastro, useUsuariosMonitorados } from '../api/consultas';
+import { useAdmin } from '../api/conta';
 import type { UsuarioMonitorado } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
@@ -17,6 +18,7 @@ const FAIXAS = [
 
 /** Todos os usuários com a saúde atual. Mesma lógica da tela Empresas, com paginação (são milhares). */
 export function Usuarios() {
+  const admin = useAdmin();
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [faixa, setFaixa] = useState('');
@@ -178,9 +180,11 @@ export function Usuarios() {
                       )}
                     </td>
                     <td>
-                      <button type="button" className="botao" onClick={() => setEditando(u)}>
-                        Editar
-                      </button>
+                      {admin && (
+                        <button type="button" className="botao" onClick={() => setEditando(u)}>
+                          Editar
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
