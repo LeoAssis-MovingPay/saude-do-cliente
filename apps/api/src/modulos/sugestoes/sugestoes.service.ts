@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { JobRecalcularSaude, Sugestao } from '@saude/contracts';
-import { type Banco, sugestoes, vinculos } from '@saude/db';
+import { type Banco, sugestoes } from '@saude/db';
+import { registrarSugestoes } from '@saude/ingestao';
 import type { Queue } from 'bullmq';
 import { z } from 'zod';
 import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
@@ -29,28 +30,8 @@ export class SugestoesService {
     @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude>,
   ) {}
 
-  async registrar(itens: Sugestao[], mapaTel?: Map<string, { empresa_id: string }>) {
-    const tels = itens.flatMap((s) => (s.tipo === 'atrito' ? s.telefones : []));
-    const mapa = mapaTel?.size ? mapaTel : await vinculos.resolverTelefones(this.db, tels);
-    const jids = itens.flatMap((s) => (s.tipo === 'vinculo' && s.grupo_jid ? [s.grupo_jid] : []));
-    const grupos = await vinculos.resolverGrupos(this.db, jids);
-
-    return sugestoes.inserirSugestoes(
-      this.db,
-      itens.map((s) => {
-        let empresa: string | null = null;
-        if (s.tipo === 'atrito')
-          empresa = s.empresa_id ?? s.telefones.map((t) => mapa.get(t)?.empresa_id).find(Boolean) ?? null;
-        if (s.tipo === 'vinculo' && s.grupo_jid) empresa = grupos.get(s.grupo_jid) ?? null;
-        return {
-          chave: s.chave,
-          tipo: s.tipo,
-          empresa_id: empresa,
-          confianca: s.confianca ?? null,
-          payload: s,
-        };
-      }),
-    );
+  registrar(itens: Sugestao[], mapaTel?: Map<string, { empresa_id: string }>) {
+    return registrarSugestoes(this.db, itens, mapaTel);
   }
 
   listar(tipo?: string) {

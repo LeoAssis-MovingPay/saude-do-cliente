@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { GuardaTokens } from './comum/auth';
+import { EfeitosService } from './infra/efeitos.service';
 import { InfraModule } from './infra/infra.module';
 import { AcoesController } from './modulos/acoes/acoes.controller';
 import { CadastroController } from './modulos/cadastro/cadastro.controller';
@@ -15,6 +16,7 @@ import { SaudeService } from './modulos/saude/saude.service';
 import { SistemaController } from './modulos/sistema/sistema.controller';
 import { SugestoesController } from './modulos/sugestoes/sugestoes.controller';
 import { SugestoesService } from './modulos/sugestoes/sugestoes.service';
+import { SyncController } from './modulos/sync/sync.controller';
 
 /**
  * Para adicionar um módulo: crie a pasta em `modulos/`, com controller + service,
@@ -32,10 +34,12 @@ import { SugestoesService } from './modulos/sugestoes/sugestoes.service';
     PainelController,
     MotivosController,
     CadastroController,
+    SyncController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: GuardaTokens },
     IngestaoService,
+    EfeitosService,
     SaudeService,
     SugestoesService,
     CadastroService,

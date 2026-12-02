@@ -7,12 +7,14 @@ export * from './acoes';
 export * from './cadastro';
 export * from './entrada';
 export * from './jira';
+export * from './sync';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {
   metricas: 'metricas',
   saude: 'saude',
   manutencao: 'manutencao',
+  sync: 'sync',
 } as const;
 
 export interface JobRecalcularMetricas {

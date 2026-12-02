@@ -5,7 +5,7 @@ import { type Kysely, sql } from 'kysely';
  * como a normalização de telefone faz agora na entrada. Usuário só é corrigido se o número
  * com 9 ainda não pertence a outro usuário. Mensagens desses números que estavam "sem vínculo"
  * são ligadas ao usuário. As métricas desses dias são refeitas pelo comando
- * `node dist/scripts/reprocessar-metricas.js` do worker (ver docs).
+ * `node dist/reprocessar-metricas.js` do worker (docker compose run --rm worker node dist/reprocessar-metricas.js 120).
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`

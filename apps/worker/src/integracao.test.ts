@@ -1,4 +1,5 @@
-import { type Banco, criarBanco, migrarParaUltima, saude, tickets } from '@saude/db';
+import { type Banco, SEM_VINCULO, criarBanco, metricas, migrarParaUltima, saude, tickets } from '@saude/db';
+import { revincularMensagens } from '@saude/ingestao';
 import { CONFIG_PADRAO } from '@saude/score-engine';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -159,5 +160,67 @@ describe.skipIf(!url)('cálculo de saúde no banco', () => {
     await recalcularSaude(db, 'empresa', ['emp_alfa'], depois, CONFIG_PADRAO, FUSO);
     const mudancas = await saude.mudancasDeFaixa(db, ref);
     expect(mudancas.find((m) => m.entidade_id === 'emp_alfa')).toMatchObject({ faixa_anterior: 'risco' });
+  });
+
+  it('mensagem que sai de _sem_vinculo para um usuário não conta em dobro na empresa', async () => {
+    await db.insertInto('empresas').values({ id: 'emp_beta', nome: 'Beta Pagamentos' }).execute();
+    const tel = '+5511988887777';
+    const dia = '2026-11-26';
+    await db
+      .insertInto('atendimentos')
+      .values({
+        atendimento_ref: 'grupo-beta#1',
+        conversa_id: 'grupo-beta@g.us',
+        empresa_id: 'emp_beta',
+        motivo: 'repasse',
+        status: 'aberto',
+        inicio_em: '2026-11-26T10:00:00-03:00',
+      })
+      .execute();
+    await db
+      .insertInto('mensagens')
+      .values(
+        ['m1', 'm2'].map((id, i) => ({
+          msg_id: id,
+          enviada_em: `2026-11-26T10:0${i}:00-03:00`,
+          conversa_id: 'grupo-beta@g.us',
+          atendimento_ref: 'grupo-beta#1',
+          telefone: tel,
+          lado: 'cliente' as const,
+          usuario_id: null,
+          empresa_id: 'emp_beta',
+        })),
+      )
+      .execute();
+    await metricas.recalcularMetricasDiarias(
+      db,
+      [{ empresa_id: 'emp_beta', usuario_id: SEM_VINCULO, dia }],
+      FUSO,
+    );
+
+    // o número é cadastrado: as mensagens passam para o usuário
+    await db
+      .insertInto('usuarios')
+      .values({ id: 'usr_beta', empresa_id: 'emp_beta', nome: 'Ana', telefone: tel })
+      .execute();
+    const efeitos = await revincularMensagens(db, [tel], FUSO);
+    expect(efeitos.pares).toEqual(
+      expect.arrayContaining([
+        { empresa_id: 'emp_beta', usuario_id: SEM_VINCULO, dia },
+        { empresa_id: 'emp_beta', usuario_id: 'usr_beta', dia },
+      ]),
+    );
+    await metricas.recalcularMetricasDiarias(db, efeitos.pares, FUSO);
+
+    const linhas = await db
+      .selectFrom('metricas_diarias')
+      .select(['usuario_id', 'mensagens_cliente', 'atendimentos'])
+      .where('empresa_id', '=', 'emp_beta')
+      .where('dia', '=', dia)
+      .execute();
+    const por = Object.fromEntries(linhas.map((l) => [l.usuario_id, l]));
+    expect(por[SEM_VINCULO]).toMatchObject({ mensagens_cliente: 0, atendimentos: 0 });
+    expect(por.usr_beta).toMatchObject({ mensagens_cliente: 2, atendimentos: 1 });
+    expect(linhas.reduce((t, l) => t + l.mensagens_cliente, 0)).toBe(2);
   });
 });

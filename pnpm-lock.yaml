@@ -35,6 +35,9 @@ importers:
       '@saude/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@saude/ingestao':
+        specifier: workspace:*
+        version: link:../../packages/ingestao
       '@saude/score-engine':
         specifier: workspace:*
         version: link:../../packages/score-engine
@@ -118,6 +121,9 @@ importers:
       '@saude/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@saude/ingestao':
+        specifier: workspace:*
+        version: link:../../packages/ingestao
       '@saude/score-engine':
         specifier: workspace:*
         version: link:../../packages/score-engine
@@ -178,6 +184,34 @@ importers:
       tsx:
         specifier: ^4.19.2
         version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)(terser@5.51.4)
+
+  packages/ingestao:
+    dependencies:
+      '@saude/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@saude/db':
+        specifier: workspace:*
+        version: link:../db
+      '@saude/score-engine':
+        specifier: workspace:*
+        version: link:../score-engine
+      kysely:
+        specifier: ^0.27.5
+        version: 0.27.6
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.7
       typescript:
         specifier: ^5.7.2
         version: 5.9.3

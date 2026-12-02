@@ -1,3 +1,4 @@
+import { ConfigSync } from '@saude/contracts';
 import { z } from 'zod';
 
 const TokenServico = z.object({
@@ -6,7 +7,7 @@ const TokenServico = z.object({
   escopos: z.array(z.string()).min(1),
 });
 
-const Env = z.object({
+const Env = ConfigSync.extend({
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
   PORT: z.coerce.number().int().default(3000),

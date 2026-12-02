@@ -12,6 +12,7 @@
   "dependencies": {
     "@saude/contracts": "workspace:*",
     "@saude/db": "workspace:*",
+    "@saude/ingestao": "workspace:*",
     "@saude/score-engine": "workspace:*",
     "bullmq": "^5.34.0",
     "kysely": "^0.27.5",

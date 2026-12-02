@@ -69,11 +69,25 @@ export interface LinhaAtendimento {
   empresa_id: string | null;
   motivo: string;
   motivo_confianca: number | null;
+  motivo_origem: 'palavra_chave' | 'bot' | 'manual';
   resumo: string | null;
   status: 'aberto' | 'resolvido';
 }
 
-/** Cria ou atualiza atendimentos (motivo, status e resumo podem mudar entre lotes). Tempos são calculados depois. */
+/** Prioridade da origem do motivo: manual > bot > palavra_chave. */
+const RANK_ORIGEM = sql`CASE excluded.motivo_origem WHEN 'manual' THEN 3 WHEN 'bot' THEN 2 ELSE 1 END`;
+const RANK_ATUAL = sql`CASE atendimentos.motivo_origem WHEN 'manual' THEN 3 WHEN 'bot' THEN 2 ELSE 1 END`;
+/**
+ * O motivo novo vale quando vem de origem mais forte; da mesma origem, só se a confiança não for menor
+ * (sem confiança informada conta como 1: uma pessoa corrigindo à mão sempre vale).
+ */
+const MOTIVO_VENCE = sql`(${RANK_ORIGEM} > ${RANK_ATUAL} OR (${RANK_ORIGEM} = ${RANK_ATUAL}
+  AND coalesce(excluded.motivo_confianca, 1) >= coalesce(atendimentos.motivo_confianca, 0)))`;
+
+/**
+ * Cria ou atualiza atendimentos (status e resumo podem mudar entre lotes; o motivo segue a prioridade de
+ * origem). Tempos são calculados depois.
+ */
 export async function upsertAtendimentos(db: Exec, linhas: LinhaAtendimento[]): Promise<void> {
   for (const b of blocos(linhas, 2000)) {
     await db
@@ -81,8 +95,9 @@ export async function upsertAtendimentos(db: Exec, linhas: LinhaAtendimento[]): 
       .values(b)
       .onConflict((oc) =>
         oc.column('atendimento_ref').doUpdateSet((eb) => ({
-          motivo: eb.ref('excluded.motivo'),
-          motivo_confianca: eb.ref('excluded.motivo_confianca'),
+          motivo: sql`CASE WHEN ${MOTIVO_VENCE} THEN excluded.motivo ELSE atendimentos.motivo END`,
+          motivo_confianca: sql`CASE WHEN ${MOTIVO_VENCE} THEN excluded.motivo_confianca ELSE atendimentos.motivo_confianca END`,
+          motivo_origem: sql`CASE WHEN ${MOTIVO_VENCE} THEN excluded.motivo_origem ELSE atendimentos.motivo_origem END`,
           resumo: eb.fn.coalesce('excluded.resumo', 'atendimentos.resumo'),
           status: eb.ref('excluded.status'),
           chatwoot_conversation_id: eb.fn.coalesce(

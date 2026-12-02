@@ -18,6 +18,7 @@ const lote: LoteWhatsapp = {
           atendimento_ref: 'g1#1',
           motivo: 'repasse',
           status: 'aberto',
+          motivo_origem: 'bot',
           mensagens: [
             { msg_id: 'A', telefone: '+5511999990001', enviada_em: '2026-11-30T17:42:10-03:00' },
             { msg_id: 'B', telefone: '+5511988887777', enviada_em: '2026-11-30T17:45:00-03:00' }, // número novo
@@ -28,6 +29,7 @@ const lote: LoteWhatsapp = {
           atendimento_ref: 'g1#2',
           motivo: 'inexistente',
           status: 'aberto',
+          motivo_origem: 'bot',
           mensagens: [{ msg_id: 'D', telefone: '+5511999990001', enviada_em: '2026-11-30T20:00:00-03:00' }],
         },
       ],

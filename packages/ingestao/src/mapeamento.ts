@@ -64,6 +64,7 @@ export function mapearWhatsapp(
         empresa_id: empresaConversa,
         motivo: a.motivo,
         motivo_confianca: a.motivo_confianca ?? null,
+        motivo_origem: a.motivo_origem,
         resumo: a.resumo ?? null,
         status: a.status,
       });

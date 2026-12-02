@@ -18,6 +18,8 @@ export const Atendimento = z.object({
   atendimento_ref: z.string().min(3).max(200),
   motivo: CodigoMotivo,
   motivo_confianca: Confianca.optional(),
+  /** Quem classificou: palavra_chave (sync) < bot (Grok) < manual (pessoa). Origem menor não sobrescreve maior. */
+  motivo_origem: z.enum(['palavra_chave', 'bot', 'manual']).default('bot'),
   resumo: z.string().max(140).optional(),
   status: z.enum(['aberto', 'resolvido']).default('aberto'),
   mensagens: z.array(MensagemWhatsapp).min(1).max(5000),

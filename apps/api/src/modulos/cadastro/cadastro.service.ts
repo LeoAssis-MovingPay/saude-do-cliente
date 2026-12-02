@@ -22,12 +22,13 @@ import {
   normalizarNome,
   normalizarTelefone,
 } from '@saude/contracts';
-import { type Banco, type ParMetrica, SEM_VINCULO } from '@saude/db';
-import { diaLocal } from '@saude/score-engine';
+import { type Banco, SEM_VINCULO } from '@saude/db';
+import * as ingestao from '@saude/ingestao';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { CONFIG, type Config } from '../../config/config';
+import { EfeitosService } from '../../infra/efeitos.service';
 import { BANCO, FILA_METRICAS, FILA_SAUDE } from '../../infra/infra.module';
 import { COLUNAS_EMPRESAS, COLUNAS_USUARIOS, lerAtivo, lerCsv, mapearColunas } from './csv';
 
@@ -70,20 +71,8 @@ function conflito(e: unknown): never {
   throw e;
 }
 
-/** Acha a empresa cujo nome aparece dentro do texto (ex.: nome do grupo "Alfa Pay | Suporte"). O nome mais longo vence. */
-export function empresaPorNomeContido(
-  texto: string,
-  empresas: { id: string; nome: string }[],
-): string | null {
-  const alvo = ` ${normalizarNome(texto)} `;
-  let melhor: { id: string; tam: number } | null = null;
-  for (const e of empresas) {
-    const n = normalizarNome(e.nome);
-    if (n.length < 4) continue;
-    if (alvo.includes(` ${n} `) && (!melhor || n.length > melhor.tam)) melhor = { id: e.id, tam: n.length };
-  }
-  return melhor?.id ?? null;
-}
+import { empresaPorNomeContido } from '@saude/ingestao';
+export { empresaPorNomeContido };
 
 @Injectable()
 export class CadastroService {
@@ -94,6 +83,7 @@ export class CadastroService {
     @Inject(CONFIG) private readonly config: Config,
     @Inject(FILA_METRICAS) private readonly filaMetricas: Queue<JobRecalcularMetricas>,
     @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude>,
+    private readonly efeitos: EfeitosService,
   ) {}
 
   // ---------- Exclusão ----------
@@ -404,58 +394,13 @@ export class CadastroService {
   }
 
   /**
-   * Mensagens que chegaram antes do cadastro ficaram "sem vínculo". Ao cadastrar o telefone,
-   * elas passam para o usuário certo e as métricas dos dias afetados são recalculadas.
+   * Mensagens e atendimentos que chegaram antes do cadastro passam para o usuário. Enfileira o par antigo
+   * (empresa + _sem_vinculo) e o novo, para a linha antiga zerar.
    */
   async revincularMensagens(telefones: string[]): Promise<number> {
-    if (telefones.length === 0) return 0;
-    const r = await sql<{
-      empresa_antiga: string | null;
-      empresa_id: string;
-      usuario_id: string;
-      enviada_em: Date;
-    }>`
-      WITH alvo AS (
-        SELECT m.msg_id, m.enviada_em, m.empresa_id AS empresa_antiga, u.id AS usuario_id, u.empresa_id
-        FROM mensagens m JOIN usuarios u ON u.telefone = m.telefone
-        WHERE m.telefone = ANY(${telefones}::text[]) AND m.usuario_id IS NULL AND m.lado = 'cliente'
-      )
-      UPDATE mensagens m SET usuario_id = a.usuario_id, empresa_id = a.empresa_id
-      FROM alvo a WHERE m.msg_id = a.msg_id AND m.enviada_em = a.enviada_em
-      RETURNING a.empresa_antiga, a.empresa_id, a.usuario_id, a.enviada_em`.execute(this.db);
-
-    await sql`
-      UPDATE atendimentos t SET usuario_id = m.usuario_id
-      FROM (SELECT DISTINCT ON (atendimento_ref) atendimento_ref, usuario_id
-            FROM mensagens WHERE telefone = ANY(${telefones}::text[]) AND lado = 'cliente' AND usuario_id IS NOT NULL
-            ORDER BY atendimento_ref, enviada_em) m
-      WHERE t.atendimento_ref = m.atendimento_ref AND t.usuario_id IS NULL`.execute(this.db);
-
-    const pares = new Map<string, ParMetrica>();
-    for (const l of r.rows) {
-      const dia = diaLocal(new Date(l.enviada_em), this.config.FUSO);
-      pares.set(`${l.empresa_id}|${l.usuario_id}|${dia}`, {
-        empresa_id: l.empresa_id,
-        usuario_id: l.usuario_id,
-        dia,
-      });
-      if (l.empresa_antiga) {
-        pares.set(`${l.empresa_antiga}|${SEM_VINCULO}|${dia}`, {
-          empresa_id: l.empresa_antiga,
-          usuario_id: SEM_VINCULO,
-          dia,
-        });
-      }
-    }
-    const lista = [...pares.values()];
-    for (let i = 0; i < lista.length; i += 500) {
-      await this.filaMetricas.add(
-        'recalcular',
-        { pares: lista.slice(i, i + 500) },
-        { attempts: 5, backoff: { type: 'exponential', delay: 2000 } },
-      );
-    }
-    return r.rows.length;
+    const e = await ingestao.revincularMensagens(this.db, telefones, this.config.FUSO);
+    await this.efeitos.aplicar(e);
+    return e.pares.length;
   }
 
   // ---------- Grupos ----------
@@ -479,45 +424,21 @@ export class CadastroService {
   }
 
   async salvarGrupo(g: GrupoEntrada) {
-    await this.db
-      .insertInto('grupos')
-      .values({ jid: g.jid, nome: g.nome, empresa_id: g.empresa_id })
-      .onConflict((oc) =>
-        oc.column('jid').doUpdateSet((eb) => ({
-          empresa_id: eb.ref('excluded.empresa_id'),
-          nome: eb.fn.coalesce('excluded.nome', 'grupos.nome'),
-          atualizado_em: new Date(),
-        })),
-      )
-      .execute();
-    if (g.empresa_id) {
-      await this.vincularMensagensDoGrupo(g.jid, g.empresa_id);
-      await this.db
-        .updateTable('pendencias_cadastro')
-        .set({ status: 'resolvida', resolucao: 'empresa_definida', resolvida_em: new Date() })
-        .where('grupo_jid', '=', g.jid)
-        .where('motivo', '=', 'empresa_nao_encontrada')
-        .where('status', '=', 'aberta')
-        .execute();
-    }
+    await this.efeitos.aplicar(
+      await ingestao.salvarGrupo(
+        this.db,
+        { jid: g.jid, nome: g.nome, empresa_id: g.empresa_id },
+        this.config.FUSO,
+      ),
+    );
     return { ok: true };
   }
 
   /** Mensagens de números desconhecidos num grupo recém-associado passam a contar para a empresa. */
   async vincularMensagensDoGrupo(jid: string, empresaId: string) {
-    const r = await sql<{ enviada_em: Date }>`
-      UPDATE mensagens SET empresa_id = ${empresaId}
-      WHERE conversa_id = ${jid} AND lado = 'cliente' AND empresa_id IS NULL
-      RETURNING enviada_em`.execute(this.db);
-    await sql`UPDATE atendimentos SET empresa_id = ${empresaId} WHERE conversa_id = ${jid} AND empresa_id IS NULL`.execute(
-      this.db,
+    await this.efeitos.aplicar(
+      await ingestao.vincularMensagensDoGrupo(this.db, jid, empresaId, this.config.FUSO),
     );
-    const dias = [...new Set(r.rows.map((l) => diaLocal(new Date(l.enviada_em), this.config.FUSO)))];
-    if (dias.length) {
-      await this.filaMetricas.add('recalcular', {
-        pares: dias.map((dia) => ({ empresa_id: empresaId, usuario_id: SEM_VINCULO, dia })),
-      });
-    }
   }
 
   // ---------- Importação por planilha ----------

@@ -1,6 +1,7 @@
+import { ConfigSync } from '@saude/contracts';
 import { z } from 'zod';
 
-const Env = z.object({
+const Env = ConfigSync.extend({
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
   FUSO: z.string().default('America/Sao_Paulo'),

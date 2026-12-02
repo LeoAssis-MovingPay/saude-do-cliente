@@ -100,6 +100,7 @@ export interface AtendimentosTable {
   usuario_id: string | null;
   motivo: string;
   motivo_confianca: number | null;
+  motivo_origem: Generated<'palavra_chave' | 'bot' | 'manual'>;
   resumo: string | null;
   status: 'aberto' | 'resolvido';
   inicio_em: Timestamp | null;
@@ -131,6 +132,47 @@ export interface TicketsTable {
   /** De onde veio empresa_id: empresa_ref | usuario | organizacao | manual. */
   empresa_origem: string | null;
   atualizado_em: AtualizadoEm;
+}
+
+export interface SyncCursoresTable {
+  fonte: string;
+  cursor: Json<Record<string, unknown>>;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface SyncConversasTable {
+  chatwoot_conversation_id: number;
+  ultimo_message_id: number | null;
+  ultima_atividade_em: Timestamp | null;
+}
+
+export type StatusSync = 'rodando' | 'ok' | 'parcial' | 'erro' | 'pulado';
+export type GatilhoSync = 'agendado' | 'manual' | 'backfill';
+
+export interface SyncExecucoesTable {
+  id: Generated<string>;
+  ciclo_id: string;
+  fonte: string;
+  gatilho: GatilhoSync;
+  simulado: boolean;
+  iniciado_em: CriadoEm;
+  finalizado_em: Timestamp | null;
+  status: Generated<StatusSync>;
+  contagens: Json<Record<string, unknown>>;
+  pares_afetados: Generated<number>;
+  erro: string | null;
+}
+
+export interface EquipeInternaTable {
+  telefone: string;
+  nome: string | null;
+  origem: Generated<string>;
+  criado_em: CriadoEm;
+}
+
+export interface EmpresasApelidosTable {
+  empresa_id: string;
+  apelido: string;
 }
 
 export interface TicketVinculosTable {
@@ -278,6 +320,11 @@ export interface DB {
   atendimentos: AtendimentosTable;
   tickets: TicketsTable;
   ticket_vinculos: TicketVinculosTable;
+  sync_cursores: SyncCursoresTable;
+  sync_conversas: SyncConversasTable;
+  sync_execucoes: SyncExecucoesTable;
+  equipe_interna: EquipeInternaTable;
+  empresas_apelidos: EmpresasApelidosTable;
   ticket_empresas: TicketEmpresasTable;
   sugestoes: SugestoesTable;
   atritos: AtritosTable;
