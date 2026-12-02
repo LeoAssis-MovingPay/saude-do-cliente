@@ -176,7 +176,8 @@ export async function quemMaisAcionou(db: Banco, dias: number) {
 }
 
 /** As 5 empresas com menor score (só as que têm dados), com os números do período. */
-export async function precisamDeAtencao(db: Banco, dias: number) {
+/** As de menor score (candidatas); a API reordena pela prioridade (saúde × peso do TPV). */
+export async function precisamDeAtencao(db: Banco, dias: number, limite = 5) {
   const r = await sql<{
     id: string;
     nome: string;
@@ -205,7 +206,7 @@ export async function precisamDeAtencao(db: Banco, dias: number) {
       ) m ON true
      WHERE s.entidade_tipo = 'empresa' AND s.score IS NOT NULL
      ORDER BY s.score, s.tendencia_7d, e.nome
-     LIMIT 5`.execute(db);
+     LIMIT ${limite}`.execute(db);
   return r.rows;
 }
 

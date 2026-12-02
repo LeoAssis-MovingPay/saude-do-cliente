@@ -23,6 +23,54 @@ export interface EmpresaLista {
   motivo_principal: string | null;
   /** Score das últimas 8 semanas, da mais antiga para a atual (null = sem cálculo na semana). */
   semanas: (number | null)[] | null;
+  tpv: TpvEmpresa | null;
+}
+
+export type ClassePrioridade = 'P1' | 'P2' | 'P3' | 'P4' | 'P5';
+
+/** TPV, nível e prioridade de uma empresa (valores em centavos). */
+export interface TpvEmpresa {
+  mes: string;
+  atual: number | null;
+  anterior: number | null;
+  mediaAnterior3: number | null;
+  media3: number | null;
+  referencia: number | null;
+  variacaoPct: number | null;
+  vsMediaPct: number | null;
+  alertaQueda: boolean;
+  nivel: { letra: string; nome: string; peso: number } | null;
+  excecao: { letra: string; motivo: string; valido_ate: string | null; criado_por: string } | null;
+  peso: number;
+  prioridade: { falta: number; valor: number; classe: ClassePrioridade };
+  participacaoPct: number | null;
+  posicao: number | null;
+}
+
+export interface PainelTpv {
+  niveis: { letra: string; nome: string; minimo_centavos: number; peso: number }[];
+  config: {
+    janela: 'mes_fechado' | 'media_3m';
+    alerta_queda_pct: number;
+    limites: { p1: number; p2: number; p3: number; p4: number };
+    atualizado_por: string | null;
+    atualizado_em: string;
+  };
+  excecoes: {
+    empresa_id: string;
+    empresa_nome: string;
+    letra: string;
+    motivo: string;
+    valido_ate: string | null;
+    criado_por: string;
+    criado_em: string;
+    vencida: boolean;
+  }[];
+  distribuicao: { letra: string; empresas: number; centavos: number }[];
+  sem_tpv: number;
+  mes: string;
+  total_centavos: number;
+  ultimo_envio: { em: string | null; mes: string | null };
 }
 
 export interface UsuarioLista {
@@ -71,6 +119,13 @@ export interface DetalheEmpresa {
   usuarios: UsuarioLista[];
   atritos: Atrito[];
   historico: PontoHistorico[];
+  tpv:
+    | (TpvEmpresa & {
+        serie: { mes: string; centavos: number | null }[];
+        totalCarteira: number;
+        empresasComTpv: number;
+      })
+    | null;
 }
 
 export interface DetalheUsuario {
@@ -283,6 +338,7 @@ export interface Inicio {
     mensagens: number;
     tickets_abertos: number;
     resposta_seg: number | null;
+    tpv: TpvEmpresa | null;
   }[];
   destaques: {
     itens: {

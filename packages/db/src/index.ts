@@ -14,5 +14,6 @@ export * as inicio from './repositorios/inicio';
 export * as tickets from './repositorios/tickets';
 export * as sync from './repositorios/sync';
 export * as lancamentos from './repositorios/lancamentos';
+export * as tpv from './repositorios/tpv';
 export type { SinaisCarregados } from './repositorios/sinais';
 export type { ParMetrica } from './repositorios/metricas';

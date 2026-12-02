@@ -9,6 +9,7 @@ export * from './entrada';
 export * from './jira';
 export * from './sync';
 export * from './lancamentos';
+export * from './tpv';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {

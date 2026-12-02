@@ -67,6 +67,10 @@ export function Layout() {
         <Item para="/cadastro" icone="cadastro">
           Cadastro
         </Item>
+        <span className="nav-secao">Administração</span>
+        <Item para="/tpv" icone="tpv">
+          Níveis de TPV
+        </Item>
         <span className="nav-secao">Ajuda</span>
         <Item para="/sobre" icone="ajuda">
           Como o score funciona

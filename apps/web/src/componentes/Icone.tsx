@@ -1,5 +1,6 @@
 /** Ícones de traço (24×24), no estilo do protótipo. Decorativos: o texto ao lado diz o que é. */
 const CAMINHOS = {
+  tpv: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   lancar: <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />,
   inicio: <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" />,
   empresas: (

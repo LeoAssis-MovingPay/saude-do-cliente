@@ -91,6 +91,8 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `GET /painel/...`, `GET /sugestoes` | `painel:read` | Telas |
 | `POST /sugestoes/:id/aprovar\|rejeitar`, `POST /painel/atritos`… | `painel:write` | Ações do time |
 | `POST /lancamentos/atritos\|interacoes\|notas\|elogios`, `GET /lancamentos/recentes` | `painel:write` / `painel:read` | Tela Lançar manualmente: atrito (gravidade baixa a altíssima), interação fora do WhatsApp/Jira (conta como atendimento), nota e elogio/feedback (elogio soma pontos no usuário e na empresa) |
+| `POST /ingest/tpv` | `ingest:write` | TPV mensal por empresa (Grok/sync); não mexe na saúde, só na prioridade ([docs](docs/tpv.md)) |
+| `GET /painel/tpv`, `PUT /painel/tpv/niveis\|config`, `POST/DELETE /painel/tpv/excecoes` | `painel:read` / `painel:write` | Tela Níveis de TPV |
 | `GET /saude-do-servico` | público | Health check |
 
 ## Como evoluir

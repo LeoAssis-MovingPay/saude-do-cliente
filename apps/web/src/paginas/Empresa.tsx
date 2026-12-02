@@ -6,10 +6,12 @@ import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { GraficoSaude } from '../componentes/GraficoSaude';
 import { PorQue } from '../componentes/PorQue';
+import { SecaoTpv } from '../componentes/SecaoTpv';
 import { FormEmpresa } from '../componentes/cadastro/FormEmpresa';
 import { FormUsuario } from '../componentes/cadastro/FormUsuario';
 import { estiloGravidade, nomeGravidade } from '../componentes/gravidade';
 import { ListaTickets } from '../componentes/tickets/Tickets';
+import { SeloPrioridade, reais } from '../componentes/tpv';
 
 export function Empresa() {
   const { id = '' } = useParams();
@@ -35,6 +37,14 @@ export function Empresa() {
         <div>
           <h1>{empresa.nome}</h1>
           <span className="suave">Responsável: {empresa.responsavel ?? '—'}</span>
+          {data.tpv?.nivel && (
+            <div style={{ marginTop: 6 }}>
+              <span className="selo-tipo" style={{ background: '#ede9fe', color: '#5b21b6' }}>
+                TPV nível {data.tpv.nivel.letra} · {data.tpv.nivel.nome}
+                {data.tpv.atual != null ? ` · ${reais(data.tpv.atual)}/mês` : ''}
+              </span>
+            </div>
+          )}
         </div>
         <div className="linha" style={{ gap: 20 }}>
           {saude && (
@@ -44,6 +54,7 @@ export function Empresa() {
               {saude.score !== null && <Tendencia valor={saude.tendencia_7d} />}
             </div>
           )}
+          {data.tpv && <SeloPrioridade tpv={data.tpv} grande />}
           <button type="button" className="botao" onClick={() => setEditandoEmpresa(true)}>
             Editar empresa
           </button>
@@ -64,6 +75,8 @@ export function Empresa() {
           aoFechar={() => setUsuarioAberto(null)}
         />
       )}
+
+      {data.tpv && <SecaoTpv tpv={data.tpv} score={saude?.score ?? null} />}
 
       <section className="grade" style={{ ['--min' as string]: '380px' }}>
         <GraficoSaude pontos={data.historico} dias={dias} aoMudar={setDias} />

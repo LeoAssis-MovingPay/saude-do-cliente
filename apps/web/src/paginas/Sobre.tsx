@@ -2,6 +2,7 @@ import { CONFIG_PADRAO as C, type SinaisSaude, calcularSaude } from '@saude/scor
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icone, type NomeIcone } from '../componentes/Icone';
+import { SobreTpv } from '../componentes/SobreTpv';
 
 /**
  * Tudo nesta tela sai de CONFIG_PADRAO e do próprio motor (packages/score-engine): mudou um peso lá,
@@ -553,6 +554,8 @@ export function Sobre() {
         </Cartao>
       </section>
 
+      <SobreTpv />
+
       <section className="grade" style={{ ['--min' as string]: '300px' }}>
         <Cartao>
           <h2>O que não entra no score</h2>
@@ -561,6 +564,8 @@ export function Sobre() {
             <li>Mensagens do próprio suporte.</li>
             <li>DSMM interno (Tarefa, Implantação) e DSMM sem cliente ligado.</li>
             <li>Ticket cancelado, duplicado ou “não será feito”.</li>
+            <li>TPV: ele só muda a prioridade (quem atender primeiro), não a saúde.</li>
+            <li>Feedback do cliente sem elogio (fica só registrado).</li>
           </ul>
         </Cartao>
         <Cartao>

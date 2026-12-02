@@ -7,6 +7,7 @@ import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { Icone, type NomeIcone } from '../componentes/Icone';
 import { duracao } from '../componentes/formato';
 import { nomeMotivo } from '../componentes/motivos';
+import { SeloPrioridade } from '../componentes/tpv';
 
 const DIAS = [
   { valor: 7, rotulo: '7 dias' },
@@ -505,7 +506,7 @@ function PrecisamDeAtencao({ itens, dias }: { itens: Inicio['atencao']; dias: nu
         <div>
           <h2>Precisam de atenção</h2>
           <span className="suave" style={{ fontSize: 12 }}>
-            As 5 empresas com menor score (entre as que têm dados)
+            As 5 de maior prioridade: saúde baixa pesando mais em quem movimenta mais (TPV)
           </span>
         </div>
         <Link to="/empresas">Ver todas as empresas →</Link>
@@ -520,6 +521,7 @@ function PrecisamDeAtencao({ itens, dias }: { itens: Inicio['atencao']; dias: nu
             <thead>
               <tr>
                 <th>Empresa</th>
+                <th>Prioridade</th>
                 <th>Saúde</th>
                 <th>Tendência</th>
                 <th>Msgs ({dias}d)</th>
@@ -538,6 +540,14 @@ function PrecisamDeAtencao({ itens, dias }: { itens: Inicio['atencao']; dias: nu
                     <div className="suave" style={{ fontSize: 12 }}>
                       Resp.: {e.responsavel ?? '—'}
                     </div>
+                  </td>
+                  <td>
+                    <SeloPrioridade tpv={e.tpv} />
+                    {e.tpv?.nivel && (
+                      <div className="suave" style={{ fontSize: 12, marginTop: 4 }}>
+                        TPV nível {e.tpv.nivel.letra}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <span className="linha" style={{ gap: 8, flexWrap: 'nowrap' }}>

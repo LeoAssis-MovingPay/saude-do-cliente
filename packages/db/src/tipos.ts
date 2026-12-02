@@ -127,6 +127,41 @@ export interface ElogiosTable {
   criado_em: CriadoEm;
 }
 
+export interface TpvMensalTable {
+  empresa_id: string;
+  /** Primeiro dia do mês. */
+  mes: string;
+  valor_centavos: number;
+  transacoes: number | null;
+  fonte: Generated<string>;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface TpvNiveisTable {
+  letra: string;
+  nome: string;
+  minimo_centavos: number;
+  peso: number;
+}
+
+export interface TpvConfigTable {
+  id: Generated<boolean>;
+  janela: Generated<'mes_fechado' | 'media_3m'>;
+  alerta_queda_pct: Generated<number>;
+  limites: Json<{ p1: number; p2: number; p3: number; p4: number }>;
+  atualizado_por: string | null;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface TpvExcecoesTable {
+  empresa_id: string;
+  letra: string;
+  motivo: string;
+  valido_ate: string | null;
+  criado_por: string;
+  criado_em: CriadoEm;
+}
+
 export interface TicketsTable {
   chave: string;
   empresa_id: string | null;
@@ -347,6 +382,10 @@ export interface DB {
   sugestoes: SugestoesTable;
   atritos: AtritosTable;
   elogios: ElogiosTable;
+  tpv_mensal: TpvMensalTable;
+  tpv_niveis: TpvNiveisTable;
+  tpv_config: TpvConfigTable;
+  tpv_excecoes: TpvExcecoesTable;
   ajustes_manuais: AjustesManuaisTable;
   notas: NotasTable;
   metricas_diarias: MetricasDiariasTable;

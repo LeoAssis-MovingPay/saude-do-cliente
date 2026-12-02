@@ -13,6 +13,7 @@ import type {
   PaginaPendencias,
   PaginaTickets,
   PaginaUsuarios,
+  PainelTpv,
   SugestaoPendente,
   UsuarioCadastro,
   VisaoGeral,
@@ -102,6 +103,30 @@ export function useCriarAtrito() {
       void qc.invalidateQueries({ queryKey: ['empresa', a.empresa_id] });
       void qc.invalidateQueries({ queryKey: ['inicio'] });
       void qc.invalidateQueries({ queryKey: ['empresas'] });
+    },
+  });
+}
+
+// ---------- TPV ----------
+
+export const usePainelTpv = () =>
+  useQuery({ queryKey: ['tpv'], queryFn: () => api<PainelTpv>('/painel/tpv') });
+
+/** Salvar níveis, config ou exceção do TPV: a resposta já é o painel atualizado. */
+export function useSalvarTpv() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { caminho: string; metodo: 'PUT' | 'POST' | 'DELETE'; corpo?: unknown }) =>
+      api<PainelTpv>(`/painel/tpv/${v.caminho}`, {
+        method: v.metodo,
+        // corpo vazio com content-type json é recusado pelo Fastify: manda {}
+        body: JSON.stringify(v.corpo ?? {}),
+      }),
+    onSuccess: (d) => {
+      qc.setQueryData(['tpv'], d);
+      void qc.invalidateQueries({ queryKey: ['empresas'] });
+      void qc.invalidateQueries({ queryKey: ['empresa'] });
+      void qc.invalidateQueries({ queryKey: ['inicio'] });
     },
   });
 }

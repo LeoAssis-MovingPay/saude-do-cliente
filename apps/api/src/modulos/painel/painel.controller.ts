@@ -9,6 +9,7 @@ import { ZodPipe } from '../../comum/zod.pipe';
 import { CONFIG, type Config } from '../../config/config';
 import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
 import { LancamentosService } from '../lancamentos/lancamentos.service';
+import { TpvService } from '../tpv/tpv.service';
 
 const NovoAjuste = z.object({
   empresa_id: z.string(),
@@ -74,6 +75,7 @@ export class PainelController {
     @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude>,
     @Inject(CONFIG) private readonly config: Config,
     private readonly lancamentos: LancamentosService,
+    private readonly tpv: TpvService,
   ) {}
 
   @Get('visao-geral')
@@ -120,11 +122,26 @@ export class PainelController {
       inicio.mudancasDeFaixa(this.db, f.dias),
       inicio.motivosRecorrentes(this.db, f.dias),
       inicio.quemMaisAcionou(this.db, f.dias),
-      inicio.precisamDeAtencao(this.db, f.dias),
+      inicio.precisamDeAtencao(this.db, f.dias, 30),
       inicio.destaques(this.db, f.dias),
       inicio.ultimoResumo(this.db),
     ]);
-    return { indicadores, evolucao, mudancas, motivos, volume, atencao, destaques, resumo };
+    // prioridade: a mesma saúde pesa mais em quem movimenta mais no console
+    const { porEmpresa } = await this.tpv.calcular(new Map(atencao.map((a) => [a.id, a.score])));
+    const atencaoPorPrioridade = atencao
+      .map((a) => ({ ...a, tpv: porEmpresa.get(a.id) ?? null }))
+      .sort((a, b) => (b.tpv?.prioridade.valor ?? 0) - (a.tpv?.prioridade.valor ?? 0) || a.score - b.score)
+      .slice(0, 5);
+    return {
+      indicadores,
+      evolucao,
+      mudancas,
+      motivos,
+      volume,
+      atencao: atencaoPorPrioridade,
+      destaques,
+      resumo,
+    };
   }
 
   /** O Grok grava o resumo da semana (texto curto); a tela inicial mostra o último. */
@@ -156,8 +173,10 @@ export class PainelController {
 
   @Get('empresas')
   @Escopos('painel:read')
-  empresas(@Query('busca') busca?: string, @Query('faixa') faixa?: string) {
-    return painel.listarEmpresasComSaude(this.db, { busca, faixa });
+  async empresas(@Query('busca') busca?: string, @Query('faixa') faixa?: string) {
+    const lista = await painel.listarEmpresasComSaude(this.db, { busca, faixa });
+    const { porEmpresa } = await this.tpv.calcular(new Map(lista.map((e) => [e.id, e.score])));
+    return lista.map((e) => ({ ...e, tpv: porEmpresa.get(e.id) ?? null }));
   }
 
   @Get('usuarios')
@@ -172,13 +191,29 @@ export class PainelController {
     const empresa = await painel.obterEmpresa(this.db, id);
     if (!empresa) throw new NotFoundException({ erro: 'empresa_nao_encontrada' });
     const desde = new Date(Date.now() - p.dias * 86_400_000);
-    const [atual, usuarios, atritos, historico] = await Promise.all([
+    const [atual, usuarios, atritos, historico, serieTpv] = await Promise.all([
       saude.lerSaudeAtual(this.db, 'empresa', [id]),
       painel.usuariosDaEmpresa(this.db, id),
       painel.atritosDaEmpresa(this.db, id),
       saude.historicoDiario(this.db, 'empresa', id, desde),
+      this.tpv.serie(id),
     ]);
-    return { empresa, saude: atual.get(id) ?? null, usuarios, atritos, historico };
+    const s = atual.get(id) ?? null;
+    // ranking e participação precisam da carteira toda: calcula com todas e pega esta
+    const ativas = await this.db.selectFrom('empresas').select('id').where('ativo', '=', true).execute();
+    const scores = new Map<string, number | null>(ativas.map((e) => [e.id, null]));
+    scores.set(id, s?.score ?? null);
+    const { porEmpresa, totalCarteira, empresasComTpv } = await this.tpv.calcular(scores);
+    return {
+      empresa,
+      saude: s,
+      usuarios,
+      atritos,
+      historico,
+      tpv: porEmpresa.get(id)
+        ? { ...porEmpresa.get(id), serie: serieTpv, totalCarteira, empresasComTpv }
+        : null,
+    };
   }
 
   @Get('usuarios/:id')

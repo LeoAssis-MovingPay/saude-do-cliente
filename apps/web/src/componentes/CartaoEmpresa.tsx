@@ -3,6 +3,7 @@ import type { EmpresaLista } from '../api/tipos';
 import { BadgeFaixa, Tendencia, corDoScore } from './Faixa';
 import { duracao } from './formato';
 import { nomeMotivo } from './motivos';
+import { SeloPrioridade, nomeMes, pct, reais } from './tpv';
 
 /** Barras das últimas 8 semanas: altura = score, cor = faixa. Semana sem cálculo fica cinza baixinha. */
 function Semanas({ semanas }: { semanas: (number | null)[] }) {
@@ -40,7 +41,7 @@ export function CartaoEmpresa({ e }: { e: EmpresaLista }) {
             Resp.: {e.responsavel ?? '—'} · {e.usuarios} usuários
           </div>
         </div>
-        <BadgeFaixa faixa={e.faixa} />
+        {e.tpv ? <SeloPrioridade tpv={e.tpv} /> : <BadgeFaixa faixa={e.faixa} />}
       </div>
 
       <div className="linha entre" style={{ alignItems: 'flex-end', flexWrap: 'nowrap' }}>
@@ -52,9 +53,46 @@ export function CartaoEmpresa({ e }: { e: EmpresaLista }) {
             {e.score ?? '—'}
           </span>
           {e.score !== null && <Tendencia valor={e.tendencia_7d} />}
+          {e.tpv && <BadgeFaixa faixa={e.faixa} />}
         </div>
         <Semanas semanas={e.semanas ?? Array(8).fill(null)} />
       </div>
+
+      {e.tpv?.atual != null && (
+        <div className="tpv-faixa">
+          <span>
+            <small>
+              TPV {nomeMes(e.tpv.mes)}
+              {e.tpv.nivel ? ` · nível ${e.tpv.nivel.letra}` : ''}
+              {e.tpv.excecao ? ' (fixo)' : ''}
+            </small>
+            <strong>{reais(e.tpv.atual)}</strong>
+          </span>
+          <span
+            style={{
+              fontSize: 13,
+              fontWeight: 700,
+              ...(e.tpv.alertaQueda
+                ? { background: 'var(--risco)', color: '#fff', borderRadius: 6, padding: '2px 8px' }
+                : {
+                    color:
+                      (e.tpv.variacaoPct ?? 0) < 0
+                        ? 'var(--risco)'
+                        : (e.tpv.variacaoPct ?? 0) > 0
+                          ? '#067647'
+                          : 'var(--texto-3)',
+                  }),
+            }}
+            title={
+              e.tpv.alertaQueda
+                ? 'Queda forte contra a média dos 3 meses anteriores'
+                : 'Contra o mês anterior'
+            }
+          >
+            {pct(e.tpv.alertaQueda ? e.tpv.vsMediaPct : e.tpv.variacaoPct)}
+          </span>
+        </div>
+      )}
 
       <div className="cartao-empresa-numeros">
         <div>

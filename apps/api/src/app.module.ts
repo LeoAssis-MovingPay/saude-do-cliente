@@ -19,6 +19,8 @@ import { SistemaController } from './modulos/sistema/sistema.controller';
 import { SugestoesController } from './modulos/sugestoes/sugestoes.controller';
 import { SugestoesService } from './modulos/sugestoes/sugestoes.service';
 import { SyncController } from './modulos/sync/sync.controller';
+import { TpvController } from './modulos/tpv/tpv.controller';
+import { TpvService } from './modulos/tpv/tpv.service';
 
 /**
  * Para adicionar um módulo: crie a pasta em `modulos/`, com controller + service,
@@ -38,6 +40,7 @@ import { SyncController } from './modulos/sync/sync.controller';
     CadastroController,
     SyncController,
     LancamentosController,
+    TpvController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: GuardaTokens },
@@ -48,6 +51,7 @@ import { SyncController } from './modulos/sync/sync.controller';
     CadastroService,
     EntradaService,
     LancamentosService,
+    TpvService,
   ],
 })
 export class AppModule {}
