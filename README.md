@@ -100,6 +100,8 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `GET /painel/tpv`, `PUT /painel/tpv/niveis\|config`, `POST/DELETE /painel/tpv/excecoes` | `painel:read` / `painel:write` | Tela Níveis de TPV |
 | `POST /auth/login`, `POST /auth/sair`, `GET/PUT /auth/eu`, `PUT /auth/eu/senha` | público / sessão | Login do painel (cookie httpOnly) e a própria conta |
 | `GET/POST /contas`, `PUT /contas/:id`, `POST /contas/:id/senha`, `POST /contas/:id/encerrar-sessoes` | `contas:admin` (papel Admin) | Gerência das contas do painel |
+| `GET /painel/integracoes` | `painel:read` | Luzes do rodapé: WhatsApp, Jira, TPV e sync agendado (verde, amarelo, vermelho, cinza) |
+| `POST /painel/empresas/ocultar`, `DELETE /lancamentos/:tipo/:id` | `painel:write` | Ocultar/mostrar empresas; desfazer lançamento manual |
 | `GET /saude-do-servico` | público | Health check |
 
 ## Como evoluir

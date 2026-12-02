@@ -1137,3 +1137,100 @@ a.botao {
   display: inline-flex;
   align-items: center;
 }
+
+/* ---------- Luzes das fontes de dados (rodapé da barra lateral) ---------- */
+.integracoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.integracao {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #d0d5dd;
+  cursor: default;
+  outline: none;
+}
+.integracao:hover,
+.integracao:focus-visible {
+  background: #111a2e;
+}
+.integracao-nome {
+  flex: 1;
+}
+.integracao-estado {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.integracao-estado.verde {
+  color: #32d583;
+}
+.integracao-estado.amarelo {
+  color: #fdb022;
+}
+.integracao-estado.vermelho {
+  color: #f97066;
+}
+.integracao-estado.cinza {
+  color: #98a2b3;
+}
+.luz {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.luz.verde {
+  background: #32d583;
+  box-shadow: 0 0 0 3px rgba(50, 213, 131, 0.2), 0 0 8px #32d583;
+}
+.luz.amarelo {
+  background: #fdb022;
+  box-shadow: 0 0 0 3px rgba(253, 176, 34, 0.2), 0 0 8px #fdb022;
+}
+.luz.vermelho {
+  background: #f04438;
+  box-shadow: 0 0 0 3px rgba(240, 68, 56, 0.2), 0 0 8px #f04438;
+}
+.luz.cinza {
+  background: #667085;
+}
+.integracao-dica {
+  display: none;
+  /* abre para cima, dentro da barra (a barra rola e cortaria algo fora dela) */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--texto);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.3);
+}
+.integracao:hover .integracao-dica,
+.integracao:focus-visible .integracao-dica {
+  display: flex;
+}
+
+/* Lista de empresas: no máximo 4 cards por linha, mais largos */
+.grade-empresas {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(max(300px, calc((100% - 48px) / 4)), 1fr));
+}

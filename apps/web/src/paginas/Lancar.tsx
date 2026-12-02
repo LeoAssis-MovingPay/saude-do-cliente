@@ -1,16 +1,18 @@
 import type { Gravidade } from '@saude/contracts';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, createContext, useContext, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   useEmpresasCadastro,
+  useExcluirLancamento,
   useLancamentosRecentes,
   useLancar,
   useMotivos,
   useUsuariosCadastro,
 } from '../api/consultas';
-import { useEu } from '../api/conta';
+import { useAdmin, useEu } from '../api/conta';
 import type { LancamentoRecente } from '../api/tipos';
 import { EscolhaGravidade } from '../componentes/EscolhaGravidade';
+import { Modal } from '../componentes/cadastro/Modal';
 import { TIPOS_ATRITO, nomeGravidade } from '../componentes/gravidade';
 import { nomeMotivo } from '../componentes/motivos';
 import { mensagemErro } from './cadastro/comum';
@@ -87,14 +89,24 @@ function Rotulo({
   );
 }
 
+/** Antes de gravar, mostra o resumo e pede confirmação. */
+type Confirmar = (linhas: string[], gravar: () => void) => void;
+const ContextoConfirmar = createContext<Confirmar>((_, gravar) => gravar());
+
+type Feito = { msg: string; tipo: 'atrito' | 'interacao' | 'nota' | 'elogio'; id: string };
+
 export function Lancar() {
   const [params] = useSearchParams();
   const [aba, setAba] = useState<Aba>((params.get('aba') as Aba) || 'atrito');
   const [empresaId, setEmpresaId] = useState(params.get('empresa') ?? '');
   const [usuarioId, setUsuarioId] = useState(params.get('usuario') ?? '');
   const [por, setPor] = useState(lerPor);
-  const [ok, setOk] = useState<string | null>(null);
+  const [ok, setOk] = useState<Feito | null>(null);
+  const [desfeito, setDesfeito] = useState(false);
+  const [pergunta, setPergunta] = useState<{ linhas: string[]; gravar: () => void } | null>(null);
   const { data: eu } = useEu();
+  const admin = useAdmin();
+  const excluir = useExcluirLancamento();
 
   const empresas = useEmpresasCadastro('', false);
   const usuarios = useUsuariosCadastro(empresaId, '');
@@ -103,16 +115,59 @@ export function Lancar() {
   const comum = () => ({
     empresa_id: empresaId,
     usuario_id: usuarioId || null,
-    por: por.trim() || undefined,
+    // com login, quem lançou é a conta; o nome digitado só vale no token de desenvolvimento
+    por: eu?.via === 'token' ? por.trim() || undefined : undefined,
   });
-  const pronto = (msg: string) => () => {
-    salvarPor(por.trim());
-    setOk(msg);
+  const pronto = (msg: string, tipo: Feito['tipo']) => (id: string) => {
+    if (eu?.via === 'token') salvarPor(por.trim());
+    setDesfeito(false);
+    setOk({ msg, tipo, id });
   };
+  const nomeEmpresa = empresas.data?.find((e) => e.id === empresaId)?.nome ?? '—';
+  const nomeUsuario = usuarios.data?.find((u) => u.id === usuarioId)?.nome;
+  const confirmar: Confirmar = (linhas, gravar) => setPergunta({ linhas, gravar });
   const info = ABAS.find((a) => a.id === aba);
 
   return (
-    <>
+    <ContextoConfirmar.Provider
+      value={(linhas, gravar) =>
+        confirmar(
+          [
+            ...linhas,
+            `Empresa: ${nomeEmpresa}`,
+            `Usuário: ${nomeUsuario ?? 'empresa toda'}`,
+            `Lançado por: ${eu?.via === 'token' ? por.trim() || eu.nome : (eu?.nome ?? '—')}`,
+          ],
+          gravar,
+        )
+      }
+    >
+      {pergunta && (
+        <Modal titulo="Confirmar" aoFechar={() => setPergunta(null)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+              {pergunta.linhas.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+            <div className="linha">
+              <button
+                type="button"
+                className="botao primario"
+                onClick={() => {
+                  pergunta.gravar();
+                  setPergunta(null);
+                }}
+              >
+                Confirmar
+              </button>
+              <button type="button" className="botao" onClick={() => setPergunta(null)}>
+                Voltar
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       <header>
         <h1>Lançar manualmente</h1>
         <p className="suave" style={{ maxWidth: 760, margin: '4px 0 0' }}>
@@ -193,26 +248,39 @@ export function Lancar() {
         </div>
 
         {aba === 'atrito' && (
-          <FormAtrito comum={comum} aoSalvar={pronto('Atrito lançado: já conta no score.')} />
+          <FormAtrito comum={comum} aoSalvar={pronto('Atrito lançado: já conta no score.', 'atrito')} />
         )}
         {aba === 'interacao' && (
           <FormInteracao
             comum={comum}
-            aoSalvar={pronto('Interação lançada: entra nas métricas em instantes.')}
+            aoSalvar={pronto('Interação lançada: entra nas métricas em instantes.', 'interacao')}
           />
         )}
-        {aba === 'nota' && <FormNota comum={comum} aoSalvar={pronto('Nota salva.')} />}
-        {aba === 'elogio' && <FormElogio comum={comum} aoSalvar={pronto} usuarioId={usuarioId} />}
+        {aba === 'nota' && <FormNota comum={comum} aoSalvar={pronto('Nota salva.', 'nota')} />}
+        {aba === 'elogio' && (
+          <FormElogio comum={comum} aoSalvar={(msg) => pronto(msg, 'elogio')} usuarioId={usuarioId} />
+        )}
 
         {ok && (
-          <p role="status" style={{ margin: '0 24px 20px', color: '#067647', fontWeight: 600 }}>
-            {ok}{' '}
-            {empresaId && (
-              <Link to={`/empresas/${empresaId}`} style={{ fontWeight: 500 }}>
-                Ver empresa
-              </Link>
+          <div role="status" className="linha" style={{ margin: '0 24px 20px', gap: 12 }}>
+            <span style={{ color: desfeito ? 'var(--texto-3)' : '#067647', fontWeight: 600 }}>
+              {desfeito ? 'Lançamento desfeito.' : ok.msg}
+            </span>
+            {!desfeito && (
+              <button
+                type="button"
+                className="botao"
+                disabled={excluir.isPending}
+                onClick={() =>
+                  excluir.mutate({ tipo: ok.tipo, id: ok.id }, { onSuccess: () => setDesfeito(true) })
+                }
+              >
+                Desfazer
+              </button>
             )}
-          </p>
+            {empresaId && !desfeito && <Link to={`/empresas/${empresaId}`}>Ver empresa</Link>}
+            {excluir.error && <span className="erro">{mensagemErro(excluir.error)}</span>}
+          </div>
         )}
       </section>
 
@@ -225,10 +293,22 @@ export function Lancar() {
         </h2>
         {recentes.data?.length === 0 && <p className="suave">Nada lançado à mão ainda.</p>}
         {recentes.data?.map((l) => (
-          <ItemLancamento key={`${l.tipo}-${l.id}`} l={l} />
+          <ItemLancamento
+            key={`${l.tipo}-${l.id}`}
+            l={l}
+            aoExcluir={
+              admin
+                ? () =>
+                    confirmar(
+                      [`Excluir ${NOME_TIPO[l.tipo].toLowerCase()}: ${l.titulo}`, `${l.empresa_nome}`],
+                      () => excluir.mutate({ tipo: l.tipo, id: l.id }),
+                    )
+                : undefined
+            }
+          />
         ))}
       </section>
-    </>
+    </ContextoConfirmar.Provider>
   );
 }
 
@@ -245,7 +325,8 @@ function Rodape({ salvando, erro, rotulo }: { salvando: boolean; erro: unknown; 
   );
 }
 
-function FormAtrito({ comum, aoSalvar }: { comum: Comum; aoSalvar: () => void }) {
+function FormAtrito({ comum, aoSalvar }: { comum: Comum; aoSalvar: (id: string) => void }) {
+  const confirmar = useContext(ContextoConfirmar);
   const vazio = {
     tipo: 'operacional',
     gravidade: 'media' as Gravidade,
@@ -262,22 +343,29 @@ function FormAtrito({ comum, aoSalvar }: { comum: Comum; aoSalvar: () => void })
       className="lancar-form"
       onSubmit={(ev) => {
         ev.preventDefault();
-        criar.mutate(
-          {
-            ...comum(),
-            tipo: d.tipo,
-            gravidade: d.gravidade,
-            titulo: d.titulo.trim(),
-            descricao: d.descricao.trim() || undefined,
-            referencia: d.referencia.trim() || undefined,
-            ocorrido_em: diaParaIso(d.dia),
-          },
-          {
-            onSuccess: () => {
-              setD(vazio);
-              aoSalvar();
-            },
-          },
+        confirmar(
+          [
+            `Atrito ${nomeGravidade(d.gravidade).toLowerCase()}: ${d.titulo.trim()}`,
+            `Ocorrido em ${new Date(`${d.dia}T12:00:00`).toLocaleDateString('pt-BR')}`,
+          ],
+          () =>
+            criar.mutate(
+              {
+                ...comum(),
+                tipo: d.tipo,
+                gravidade: d.gravidade,
+                titulo: d.titulo.trim(),
+                descricao: d.descricao.trim() || undefined,
+                referencia: d.referencia.trim() || undefined,
+                ocorrido_em: diaParaIso(d.dia),
+              },
+              {
+                onSuccess: (r) => {
+                  setD(vazio);
+                  aoSalvar(r.id);
+                },
+              },
+            ),
         );
       }}
     >
@@ -336,7 +424,8 @@ function FormAtrito({ comum, aoSalvar }: { comum: Comum; aoSalvar: () => void })
   );
 }
 
-function FormInteracao({ comum, aoSalvar }: { comum: Comum; aoSalvar: () => void }) {
+function FormInteracao({ comum, aoSalvar }: { comum: Comum; aoSalvar: (id: string) => void }) {
+  const confirmar = useContext(ContextoConfirmar);
   const vazio = { canal: 'ligacao', motivo: '', resumo: '', recebido: agora(), respondido: '' };
   const [d, setD] = useState(vazio);
   const motivos = useMotivos();
@@ -347,21 +436,28 @@ function FormInteracao({ comum, aoSalvar }: { comum: Comum; aoSalvar: () => void
       className="lancar-form"
       onSubmit={(ev) => {
         ev.preventDefault();
-        criar.mutate(
-          {
-            ...comum(),
-            canal: d.canal,
-            motivo: d.motivo,
-            resumo: d.resumo.trim() || undefined,
-            recebido_em: localParaIso(d.recebido),
-            respondido_em: d.respondido ? localParaIso(d.respondido) : undefined,
-          },
-          {
-            onSuccess: () => {
-              setD({ ...vazio, recebido: agora() });
-              aoSalvar();
-            },
-          },
+        confirmar(
+          [
+            `Interação por ${NOME_CANAL[d.canal] ?? d.canal}: ${nomeMotivo(d.motivo)}`,
+            `Recebida em ${new Date(d.recebido).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`,
+          ],
+          () =>
+            criar.mutate(
+              {
+                ...comum(),
+                canal: d.canal,
+                motivo: d.motivo,
+                resumo: d.resumo.trim() || undefined,
+                recebido_em: localParaIso(d.recebido),
+                respondido_em: d.respondido ? localParaIso(d.respondido) : undefined,
+              },
+              {
+                onSuccess: (r) => {
+                  setD({ ...vazio, recebido: agora() });
+                  aoSalvar(r.id);
+                },
+              },
+            ),
         );
       }}
     >
@@ -426,7 +522,8 @@ function FormInteracao({ comum, aoSalvar }: { comum: Comum; aoSalvar: () => void
   );
 }
 
-function FormNota({ comum, aoSalvar }: { comum: Comum; aoSalvar: () => void }) {
+function FormNota({ comum, aoSalvar }: { comum: Comum; aoSalvar: (id: string) => void }) {
+  const confirmar = useContext(ContextoConfirmar);
   const [texto, setTexto] = useState('');
   const criar = useLancar('notas');
   return (
@@ -434,14 +531,16 @@ function FormNota({ comum, aoSalvar }: { comum: Comum; aoSalvar: () => void }) {
       className="lancar-form"
       onSubmit={(ev) => {
         ev.preventDefault();
-        criar.mutate(
-          { ...comum(), texto: texto.trim() },
-          {
-            onSuccess: () => {
-              setTexto('');
-              aoSalvar();
+        confirmar([`Nota: ${texto.trim().slice(0, 160)}${texto.trim().length > 160 ? '…' : ''}`], () =>
+          criar.mutate(
+            { ...comum(), texto: texto.trim() },
+            {
+              onSuccess: (r) => {
+                setTexto('');
+                aoSalvar(r.id);
+              },
             },
-          },
+          ),
         );
       }}
     >
@@ -466,9 +565,10 @@ function FormElogio({
   usuarioId,
 }: {
   comum: Comum;
-  aoSalvar: (msg: string) => () => void;
+  aoSalvar: (msg: string) => (id: string) => void;
   usuarioId: string;
 }) {
+  const confirmar = useContext(ContextoConfirmar);
   const vazio = { tipo: 'elogio' as 'elogio' | 'feedback', canal: 'whatsapp', texto: '', dia: hoje() };
   const [d, setD] = useState(vazio);
   const criar = useLancar('elogios');
@@ -478,18 +578,20 @@ function FormElogio({
       onSubmit={(ev) => {
         ev.preventDefault();
         const tipo = d.tipo;
-        criar.mutate(
-          { ...comum(), tipo, canal: d.canal, texto: d.texto.trim(), ocorrido_em: diaParaIso(d.dia) },
-          {
-            onSuccess: () => {
-              setD(vazio);
-              aoSalvar(
-                tipo === 'elogio'
-                  ? 'Elogio lançado: soma pontos no usuário e na empresa.'
-                  : 'Feedback registrado (não mexe no score).',
-              )();
+        confirmar([`${tipo === 'elogio' ? 'Elogio' : 'Feedback'}: ${d.texto.trim().slice(0, 160)}`], () =>
+          criar.mutate(
+            { ...comum(), tipo, canal: d.canal, texto: d.texto.trim(), ocorrido_em: diaParaIso(d.dia) },
+            {
+              onSuccess: (r) => {
+                setD(vazio);
+                aoSalvar(
+                  tipo === 'elogio'
+                    ? 'Elogio lançado: soma pontos no usuário e na empresa.'
+                    : 'Feedback registrado (não mexe no score).',
+                )(r.id);
+              },
             },
-          },
+          ),
         );
       }}
     >
@@ -580,7 +682,7 @@ const NOME_TIPO: Record<LancamentoRecente['tipo'], string> = {
   feedback: 'Feedback',
 };
 
-export function ItemLancamento({ l }: { l: LancamentoRecente }) {
+export function ItemLancamento({ l, aoExcluir }: { l: LancamentoRecente; aoExcluir?: () => void }) {
   let titulo = l.titulo;
   let detalhe = l.detalhe;
   if (l.tipo === 'interacao') {
@@ -612,6 +714,11 @@ export function ItemLancamento({ l }: { l: LancamentoRecente }) {
           {l.por ? ` · ${l.por}` : ''}
         </div>
       </div>
+      {aoExcluir && (
+        <button type="button" className="botao" onClick={aoExcluir} title="Desfazer este lançamento">
+          Excluir
+        </button>
+      )}
     </div>
   );
 }

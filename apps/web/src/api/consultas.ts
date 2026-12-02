@@ -103,6 +103,21 @@ export function useLancar(recurso: 'atritos' | 'interacoes' | 'notas' | 'elogios
   });
 }
 
+/** Desfazer um lançamento manual (apaga e recalcula). */
+export function useExcluirLancamento() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { tipo: string; id: string }) =>
+      api(`/lancamentos/${v.tipo}/${encodeURIComponent(v.id)}`, { method: 'DELETE', body: '{}' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['lancamentos'] });
+      void qc.invalidateQueries({ queryKey: ['empresa'] });
+      void qc.invalidateQueries({ queryKey: ['empresas'] });
+      void qc.invalidateQueries({ queryKey: ['inicio'] });
+    },
+  });
+}
+
 export function useCriarAtrito() {
   const qc = useQueryClient();
   return useMutation({

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { type JobRecalcularSaude, NovaNota, NovoAtrito } from '@saude/contracts';
 import { type Banco, inicio, painel, saude, sugestoes, tickets } from '@saude/db';
+import { diaLocal, somarMeses, ultimoMesFechado } from '@saude/score-engine';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { z } from 'zod';
@@ -21,6 +22,7 @@ import { CONFIG, type Config } from '../../config/config';
 import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
 import { LancamentosService } from '../lancamentos/lancamentos.service';
 import { TpvService } from '../tpv/tpv.service';
+import { avaliarIntegracoes } from './integracoes';
 
 const OcultarEmpresas = z.object({ ids: z.array(z.string()).min(1).max(500), oculta: z.boolean() });
 const NovoAjuste = z.object({
@@ -204,6 +206,26 @@ export class PainelController {
   @Escopos('painel:read')
   usuarios(@Query(new ZodPipe(FiltroUsuarios)) f: z.infer<typeof FiltroUsuarios>) {
     return painel.listarUsuariosComSaude(this.db, f);
+  }
+
+  /** Luzes do rodapé: como está cada coisa que alimenta o painel. */
+  @Get('integracoes')
+  @Escopos('painel:read')
+  async integracoes() {
+    const d = await painel.dadosIntegracoes(this.db);
+    const agora = new Date();
+    const hoje = diaLocal(agora, this.config.FUSO);
+    const mesFechado = ultimoMesFechado(new Date(`${hoje}T12:00:00Z`));
+    return avaliarIntegracoes({
+      agora,
+      lotes: d.lotes,
+      tpv: d.tpv,
+      mesFechado,
+      mesAnterior: somarMeses(mesFechado, -1),
+      diaDoMes: Number(hoje.slice(8, 10)),
+      ciclo: d.ciclo,
+      syncAtivo: this.config.SYNC_ATIVO,
+    });
   }
 
   /** Ocultar (ou mostrar de novo) empresas da lista e da visão geral. */

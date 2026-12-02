@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { NovaInteracao, NovaNota, NovoAtrito, NovoElogio } from '@saude/contracts';
 import { type Banco, SEM_VINCULO, lancamentos } from '@saude/db';
 import { diaLocal } from '@saude/score-engine';
@@ -140,6 +140,55 @@ export class LancamentosService {
     // feedback não mexe no score; elogio sim
     if (e.tipo === 'elogio') await this.saude(e.empresa_id, e.usuario_id);
     return r;
+  }
+
+  /**
+   * Desfaz um lançamento manual: apaga e recalcula o que ele afetava.
+   * Só o que foi lançado à mão (atrito do Grok não sai por aqui: resolve-se na empresa).
+   */
+  async excluir(tipo: 'atrito' | 'interacao' | 'nota' | 'elogio', id: string) {
+    if (tipo === 'atrito') {
+      const r = await this.db
+        .deleteFrom('atritos')
+        .where('id', '=', id)
+        .where('origem', '=', 'manual')
+        .returning(['empresa_id', 'usuario_id'])
+        .executeTakeFirst();
+      if (!r) throw new NotFoundException({ erro: 'lancamento_nao_encontrado' });
+      await this.saude(r.empresa_id, r.usuario_id);
+    } else if (tipo === 'interacao') {
+      if (!id.startsWith('manual:')) throw new BadRequestException({ erro: 'so_interacao_manual' });
+      const r = await this.db
+        .deleteFrom('atendimentos')
+        .where('atendimento_ref', '=', id)
+        .returning(['empresa_id', 'usuario_id', 'inicio_em'])
+        .executeTakeFirst();
+      if (!r?.empresa_id) throw new NotFoundException({ erro: 'lancamento_nao_encontrado' });
+      await this.efeitos.aplicar({
+        pares: r.inicio_em
+          ? [
+              {
+                empresa_id: r.empresa_id,
+                usuario_id: r.usuario_id ?? SEM_VINCULO,
+                dia: diaLocal(new Date(r.inicio_em), this.config.FUSO),
+              },
+            ]
+          : [],
+        saude: { empresas: [r.empresa_id], usuarios: r.usuario_id ? [r.usuario_id] : [] },
+      });
+    } else if (tipo === 'nota') {
+      const r = await this.db.deleteFrom('notas').where('id', '=', id).executeTakeFirst();
+      if (!Number(r.numDeletedRows)) throw new NotFoundException({ erro: 'lancamento_nao_encontrado' });
+    } else {
+      const r = await this.db
+        .deleteFrom('elogios')
+        .where('id', '=', id)
+        .returning(['empresa_id', 'usuario_id', 'tipo'])
+        .executeTakeFirst();
+      if (!r) throw new NotFoundException({ erro: 'lancamento_nao_encontrado' });
+      if (r.tipo === 'elogio') await this.saude(r.empresa_id, r.usuario_id);
+    }
+    return { ok: true };
   }
 
   recentes(f: { empresa_id?: string; usuario_id?: string; limite?: number }) {

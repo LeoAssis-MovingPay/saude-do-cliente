@@ -306,3 +306,25 @@ export async function indicadoresEmpresa(db: Banco, id: string): Promise<Indicad
         AND ocorrido_em > now() - interval '60 days') AS elogios_60d`.execute(db);
   return r.rows[0] as IndicadoresEmpresa;
 }
+
+/** O que as luzes do rodapé precisam: último lote de cada fonte, rejeitados recentes, TPV e o sync agendado. */
+export async function dadosIntegracoes(db: Banco) {
+  const [lotes, tpv, ciclo] = await Promise.all([
+    sql<{ fonte: string; ultimo: Date; rejeitados_24h: number; lotes_24h: number }>`
+      SELECT fonte, max(recebido_em) AS ultimo,
+             coalesce(sum(jsonb_array_length(coalesce(resumo->'rejeitados', '[]'::jsonb)))
+               FILTER (WHERE recebido_em > now() - interval '24 hours'), 0)::int AS rejeitados_24h,
+             count(*) FILTER (WHERE recebido_em > now() - interval '24 hours')::int AS lotes_24h
+        FROM lotes_ingestao GROUP BY fonte`.execute(db),
+    sql<{ ultimo: Date | null; mes: string | null }>`
+      SELECT max(atualizado_em) AS ultimo, to_char(max(mes), 'YYYY-MM') AS mes FROM tpv_mensal`.execute(db),
+    sql<{ status: string; iniciado_em: Date; erro: string | null; simulado: boolean }>`
+      SELECT status, iniciado_em, erro, simulado FROM sync_execucoes
+       WHERE fonte = '_ciclo' ORDER BY iniciado_em DESC LIMIT 1`.execute(db),
+  ]);
+  return {
+    lotes: new Map(lotes.rows.map((l) => [l.fonte, l])),
+    tpv: tpv.rows[0] ?? { ultimo: null, mes: null },
+    ciclo: ciclo.rows[0] ?? null,
+  };
+}

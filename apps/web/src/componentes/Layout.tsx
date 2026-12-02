@@ -8,6 +8,7 @@ import { Login, TrocarSenhaObrigatoria } from '../paginas/Login';
 import { Avatar } from './Avatar';
 import { Carregando, Falha } from './Estado';
 import { Icone, type NomeIcone } from './Icone';
+import { Integracoes } from './Integracoes';
 
 function Item({
   para,
@@ -21,16 +22,6 @@ function Item({
       {children}
     </NavLink>
   );
-}
-
-function quando(iso: string | undefined) {
-  if (!iso) return 'ainda não chegou';
-  const d = new Date(iso);
-  const hoje = new Date().toDateString() === d.toDateString();
-  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return hoje
-    ? `hoje ${hora}`
-    : `${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${hora}`;
 }
 
 /** Porta de entrada: sem sessão mostra o login; com senha provisória, a troca obrigatória. */
@@ -159,9 +150,7 @@ function Painel({ eu }: { eu: Eu }) {
           Como o score funciona
         </Item>
         <div className="nav-rodape">
-          WhatsApp (Grok): {quando(data?.ultimo_lote?.whatsapp)}
-          <br />
-          Jira (Grok): {quando(data?.ultimo_lote?.jira)}
+          <Integracoes />
         </div>
         <ContaNoMenu eu={eu} />
       </nav>

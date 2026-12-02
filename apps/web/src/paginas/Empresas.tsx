@@ -54,13 +54,38 @@ const ORDENS = {
   },
 };
 
+const semAcento = (t: string) => t.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+
 export function Empresas() {
-  const [busca, setBusca] = useState('');
-  const [params] = useSearchParams();
-  const [faixa, setFaixa] = useState(params.get('faixa') ?? '');
-  const [ordem, setOrdem] = useState<keyof typeof ORDENS>('prioridade');
-  const [nivel, setNivel] = useState('');
-  const { data, isLoading, error } = useEmpresas(busca, faixa);
+  // busca, faixa, ordem e nível ficam na URL: ao abrir uma empresa e voltar, a tela volta igual
+  const [params, setParams] = useSearchParams();
+  const busca = params.get('q') ?? '';
+  const faixa = params.get('faixa') ?? '';
+  const ordemUrl = params.get('ordem') ?? '';
+  const ordem: keyof typeof ORDENS = ordemUrl in ORDENS ? (ordemUrl as keyof typeof ORDENS) : 'prioridade';
+  const nivel = params.get('nivel') ?? '';
+  const mudar = (k: string) => (v: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (v) n.set(k, v);
+        else n.delete(k);
+        return n;
+      },
+      { replace: true },
+    );
+  const setBusca = mudar('q');
+  const setFaixa = mudar('faixa');
+  const setOrdem = mudar('ordem');
+  const setNivel = mudar('nivel');
+  // uma chamada só; busca e faixa filtram aqui no navegador (antes era uma chamada por tecla)
+  const { data: todas, isLoading, error } = useEmpresas('', '');
+  const termo = semAcento(busca.trim());
+  const data = todas?.filter(
+    (e) =>
+      (!termo || semAcento(e.nome).includes(termo)) &&
+      (!faixa || (faixa === 'sem_dados' ? e.score == null : e.score != null && e.faixa === faixa)),
+  );
   const admin = useAdmin();
   const [selecionando, setSelecionando] = useState(false);
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
@@ -160,7 +185,7 @@ export function Empresas() {
       </section>
       {isLoading && <Carregando />}
       {error && <Falha erro={error} />}
-      <section className="grade" style={{ ['--min' as string]: '300px' }}>
+      <section className="grade-empresas">
         {lista?.map((e) => (
           <CartaoEmpresa
             key={e.id}

@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
 import { NovaInteracao, NovaNota, NovoAtrito, NovoElogio } from '@saude/contracts';
 import { z } from 'zod';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
 import { LancamentosService } from './lancamentos.service';
 
+const TipoLancamento = z.enum(['atrito', 'interacao', 'nota', 'elogio']);
 const vazio = z.literal('').transform(() => undefined);
 const FiltroRecentes = z.object({
   empresa_id: z.string().optional().or(vazio),
@@ -39,6 +40,15 @@ export class LancamentosController {
   @Escopos('painel:write')
   elogio(@Body(new ZodPipe(NovoElogio)) e: NovoElogio, @ChamadorAtual() c: Chamador) {
     return this.service.elogio(e, c.nome);
+  }
+
+  /** Desfazer: elogio e feedback usam o tipo 'elogio'. */
+  @Delete(':tipo/:id')
+  @Escopos('painel:write')
+  excluir(@Param('tipo') tipo: string, @Param('id') id: string) {
+    const t = TipoLancamento.safeParse(tipo === 'feedback' ? 'elogio' : tipo);
+    if (!t.success) throw new BadRequestException({ erro: 'tipo_invalido' });
+    return this.service.excluir(t.data, id);
   }
 
   @Get('recentes')
