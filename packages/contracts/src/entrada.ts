@@ -128,7 +128,7 @@ export interface ResultadoEntrada {
 export const FiltroPendencias = z.object({
   status: z.enum(['aberta', 'resolvida', 'ignorada']).default('aberta'),
   motivo: z.string().optional(),
-  tipo: z.enum(['empresa', 'grupo', 'usuario']).optional(),
+  tipo: z.enum(['empresa', 'grupo', 'usuario', 'ticket']).optional(),
   busca: z.string().trim().max(100).optional(),
   pagina: z.coerce.number().int().min(1).default(1),
   limite: z.coerce.number().int().min(1).max(200).default(50),

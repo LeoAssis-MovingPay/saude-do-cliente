@@ -55,7 +55,7 @@ export async function recalcularMetricasDiarias(db: Banco, pares: ParMetrica[], 
       LEFT JOIN tickets k
         ON k.empresa_id = a.empresa_id
        AND coalesce(k.usuario_id, ${SEM_VINCULO}) = a.usuario_id
-       AND k.criado_em >= a.ini AND k.criado_em < a.fim
+       AND k.criado_em >= a.ini AND k.criado_em < a.fim AND k.area = 'suporte'
       GROUP BY 1, 2, 3
     ),
     origem_motivo AS (
@@ -67,7 +67,7 @@ export async function recalcularMetricasDiarias(db: Banco, pares: ParMetrica[], 
       SELECT a.empresa_id, a.usuario_id, a.dia, k.motivo
       FROM alvo a JOIN tickets k
         ON k.empresa_id = a.empresa_id AND coalesce(k.usuario_id, ${SEM_VINCULO}) = a.usuario_id
-       AND k.criado_em >= a.ini AND k.criado_em < a.fim AND k.motivo IS NOT NULL
+       AND k.criado_em >= a.ini AND k.criado_em < a.fim AND k.motivo IS NOT NULL AND k.area = 'suporte'
     ),
     mot AS (
       SELECT empresa_id, usuario_id, dia, jsonb_object_agg(motivo, c) AS motivos

@@ -5,7 +5,8 @@ export function Modal({
   titulo,
   aoFechar,
   children,
-}: { titulo: string; aoFechar: () => void; children: ReactNode }) {
+  largura = 760,
+}: { titulo: string; aoFechar: () => void; children: ReactNode; largura?: number }) {
   const id = useId();
   const caixa = useRef<HTMLDivElement>(null);
   const fechar = useRef(aoFechar);
@@ -38,7 +39,7 @@ export function Modal({
         aria-labelledby={id}
         className="cartao"
         style={{
-          width: 'min(760px, 100%)',
+          width: `min(${largura}px, 100%)`,
           maxHeight: 'calc(100vh - 48px)',
           overflowY: 'auto',
           display: 'flex',

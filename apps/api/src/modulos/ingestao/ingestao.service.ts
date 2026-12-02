@@ -7,13 +7,14 @@ import {
   type ResumoIngestao,
   type Sugestao,
 } from '@saude/contracts';
-import { type Banco, type ParMetrica, ingestao, vinculos } from '@saude/db';
+import { type Banco, type ParMetrica, ingestao, tickets as ticketsRepo, vinculos } from '@saude/db';
 import { calcularTemposAtendimento } from '@saude/score-engine';
 import type { Queue } from 'bullmq';
+import { sql } from 'kysely';
 import { CONFIG, type Config } from '../../config/config';
 import { BANCO, FILA_METRICAS, FILA_SAUDE } from '../../infra/infra.module';
 import { SugestoesService } from '../sugestoes/sugestoes.service';
-import { mapearJira, mapearWhatsapp } from './mapeamento';
+import { mapearJira, mapearWhatsapp, solicitanteDoTicket } from './mapeamento';
 
 @Injectable()
 export class IngestaoService {
@@ -110,33 +111,121 @@ export class IngestaoService {
     return resumo;
   }
 
-  async ingerirJira(lote: LoteJira): Promise<ResumoIngestao> {
-    const anterior = await ingestao.loteJaRecebido(this.db, lote.lote_id);
-    if (anterior) return anterior as ResumoIngestao;
+  /**
+   * Lote do Jira (SUP e DSMM). Grava tickets e vínculos, recalcula quais empresas cada ticket afeta,
+   * abre pendência para SUP sem empresa e recalcula métricas e saúde de quem foi tocado.
+   * Com `simular`, devolve o resumo sem gravar nada.
+   */
+  async ingerirJira(lote: LoteJira) {
+    if (!lote.simular) {
+      const anterior = await ingestao.loteJaRecebido(this.db, lote.lote_id);
+      if (anterior) return anterior as ResumoIngestao;
+    }
 
     const [resolver, motivos] = await Promise.all([
-      vinculos.criarResolvedorJira(
-        this.db,
-        lote.tickets.map((t) => ({ ...t.solicitante, organizacao: t.organizacao })),
-      ),
+      vinculos.criarResolvedorJira(this.db, lote.tickets.map(solicitanteDoTicket)),
       vinculos.motivosAtivos(this.db),
     ]);
     const m = mapearJira(lote, resolver, motivos, this.config.FUSO);
-    const r = await ingestao.upsertTickets(this.db, m.tickets);
-    const sug = await this.registrarSugestoes(lote.sugestoes, new Map());
+    const contar = (f: (t: (typeof m.tickets)[number]) => boolean) => m.tickets.filter(f).length;
+    const detalhe = {
+      sup: contar((t) => t.area === 'suporte'),
+      dsmm: contar((t) => t.area === 'dev'),
+      bugs: contar((t) => t.natureza === 'bug'),
+      pedidos: contar((t) => t.natureza === 'pedido'),
+      com_empresa: contar((t) => !!t.empresa_id),
+      vinculos: m.vinculos.reduce((n, v) => n + v.vinculos.length, 0),
+      sup_sem_empresa: m.supSemEmpresa.map((t) => t.chave),
+    };
 
-    await this.enfileirarMetricas(m.pares);
-    // status/prioridade de ticket mudam o score mesmo sem mudar métricas diárias
-    if (m.usuarios.length || m.empresas.length) {
-      await this.filaSaude.add('recalcular', { usuarios: m.usuarios, empresas: m.empresas });
+    if (lote.simular) {
+      return {
+        lote_id: lote.lote_id,
+        simulado: true,
+        aceitos: m.tickets.length,
+        duplicados: 0,
+        rejeitados: m.rejeitados,
+        telefones_sem_vinculo: [],
+        ...detalhe,
+      };
     }
 
-    const resumo: ResumoIngestao = {
+    const r = await this.db.transaction().execute(async (trx) => {
+      const x = await ingestao.upsertTickets(trx, m.tickets);
+      await ticketsRepo.gravarVinculos(trx, m.vinculos);
+      return x;
+    });
+    await ticketsRepo.recalcularTicketEmpresas(this.db);
+    const sug = await this.registrarSugestoes(lote.sugestoes, new Map());
+
+    // SUP sem empresa: pendência na Entrada de clientes (idempotente por ref + motivo)
+    for (const t of m.supSemEmpresa) {
+      await this.db
+        .insertInto('pendencias_cadastro')
+        .values({
+          tipo: 'ticket',
+          ref: `jira:${t.chave}`,
+          motivo: 'empresa_nao_encontrada',
+          origem: 'jira',
+          detalhe: JSON.stringify({
+            texto: 'SUP sem empresa: o solicitante não bate com nenhum usuário nem organização',
+            registro: {
+              chave: t.chave,
+              resumo: t.resumo,
+              email: t.solicitante.email,
+              organizacoes: t.organizacoes,
+            },
+          }),
+        })
+        .onConflict((oc) =>
+          oc.columns(['ref', 'motivo']).doUpdateSet({
+            detalhe: sql`excluded.detalhe`,
+            ocorrencias: sql`pendencias_cadastro.ocorrencias + 1`,
+            atualizado_em: new Date(),
+          }),
+        )
+        .execute();
+    }
+    // o que agora tem empresa fecha a pendência
+    const comEmpresa = m.tickets.filter((t) => t.empresa_id).map((t) => `jira:${t.chave}`);
+    if (comEmpresa.length)
+      await this.db
+        .updateTable('pendencias_cadastro')
+        .set({
+          status: 'resolvida',
+          resolucao: 'automatica',
+          resolvida_por: 'jira',
+          resolvida_em: new Date(),
+        })
+        .where('ref', 'in', comEmpresa)
+        .where('status', '=', 'aberta')
+        .execute();
+
+    await this.enfileirarMetricas(m.pares);
+    // tickets mudam o score mesmo sem mudar métricas diárias: recalcula quem é afetado pelos tickets do lote
+    const afetadas = await this.db
+      .selectFrom('ticket_empresas')
+      .select('empresa_id')
+      .distinct()
+      .where(
+        'chave',
+        'in',
+        m.tickets.map((t) => t.chave),
+      )
+      .execute();
+    const empresas = [...new Set([...m.empresas, ...afetadas.map((a) => a.empresa_id)])];
+    if (m.usuarios.length || empresas.length) {
+      await this.filaSaude.add('recalcular', { usuarios: m.usuarios, empresas });
+    }
+
+    const resumo = {
       lote_id: lote.lote_id,
+      simulado: false,
       aceitos: r.novos + r.atualizados,
       duplicados: 0,
       rejeitados: [...m.rejeitados, ...sug.rejeitadas],
       telefones_sem_vinculo: [],
+      ...detalhe,
     };
     await ingestao.registrarLote(this.db, lote.lote_id, 'jira', resumo);
     return resumo;

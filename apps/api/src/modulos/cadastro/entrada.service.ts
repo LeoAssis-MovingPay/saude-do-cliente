@@ -2,6 +2,7 @@ import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common'
 import {
   type AceitoEntrada,
   type FiltroPendencias,
+  type JobRecalcularMetricas,
   type JobRecalcularSaude,
   type LoteEntrada,
   MOTIVOS_PENDENCIA,
@@ -16,11 +17,13 @@ import {
   normalizarNome,
   normalizarTelefone,
 } from '@saude/contracts';
-import type { Banco } from '@saude/db';
+import { type Banco, SEM_VINCULO, tickets as ticketsRepo } from '@saude/db';
+import { diaLocal } from '@saude/score-engine';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { z } from 'zod';
-import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
+import { CONFIG, type Config } from '../../config/config';
+import { BANCO, FILA_METRICAS, FILA_SAUDE } from '../../infra/infra.module';
 import { CadastroService, empresaPorNomeContido } from './cadastro.service';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -90,8 +93,13 @@ export class EntradaService {
   constructor(
     @Inject(BANCO) private readonly db: Banco,
     @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude>,
+    @Inject(FILA_METRICAS) private readonly filaMetricas: Queue<JobRecalcularMetricas>,
+    @Inject(CONFIG) config: Config,
     private readonly cadastro: CadastroService,
-  ) {}
+  ) {
+    this.fuso = config.FUSO;
+  }
+  private readonly fuso: string;
 
   // =====================================================================
   // Entrada (rota única)
@@ -793,7 +801,28 @@ export class EntradaService {
     empresaId: string,
     por: string,
   ) {
-    if (p.tipo === 'grupo') {
+    if (p.tipo === 'ticket') {
+      const chave = p.ref.replace(/^jira:/, '');
+      const t = await this.db
+        .updateTable('tickets')
+        .set({ empresa_id: empresaId, empresa_origem: 'manual', atualizado_em: new Date() })
+        .where('chave', '=', chave)
+        .returning(['criado_em', 'area'])
+        .executeTakeFirst();
+      if (!t) throw new Error('ticket não existe mais');
+      await ticketsRepo.recalcularTicketEmpresas(this.db);
+      if (t.area === 'suporte')
+        await this.filaMetricas.add('recalcular', {
+          pares: [
+            {
+              empresa_id: empresaId,
+              usuario_id: SEM_VINCULO,
+              dia: diaLocal(new Date(t.criado_em), this.fuso),
+            },
+          ],
+        });
+      await this.filaSaude.add('recalcular', { empresas: [empresaId], usuarios: [] });
+    } else if (p.tipo === 'grupo') {
       const jid = p.grupo_jid ?? p.ref.replace(/^jid:/, '');
       await this.cadastro.salvarGrupo({ jid, nome: null, empresa_id: empresaId });
     } else if (p.tipo === 'usuario' && p.motivo === 'telefone_em_outra_empresa') {

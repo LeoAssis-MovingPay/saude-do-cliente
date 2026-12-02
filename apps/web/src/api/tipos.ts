@@ -164,7 +164,7 @@ export interface PaginaUsuarios {
 
 export interface PendenciaCadastro {
   id: string;
-  tipo: 'empresa' | 'grupo' | 'usuario';
+  tipo: 'empresa' | 'grupo' | 'usuario' | 'ticket';
   ref: string;
   motivo: string;
   origem: string;
@@ -275,4 +275,64 @@ export interface Inicio {
     };
   };
   resumo: { semana: string; resumo: string; gerado_em: string } | null;
+}
+
+export type AreaTicket = 'suporte' | 'dev';
+export type NaturezaTicket = 'suporte' | 'bug' | 'pedido' | 'outro';
+
+export interface TicketVinculado {
+  chave: string;
+  area: AreaTicket;
+  natureza: NaturezaTicket;
+  status: string;
+  prioridade: string;
+  resumo: string | null;
+}
+
+export interface TicketLista {
+  chave: string;
+  resumo: string | null;
+  area: AreaTicket;
+  natureza: NaturezaTicket;
+  tipo: string | null;
+  prioridade: 'critica' | 'alta' | 'media' | 'baixa';
+  status: 'aberto' | 'aguardando_cliente' | 'resolvido' | 'cancelado';
+  status_jira: string | null;
+  resolucao: string | null;
+  criado_em: string;
+  primeira_resposta_em: string | null;
+  resolvido_em: string | null;
+  reaberturas: number;
+  empresas: { id: string; nome: string; via: 'direto' | 'vinculo' }[];
+  vinculos: TicketVinculado[];
+}
+
+export interface PaginaTickets {
+  itens: TicketLista[];
+  total: number;
+  pagina: number;
+  limite: number;
+  resumo: { area: AreaTicket; natureza: NaturezaTicket; abertos: number; total: number }[];
+  jira_url: string;
+}
+
+export interface DetalheTicket {
+  ticket: TicketLista;
+  nos: (
+    | {
+        chave: string;
+        resumo: string | null;
+        area: AreaTicket;
+        natureza: NaturezaTicket;
+        status: string;
+        prioridade: string;
+        criado_em: string;
+        resolvido_em: string | null;
+        empresas: { id: string; nome: string }[];
+        desconhecido?: undefined;
+      }
+    | { chave: string; desconhecido: true }
+  )[];
+  arestas: { de: string; para: string; tipo: string | null }[];
+  jira_url: string;
 }

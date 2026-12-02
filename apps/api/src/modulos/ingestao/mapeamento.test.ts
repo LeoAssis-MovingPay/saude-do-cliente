@@ -1,6 +1,6 @@
-import type { LoteWhatsapp } from '@saude/contracts';
+import { LoteJira, type LoteWhatsapp } from '@saude/contracts';
 import { describe, expect, it } from 'vitest';
-import { mapearWhatsapp } from './mapeamento';
+import { mapearJira, mapearWhatsapp } from './mapeamento';
 
 const lote: LoteWhatsapp = {
   lote_id: 'grok-teste',
@@ -65,5 +65,66 @@ describe('mapearWhatsapp', () => {
       { empresa_id: 'emp_alfapay', usuario_id: 'usr_marcos', dia: '2026-11-30' },
       { empresa_id: 'emp_alfapay', usuario_id: '_sem_vinculo', dia: '2026-11-30' },
     ]);
+  });
+});
+
+describe('mapearJira (SUP e DSMM)', () => {
+  const lote = LoteJira.parse({
+    lote_id: 'teste-jira',
+    tickets: [
+      {
+        chave: 'SUP-1',
+        tipo: 'Support',
+        prioridade: 'Altíssima',
+        status: 'Aguardando cliente',
+        status_categoria: 'indeterminate',
+        criado_em: '2026-11-30T10:00:00-03:00',
+        empresa_ref: 'customer:135',
+        vinculos: [{ chave: 'DSMM-9', tipo: 'is escalated to' }],
+      },
+      {
+        chave: 'DSMM-9',
+        tipo: 'Feature',
+        prioridade: 'Médio',
+        status: 'Fechada',
+        status_categoria: 'done',
+        resolucao: 'Não será feito',
+        criado_em: '2026-11-30T11:00:00-03:00',
+      },
+      {
+        chave: 'SUP-2',
+        tipo: 'Nova função',
+        prioridade: 'Alta',
+        status: 'aberto',
+        criado_em: '2026-11-30T12:00:00-03:00',
+        solicitante: { email: 'x@y.com' },
+      },
+    ],
+  });
+  const resolver = (s: { empresa_ref?: string }) =>
+    s.empresa_ref
+      ? { usuario_id: null, empresa_id: 'emp_1', origem: 'empresa_ref' }
+      : { usuario_id: null, empresa_id: null, origem: null };
+  const m = mapearJira(lote, resolver, new Set(), 'America/Sao_Paulo');
+
+  it('classifica área, natureza, prioridade e status pelo Jira', () => {
+    const [sup, dsmm, pedido] = m.tickets;
+    expect(sup).toMatchObject({
+      area: 'suporte',
+      natureza: 'suporte',
+      prioridade: 'critica',
+      status: 'aguardando_cliente',
+    });
+    expect(dsmm).toMatchObject({ area: 'dev', natureza: 'pedido', prioridade: 'media', status: 'cancelado' });
+    expect(pedido).toMatchObject({ area: 'suporte', natureza: 'pedido', status: 'aberto' });
+  });
+
+  it('guarda vínculos, conta só SUP nas métricas e separa SUP sem empresa', () => {
+    expect(m.vinculos[0]).toEqual({
+      chave: 'SUP-1',
+      vinculos: [{ chave: 'DSMM-9', tipo: 'is escalated to' }],
+    });
+    expect(m.pares).toHaveLength(1);
+    expect(m.supSemEmpresa.map((t) => t.chave)).toEqual(['SUP-2']);
   });
 });

@@ -12,6 +12,6 @@ export const regraPrimeiraResposta: RegraSaude = {
     const excessoSeg = mediaSeg - mediaGeralSeg;
     if (excessoSeg <= 0) return null;
     const pontos = excessoSeg / 60 / c.primeiraResposta.minutosPorPonto;
-    return { pontos, texto: `1ª resposta ${formatarDuracao(excessoSeg)} acima da média geral` };
+    return { pontos, texto: `1ª resposta no WhatsApp ${formatarDuracao(excessoSeg)} acima da média geral` };
   },
 };

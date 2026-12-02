@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Confianca, DataHora, Telefone } from './comum';
+import { prioridadeDoJira } from './jira';
 import { CodigoMotivo } from './motivos';
 import { Sugestao } from './sugestoes';
 
@@ -50,27 +51,75 @@ export type AtendimentoWhatsapp = z.infer<typeof Atendimento>;
 
 // ---------- Jira ----------
 
-export const Ticket = z.object({
+const Prioridade = z.preprocess(
+  (v) => (typeof v === 'string' ? (prioridadeDoJira(v) ?? v) : v),
+  z.enum(['critica', 'alta', 'media', 'baixa']),
+);
+
+export const VinculoTicket = z.object({
   chave: z.string().regex(/^[A-Z][A-Z0-9]+-\d+$/),
-  resumo: z.string().max(255).optional(),
-  solicitante: z.object({
-    jira_account_id: z.string().optional(),
-    email: z.string().email().optional(),
-  }),
-  organizacao: z.string().max(200).optional(),
-  prioridade: z.enum(['critica', 'alta', 'media', 'baixa']),
-  status: z.enum(['aberto', 'aguardando_cliente', 'resolvido', 'cancelado']),
-  criado_em: DataHora,
-  primeira_resposta_em: DataHora.nullable().optional(),
-  resolvido_em: DataHora.nullable().optional(),
-  reaberturas: z.number().int().min(0).default(0),
-  dsmm_vinculados: z.array(z.string()).default([]),
-  motivo: CodigoMotivo.optional(),
-  motivo_confianca: Confianca.optional(),
+  /** Texto do link como o Jira mostra: "relates to", "is escalated to", "is caused by"... */
+  tipo: z.string().max(80).optional(),
+  direcao: z.enum(['inward', 'outward']).optional(),
 });
+
+export const Ticket = z
+  .object({
+    chave: z.string().regex(/^[A-Z][A-Z0-9]+-\d+$/),
+    resumo: z.string().max(255).optional(),
+    /** Nome do issuetype: Support, Bug, Nova função, Feature, Melhoria, Tarefa... */
+    tipo: z.string().max(80).optional(),
+    solicitante: z
+      .object({
+        jira_account_id: z.string().optional(),
+        account_id: z.string().optional(),
+        email: z.string().email().optional(),
+      })
+      .default({}),
+    organizacao: z.string().max(200).optional(),
+    /** Organizations do JSM (customfield_10002). */
+    organizacoes: z
+      .array(
+        z.union([
+          z.string(),
+          z.object({ id: z.union([z.string(), z.number()]).optional(), nome: z.string().optional() }),
+        ]),
+      )
+      .default([]),
+    /** Quando quem envia já sabe a empresa: customer:<customers_id>. */
+    empresa_ref: z
+      .string()
+      .regex(/^customer:[^\s]{1,40}$/)
+      .optional(),
+    prioridade: Prioridade,
+    /** Painel (aberto, aguardando_cliente, resolvido, cancelado) ou o nome do status no Jira. */
+    status: z.string().min(1).max(80),
+    status_categoria: z.enum(['new', 'indeterminate', 'done']).optional(),
+    resolucao: z.string().max(80).nullable().optional(),
+    criado_em: DataHora,
+    primeira_resposta_em: DataHora.nullable().optional(),
+    resolvido_em: DataHora.nullable().optional(),
+    reaberturas: z.number().int().min(0).default(0),
+    vinculos: z.array(VinculoTicket).max(200).default([]),
+    /** Formato antigo: só as chaves de DSMM ligados. Vira `vinculos`. */
+    dsmm_vinculados: z.array(z.string()).default([]),
+    motivo: CodigoMotivo.optional(),
+    motivo_confianca: Confianca.optional(),
+  })
+  .superRefine((t, ctx) => {
+    const doPainel = ['aberto', 'aguardando_cliente', 'resolvido', 'cancelado'].includes(t.status);
+    if (!doPainel && !t.status_categoria)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['status_categoria'],
+        message: 'com o nome do status do Jira, mande também status_categoria (new | indeterminate | done)',
+      });
+  });
 
 export const LoteJira = z.object({
   lote_id: z.string().min(3).max(120),
+  /** true: devolve o resumo sem gravar nada. */
+  simular: z.boolean().default(false),
   tickets: z.array(Ticket).max(10_000),
   sugestoes: z.array(Sugestao).default([]),
 });

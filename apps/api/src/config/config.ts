@@ -13,6 +13,8 @@ const Env = z.object({
   PAINEL_URL: z.string().url().default('http://localhost:5173'),
   FUSO: z.string().default('America/Sao_Paulo'),
   DB_MAX_CONEXOES: z.coerce.number().int().default(10),
+  /** Base do Jira, para os links dos tickets na tela. */
+  JIRA_URL: z.string().url().default('https://movingpay.atlassian.net'),
   API_TOKENS: z
     .string()
     .default('[]')

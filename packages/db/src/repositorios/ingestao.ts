@@ -150,6 +150,13 @@ export interface LinhaTicket {
   reaberturas: number;
   dsmm_vinculados: string[];
   motivo: string | null;
+  area: 'suporte' | 'dev';
+  natureza: 'suporte' | 'bug' | 'pedido' | 'outro';
+  tipo: string | null;
+  status_jira: string | null;
+  resolucao: string | null;
+  organizacoes: string;
+  empresa_origem: string | null;
 }
 
 /** Cria ou atualiza tickets pela chave. Devolve quantos eram novos e quantos foram atualizados. */
@@ -175,6 +182,14 @@ export async function upsertTickets(
           reaberturas: eb.ref('excluded.reaberturas'),
           dsmm_vinculados: eb.ref('excluded.dsmm_vinculados'),
           motivo: eb.fn.coalesce('excluded.motivo', 'tickets.motivo'),
+          area: eb.ref('excluded.area'),
+          natureza: eb.ref('excluded.natureza'),
+          tipo: eb.fn.coalesce('excluded.tipo', 'tickets.tipo'),
+          status_jira: eb.fn.coalesce('excluded.status_jira', 'tickets.status_jira'),
+          resolucao: eb.ref('excluded.resolucao'),
+          organizacoes: eb.ref('excluded.organizacoes'),
+          // empresa escolhida à mão na tela não é desfeita por um lote sem empresa
+          empresa_origem: sql`CASE WHEN excluded.empresa_id IS NULL THEN tickets.empresa_origem ELSE excluded.empresa_origem END`,
           atualizado_em: sql`now()`,
         })),
       )

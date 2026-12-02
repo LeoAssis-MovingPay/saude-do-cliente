@@ -36,21 +36,36 @@ export async function resolverGrupos(db: Banco, jids: string[]): Promise<Map<str
 export interface SolicitanteJira {
   jira_account_id?: string | undefined;
   email?: string | undefined;
-  organizacao?: string | undefined;
+  /** Nomes ou ids das organizações do JSM. */
+  organizacoes?: string[] | undefined;
+  /** customer:<customers_id>, quando quem envia já sabe a empresa. */
+  empresa_ref?: string | undefined;
+}
+
+export interface VinculoJira {
+  usuario_id: string | null;
+  empresa_id: string | null;
+  origem: 'empresa_ref' | 'usuario' | 'organizacao' | null;
 }
 
 /**
- * Resolve o solicitante de um ticket: conta Jira → e-mail → organização (só empresa).
- * Devolve um resolvedor síncrono para usar em lote depois de 3 consultas.
+ * Resolve o solicitante de um ticket. Ordem: empresa_ref → conta Jira → e-mail → organização.
+ * Quando vem empresa_ref e o usuário é de outra empresa, vale a empresa_ref (sem usuário).
+ * Devolve um resolvedor síncrono para usar em lote depois de 4 consultas.
  */
 export async function criarResolvedorJira(db: Banco, solicitantes: SolicitanteJira[]) {
   const contas = [...new Set(solicitantes.map((s) => s.jira_account_id).filter((v): v is string => !!v))];
   const emails = [
     ...new Set(solicitantes.map((s) => s.email?.toLowerCase()).filter((v): v is string => !!v)),
   ];
-  const orgs = [...new Set(solicitantes.map((s) => s.organizacao).filter((v): v is string => !!v))];
+  const orgs = [...new Set(solicitantes.flatMap((s) => s.organizacoes ?? []).filter((v) => !!v))];
+  const customers = [
+    ...new Set(
+      solicitantes.map((s) => s.empresa_ref?.replace(/^customer:/, '')).filter((v): v is string => !!v),
+    ),
+  ];
 
-  const [porConta, porEmail, porOrg] = await Promise.all([
+  const [porConta, porEmail, porOrg, porCustomer] = await Promise.all([
     contas.length
       ? db
           .selectFrom('usuarios')
@@ -72,16 +87,32 @@ export async function criarResolvedorJira(db: Banco, solicitantes: SolicitanteJi
           .where('jira_organizacao', 'in', orgs)
           .execute()
       : Promise.resolve([]),
+    customers.length
+      ? db
+          .selectFrom('empresas')
+          .select(['customer_id', 'id'])
+          .where('customer_id', 'in', customers)
+          .execute()
+      : Promise.resolve([]),
   ]);
   const mConta = new Map(porConta.map((u) => [u.jira_account_id as string, u]));
   const mEmail = new Map(porEmail.map((u) => [u.email as string, u]));
   const mOrg = new Map(porOrg.map((e) => [e.jira_organizacao as string, e.id]));
+  const mCustomer = new Map(porCustomer.map((e) => [e.customer_id as string, e.id]));
 
-  return (s: SolicitanteJira): { usuario_id: string | null; empresa_id: string | null } => {
+  return (s: SolicitanteJira): VinculoJira => {
     const u =
       (s.jira_account_id && mConta.get(s.jira_account_id)) || (s.email && mEmail.get(s.email.toLowerCase()));
-    if (u) return { usuario_id: u.id, empresa_id: u.empresa_id };
-    return { usuario_id: null, empresa_id: (s.organizacao && mOrg.get(s.organizacao)) || null };
+    const porRef = s.empresa_ref ? mCustomer.get(s.empresa_ref.replace(/^customer:/, '')) : undefined;
+    if (porRef)
+      return {
+        usuario_id: u && u.empresa_id === porRef ? u.id : null,
+        empresa_id: porRef,
+        origem: 'empresa_ref',
+      };
+    if (u) return { usuario_id: u.id, empresa_id: u.empresa_id, origem: 'usuario' };
+    const org = (s.organizacoes ?? []).map((o) => mOrg.get(o)).find(Boolean);
+    return { usuario_id: null, empresa_id: org ?? null, origem: org ? 'organizacao' : null };
   };
 }
 

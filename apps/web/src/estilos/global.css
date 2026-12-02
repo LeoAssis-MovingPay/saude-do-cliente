@@ -476,3 +476,11 @@ h2 {
     transition: none !important;
   }
 }
+.tom-roxo {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+.tom-cinza {
+  background: #f2f4f7;
+  color: #344054;
+}

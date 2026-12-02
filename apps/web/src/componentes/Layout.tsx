@@ -49,6 +49,9 @@ export function Layout() {
         <Item para="/usuarios" icone="usuarios">
           Usuários
         </Item>
+        <Item para="/tickets" icone="ticket">
+          Tickets
+        </Item>
         <span className="nav-secao">Entrada de dados</span>
         <Item para="/sugestoes" icone="grok">
           Sugestões do Grok

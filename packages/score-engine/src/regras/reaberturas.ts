@@ -1,6 +1,6 @@
 import type { RegraSaude } from '../tipos';
 
-/** Tickets reabertos nos últimos 30 dias. */
+/** SUP reabertos nos últimos 30 dias. */
 export const regraReaberturas: RegraSaude = {
   id: 'reaberturas',
   fonte: 'Jira',
@@ -10,7 +10,7 @@ export const regraReaberturas: RegraSaude = {
     if (n === 0) return null;
     return {
       pontos: n * c.reaberturas.porReabertura,
-      texto: `${n} ${n === 1 ? 'ticket reaberto' : 'tickets reabertos'} em 30 dias`,
+      texto: `${n} ${n === 1 ? 'SUP reaberto' : 'SUPs reabertos'} em 30 dias`,
     };
   },
 };

@@ -1,9 +1,9 @@
 import { BadRequestException, type PipeTransform } from '@nestjs/common';
-import type { ZodSchema } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
 
 /** Valida body/query com um schema do @saude/contracts. Erros voltam com o caminho do campo. */
 export class ZodPipe<T> implements PipeTransform<unknown, T> {
-  constructor(private readonly schema: ZodSchema<T>) {}
+  constructor(private readonly schema: ZodType<T, ZodTypeDef, unknown>) {}
 
   transform(valor: unknown): T {
     const r = this.schema.safeParse(valor);

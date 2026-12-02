@@ -6,7 +6,7 @@ import { carregarConfig } from './config';
 
 /**
  * Enfileira o recálculo das métricas diárias dos últimos N dias (padrão 120), para todas as
- * empresas e usuários com mensagens ou tickets. Use depois de correções em massa (vínculos,
+ * empresas e usuários com mensagens ou tickets, e para as linhas que já existem (zera as que ficaram órfãs). Use depois de correções em massa (vínculos,
  * migrações de telefone, mudança de regra de métrica). O worker processa em seguida.
  *   node dist/reprocessar-metricas.js [dias]
  *   docker compose run --rm worker node dist/reprocessar-metricas.js 120
@@ -29,7 +29,13 @@ async function main() {
     UNION
     SELECT DISTINCT empresa_id, coalesce(usuario_id, ${SEM_VINCULO}), (criado_em AT TIME ZONE ${cfg.FUSO})::date::text
       FROM tickets
-     WHERE empresa_id IS NOT NULL AND criado_em >= now() - make_interval(days => ${dias})`.execute(db);
+     WHERE empresa_id IS NOT NULL AND area = 'suporte' AND criado_em >= now() - make_interval(days => ${dias})
+    UNION
+    -- linhas que já existem: se as mensagens mudaram de usuário/empresa (migração, cadastro), a linha antiga
+    -- (ex.: empresa + _sem_vinculo) não sai das consultas acima e ficaria com a contagem velha, em dobro
+    SELECT empresa_id, usuario_id, dia::text
+      FROM metricas_diarias
+     WHERE dia >= (now() - make_interval(days => ${dias}))::date`.execute(db);
   for (let i = 0; i < r.rows.length; i += 500)
     await fila.add('recalcular', { pares: r.rows.slice(i, i + 500) });
   console.log(`${r.rows.length} pares (empresa, usuário, dia) enfileirados para recálculo`);

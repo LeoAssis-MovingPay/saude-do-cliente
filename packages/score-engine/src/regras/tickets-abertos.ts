@@ -1,6 +1,6 @@
 import type { RegraSaude } from '../tipos';
 
-/** Tickets críticos e altos em aberto no Jira. */
+/** SUP Altíssima e Alta em aberto (os que esperam um DSMM pesam na regra de DSMM, não aqui). */
 export const regraTicketsAbertos: RegraSaude = {
   id: 'tickets_abertos',
   fonte: 'Jira',
@@ -11,8 +11,8 @@ export const regraTicketsAbertos: RegraSaude = {
     if (criticos + altos === 0) return null;
     const bruto = criticos * c.ticketsAbertos.porCritico + altos * c.ticketsAbertos.porAlto;
     const partes = [
-      criticos ? `${criticos} ${criticos === 1 ? 'ticket crítico' : 'tickets críticos'}` : null,
-      altos ? `${altos} ${altos === 1 ? 'alto' : 'altos'}` : null,
+      criticos ? `${criticos} ${criticos === 1 ? 'SUP Altíssima' : 'SUPs Altíssima'}` : null,
+      altos ? `${altos} ${altos === 1 ? 'SUP Alta' : 'SUPs Alta'}` : null,
     ].filter(Boolean);
     return { pontos: bruto, texto: `${partes.join(' e ')} ${criticos + altos === 1 ? 'aberto' : 'abertos'}` };
   },

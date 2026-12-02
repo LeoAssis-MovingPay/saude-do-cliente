@@ -12,7 +12,10 @@ function sinais(parcial: Partial<SinaisSaude> = {}): SinaisSaude {
     volume: { atual: 0, mediaBase: null },
     primeiraResposta: { mediaSeg: null, mediaGeralSeg: null },
     atritos: [],
-    dsmmsAbertos: [],
+    supParados: [],
+    primeiraRespostaJira: { mediaSeg: null, n: 0, mediaGeralSeg: null },
+    dsmmBugs: [],
+    entregas: [],
     ajusteManual: null,
     ...parcial,
   };
@@ -53,7 +56,7 @@ describe('calcularSaude', () => {
         ],
         reaberturas30d: 3,
         primeiraResposta: { mediaSeg: 72 * 60, mediaGeralSeg: 38 * 60 }, // 34 min acima
-        dsmmsAbertos: ['DSMM-1432'],
+        dsmmBugs: [{ chave: 'DSMM-1432', prioridade: 'critica', diasAberto: 3, grupo: 'DSMM-1432' }],
       }),
     );
     const porRegra = Object.fromEntries(r.componentes.map((c) => [c.regra, c.pontos]));
@@ -88,7 +91,7 @@ describe('calcularSaude', () => {
           },
         ],
         primeiraResposta: { mediaSeg: 100 * 60, mediaGeralSeg: 38 * 60 }, // 62 min → 12,4, teto 10
-        dsmmsAbertos: ['DSMM-1432'],
+        dsmmBugs: [{ chave: 'DSMM-1432', prioridade: 'critica', diasAberto: 3, grupo: 'DSMM-1432' }],
         ajusteManual: { valor: -5, nota: 'muito insatisfeito' },
         reaberturas30d: 1,
       }),
@@ -123,7 +126,10 @@ describe('calcularSaude', () => {
   it('ajuste positivo melhora, mas o score nunca passa de 100', () => {
     expect(calcularSaude(sinais({ ajusteManual: { valor: 5, nota: 'elogiou' } })).score).toBe(100);
     const r = calcularSaude(
-      sinais({ dsmmsAbertos: ['DSMM-1'], ajusteManual: { valor: 3, nota: 'elogiou o suporte' } }),
+      sinais({
+        dsmmBugs: [{ chave: 'DSMM-1', prioridade: 'critica', diasAberto: 1, grupo: 'DSMM-1' }],
+        ajusteManual: { valor: 3, nota: 'elogiou o suporte' },
+      }),
     );
     expect(r.score).toBe(95);
   });
@@ -143,11 +149,88 @@ describe('calcularSaude', () => {
         ],
         reaberturas30d: 10,
         primeiraResposta: { mediaSeg: 99_999, mediaGeralSeg: 60 },
-        dsmmsAbertos: ['D1', 'D2', 'D3'],
+        dsmmBugs: ['D1', 'D2', 'D3'].map((c) => ({
+          chave: c,
+          prioridade: 'critica' as const,
+          diasAberto: 9,
+          grupo: c,
+        })),
         ajusteManual: { valor: -5, nota: 'x' },
       }),
     );
     expect(r.score).toBe(0);
+  });
+
+  it('bug DSMM respeita a carência por prioridade e a mesma falha conta uma vez', () => {
+    const bug = (
+      chave: string,
+      prioridade: 'critica' | 'alta' | 'media',
+      diasAberto: number,
+      grupo = chave,
+    ) => ({
+      chave,
+      prioridade,
+      diasAberto,
+      grupo,
+    });
+    // Alta com 10 dias e Média com 20: ainda na carência
+    expect(calcularSaude(sinais({ dsmmBugs: [bug('D1', 'alta', 10), bug('D2', 'media', 20)] })).score).toBe(
+      100,
+    );
+    // Alta vencida (5) + Média vencida (3)
+    expect(calcularSaude(sinais({ dsmmBugs: [bug('D1', 'alta', 16), bug('D2', 'media', 31)] })).score).toBe(
+      92,
+    );
+    // D1 e D2 ligados (mesmo grupo): conta só a maior
+    expect(
+      calcularSaude(sinais({ dsmmBugs: [bug('D1', 'critica', 1, 'g'), bug('D2', 'alta', 40, 'g')] })).score,
+    ).toBe(92);
+  });
+
+  it('SUP parado há mais de 3 dias tira 2 cada, até 8', () => {
+    const r = calcularSaude(
+      sinais({
+        supParados: [
+          { chave: 'SUP-1', dias: 2 },
+          { chave: 'SUP-2', dias: 4 },
+          { chave: 'SUP-3', dias: 10 },
+        ],
+      }),
+    );
+    expect(r.componentes.find((c) => c.regra === 'sup_parado')?.pontos).toBe(4);
+    const muitos = calcularSaude(
+      sinais({ supParados: Array.from({ length: 9 }, (_, i) => ({ chave: `S-${i}`, dias: 7 })) }),
+    );
+    expect(muitos.score).toBe(92);
+  });
+
+  it('pedido entregue devolve 3 pontos cada, até 6, por 90 dias, sem passar de 100', () => {
+    const entregue = (chave: string, dias: number) => ({
+      chave,
+      resolvidoEm: new Date(ref.getTime() - dias * 86_400_000),
+    });
+    const r = calcularSaude(
+      sinais({
+        supParados: [{ chave: 'SUP-1', dias: 10 }],
+        reaberturas30d: 2,
+        entregas: [
+          entregue('DSMM-1', 10),
+          entregue('DSMM-2', 20),
+          entregue('DSMM-3', 30),
+          entregue('DSMM-4', 120),
+        ],
+      }),
+    );
+    expect(r.componentes.find((c) => c.regra === 'entregas')?.pontos).toBe(-6);
+    expect(r.score).toBe(98); // 100 − 2 (SUP parado) − 6 (2 reaberturas) + 6 (teto do bônus)
+    expect(calcularSaude(sinais({ entregas: [entregue('D', 1)] })).score).toBe(100);
+  });
+
+  it('1ª resposta dos SUP: 1 ponto a cada 2h acima da média, com pelo menos 2 tickets', () => {
+    const lento = (n: number) =>
+      calcularSaude(sinais({ primeiraRespostaJira: { mediaSeg: 10 * 3600, n, mediaGeralSeg: 4 * 3600 } }));
+    expect(lento(1).score).toBe(100);
+    expect(lento(5).score).toBe(97);
   });
 
   it('faixas: 49 risco, 50 atenção, 75 saudável', () => {

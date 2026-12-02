@@ -45,7 +45,10 @@ export function semDados(s: SinaisSaude): boolean {
     s.ticketsAbertos.length === 0 &&
     s.reaberturas30d === 0 &&
     s.atritos.length === 0 &&
-    s.dsmmsAbertos.length === 0 &&
+    s.dsmmBugs.length === 0 &&
+    s.supParados.length === 0 &&
+    s.entregas.length === 0 &&
+    s.primeiraRespostaJira.n === 0 &&
     !s.ajusteManual
   );
 }

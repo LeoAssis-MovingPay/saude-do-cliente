@@ -10,7 +10,10 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["vite/client"],
-    "paths": { "@saude/contracts": ["../../packages/contracts/src/index.ts"] }
+    "paths": {
+      "@saude/contracts": ["../../packages/contracts/src/index.ts"],
+      "@saude/score-engine": ["../../packages/score-engine/src/index.ts"]
+    }
   },
   "include": ["src"]
 }

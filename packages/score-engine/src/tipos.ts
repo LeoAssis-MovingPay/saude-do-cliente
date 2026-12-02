@@ -17,7 +17,20 @@ export interface SinaisSaude {
   /** Média de 1ª resposta da entidade e média geral de todos os clientes, em segundos. */
   primeiraResposta: { mediaSeg: number | null; mediaGeralSeg: number | null };
   atritos: { id: string; titulo: string; gravidade: Gravidade; ocorridoEm: Date; resolvido: boolean }[];
-  dsmmsAbertos: string[];
+  /**
+   * SUP (suporte) em andamento: status aberto, sem esperar cliente nem DSMM, que não seja pedido.
+   * `dias` = há quantos dias foi aberto.
+   */
+  supParados: { chave: string; dias: number }[];
+  /** 1ª resposta média dos SUP da entidade nos últimos 30 dias e a da carteira, em segundos. */
+  primeiraRespostaJira: { mediaSeg: number | null; n: number; mediaGeralSeg: number | null };
+  /**
+   * DSMM de bug abertos que afetam a entidade (pelo SUP dela ou direto). `grupo` junta DSMMs ligados entre si
+   * (a mesma falha conta uma vez só, pela maior prioridade).
+   */
+  dsmmBugs: { chave: string; prioridade: PrioridadeTicket; diasAberto: number; grupo: string }[];
+  /** Pedidos do cliente (Melhoria, Feature, Nova função) entregues. Um por grupo de tickets ligados. */
+  entregas: { chave: string; resolvidoEm: Date }[];
   /** Ajuste do responsável pela conta, de -5 a +5. Negativo = piora. */
   ajusteManual: { valor: number; nota: string } | null;
 }
@@ -33,7 +46,16 @@ export interface ConfigScore {
     diasAteZerar: Record<Gravidade, number>;
     maximo: number;
   };
-  dsmm: { porDsmm: number; maximo: number };
+  /** Bug DSMM aberto: peso por prioridade, só depois da carência (dias). */
+  dsmm: {
+    pesos: Record<PrioridadeTicket, number>;
+    carenciaDias: Record<PrioridadeTicket, number>;
+    maximo: number;
+  };
+  supParado: { diasLimite: number; porTicket: number; maximo: number };
+  primeiraRespostaJira: { horasPorPonto: number; minimoTickets: number; maximo: number };
+  /** Pedido entregue: devolve pontos (bônus) por `dias`. */
+  entregas: { porEntrega: number; dias: number; maximo: number };
   primeiraResposta: { minutosPorPonto: number; maximo: number };
   reaberturas: { porReabertura: number; maximo: number };
   ajusteManual: { maximo: number };

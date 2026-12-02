@@ -6,6 +6,7 @@ export * from './saude';
 export * from './acoes';
 export * from './cadastro';
 export * from './entrada';
+export * from './jira';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {

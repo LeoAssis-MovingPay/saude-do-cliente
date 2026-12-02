@@ -74,13 +74,14 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | Rota | Escopo | Uso |
 | --- | --- | --- |
 | `POST /ingest/whatsapp` | `ingest:write` | Lote de conversas do Grok |
-| `POST /ingest/jira` | `ingest:write` | Lote de tickets |
+| `POST /ingest/jira` | `ingest:write` | Tickets SUP e DSMM com vínculos; `simular` para testar ([regras e contrato](docs/jira.md)) |
 | `POST /sugestoes` | `sugestoes:write` | Sugestões avulsas |
 | `GET /saude/lookup` | `saude:read` | Saúde + ação sugerida por telefone, contato ou grupo. Sem dados para medir: `faixa: "sem_dados"`, `score: null`, `acao_sugerida: null` |
 | `POST /saude/lote` | `saude:read` | Até 100 telefones |
 | `GET /saude/mudancas?desde=` | `saude:read` | Quem mudou de faixa |
 | `POST /painel/relatorio-semanal` | `sugestoes:write` | Grok grava o resumo da semana (`{ semana: "AAAA-MM-DD", resumo }`), mostrado na tela inicial |
 | `GET /painel/inicio?dias=7&periodo=12sem` | `painel:read` | Tudo da tela inicial numa chamada |
+| `GET /painel/tickets`, `GET /painel/tickets/:chave` | `painel:read` | Tela Tickets: lista com vínculos e empresas afetadas, detalhe com a árvore |
 | `POST /acoes` | `acoes:write` | Grok registra o que fez no Chatwoot |
 | `GET /motivos` | `saude:read` | Lista oficial de motivos |
 | `POST /cadastro/entrada` | `cadastro:write` | Rota única de entrada de empresas, grupos e usuários; o que não entra vira pendência ([docs](docs/entrada-de-clientes.md)) |

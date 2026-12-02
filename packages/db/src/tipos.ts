@@ -41,7 +41,7 @@ export interface UsuariosTable {
 
 export interface PendenciasCadastroTable {
   id: Generated<string>;
-  tipo: 'empresa' | 'grupo' | 'usuario';
+  tipo: 'empresa' | 'grupo' | 'usuario' | 'ticket';
   ref: string;
   motivo: string;
   origem: string;
@@ -122,7 +122,27 @@ export interface TicketsTable {
   reaberturas: Generated<number>;
   dsmm_vinculados: Generated<string[]>;
   motivo: string | null;
+  area: Generated<'suporte' | 'dev'>;
+  natureza: Generated<'suporte' | 'bug' | 'pedido' | 'outro'>;
+  tipo: string | null;
+  status_jira: string | null;
+  resolucao: string | null;
+  organizacoes: ColumnType<unknown[], string | unknown[] | undefined, string | unknown[]>;
+  /** De onde veio empresa_id: empresa_ref | usuario | organizacao | manual. */
+  empresa_origem: string | null;
   atualizado_em: AtualizadoEm;
+}
+
+export interface TicketVinculosTable {
+  de: string;
+  para: string;
+  tipo: string | null;
+}
+
+export interface TicketEmpresasTable {
+  chave: string;
+  empresa_id: string;
+  via: 'direto' | 'vinculo';
 }
 
 export interface SugestoesTable {
@@ -257,6 +277,8 @@ export interface DB {
   mensagens: MensagensTable;
   atendimentos: AtendimentosTable;
   tickets: TicketsTable;
+  ticket_vinculos: TicketVinculosTable;
+  ticket_empresas: TicketEmpresasTable;
   sugestoes: SugestoesTable;
   atritos: AtritosTable;
   ajustes_manuais: AjustesManuaisTable;

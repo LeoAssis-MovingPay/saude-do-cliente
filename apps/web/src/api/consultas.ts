@@ -3,11 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './cliente';
 import type {
   DetalheEmpresa,
+  DetalheTicket,
   DetalheUsuario,
   EmpresaCadastro,
   EmpresaLista,
   Inicio,
   PaginaPendencias,
+  PaginaTickets,
   PaginaUsuarios,
   SugestaoPendente,
   UsuarioCadastro,
@@ -257,4 +259,41 @@ export const useInicio = (dias: number, periodo: string) =>
     queryFn: () => api<Inicio>(`/painel/inicio?${new URLSearchParams({ dias: String(dias), periodo })}`),
     placeholderData: (a) => a,
     refetchInterval: 5 * 60_000,
+  });
+
+// ---------- Tickets (Jira) ----------
+
+export interface FiltroTickets {
+  busca: string;
+  area: string;
+  natureza: string;
+  situacao: string;
+  prioridade: string;
+  empresa_id: string;
+  vinculados: boolean;
+  ordem: string;
+  pagina: number;
+}
+
+export const useTickets = (f: FiltroTickets) =>
+  useQuery({
+    queryKey: ['tickets', f],
+    queryFn: () =>
+      api<PaginaTickets>(
+        `/painel/tickets?${new URLSearchParams(
+          Object.fromEntries(
+            Object.entries({ ...f, vinculados: f.vinculados ? 'true' : '', pagina: String(f.pagina) }).filter(
+              ([, v]) => v !== '',
+            ),
+          ),
+        )}`,
+      ),
+    placeholderData: (a) => a,
+  });
+
+export const useTicket = (chave: string | null) =>
+  useQuery({
+    queryKey: ['ticket', chave],
+    queryFn: () => api<DetalheTicket>(`/painel/tickets/${encodeURIComponent(chave as string)}`),
+    enabled: !!chave,
   });

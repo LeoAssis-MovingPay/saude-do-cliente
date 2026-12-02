@@ -1,4 +1,4 @@
-import { type Banco, criarBanco, migrarParaUltima, saude } from '@saude/db';
+import { type Banco, criarBanco, migrarParaUltima, saude, tickets } from '@saude/db';
 import { CONFIG_PADRAO } from '@saude/score-engine';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,7 +21,9 @@ describe.skipIf(!url)('cálculo de saúde no banco', () => {
     const { error } = await migrarParaUltima(db);
     if (error) throw error;
     await sql`TRUNCATE empresas, usuarios, grupos, motivos, tickets, atritos, ajustes_manuais, metricas_diarias,
-      saude_snapshots, saude_atual, sugestoes, atendimentos, mensagens, acoes CASCADE`.execute(db);
+      saude_snapshots, saude_atual, sugestoes, atendimentos, mensagens, acoes, ticket_vinculos, ticket_empresas CASCADE`.execute(
+      db,
+    );
     await db
       .insertInto('motivos')
       .values([{ codigo: 'repasse', descricao: 'Repasse' }])
@@ -67,7 +69,12 @@ describe.skipIf(!url)('cálculo de saúde no banco', () => {
       ])
       .execute();
 
-    const t = (chave: string, prioridade: 'critica' | 'media', reaberturas: number, dsmm: string[] = []) => ({
+    const t = (
+      chave: string,
+      prioridade: 'critica' | 'media',
+      reaberturas: number,
+      extra: { area?: 'suporte' | 'dev'; natureza?: 'suporte' | 'bug'; empresa_id?: string | null } = {},
+    ) => ({
       chave,
       empresa_id: 'emp_alfa',
       usuario_id: null,
@@ -78,14 +85,25 @@ describe.skipIf(!url)('cálculo de saúde no banco', () => {
       primeira_resposta_em: null,
       resolvido_em: null,
       reaberturas,
-      dsmm_vinculados: dsmm,
       motivo: null,
       atualizado_em: '2026-11-28T10:00:00-03:00',
+      ...extra,
     });
+    // SUP-1 espera o bug DSMM-1432 (quem pesa é o DSMM); SUP-2 e SUP-3 em andamento há 11 dias
     await db
       .insertInto('tickets')
-      .values([t('SUP-1', 'critica', 1, ['DSMM-1432']), t('SUP-2', 'critica', 0), t('SUP-3', 'media', 2)])
+      .values([
+        t('SUP-1', 'critica', 1),
+        t('SUP-2', 'critica', 0),
+        t('SUP-3', 'media', 2),
+        t('DSMM-1432', 'critica', 0, { area: 'dev', natureza: 'bug', empresa_id: null }),
+      ])
       .execute();
+    await db
+      .insertInto('ticket_vinculos')
+      .values({ de: 'SUP-1', para: 'DSMM-1432', tipo: 'relates to' })
+      .execute();
+    await tickets.recalcularTicketEmpresas(db);
 
     await db
       .insertInto('atritos')
@@ -105,11 +123,26 @@ describe.skipIf(!url)('cálculo de saúde no banco', () => {
     await db?.destroy();
   });
 
-  it('Alfa Pay sai com 38, em Risco, com contexto para a ação sugerida', async () => {
+  it('Alfa Pay sai com 41, em Risco: SUP x DSMM separados, com contexto para a ação sugerida', async () => {
     await recalcularSaude(db, 'empresa', ['emp_alfa', 'emp_delta'], ref, CONFIG_PADRAO, FUSO);
     const atual = await saude.lerSaudeAtual(db, 'empresa', ['emp_alfa', 'emp_delta']);
     const alfa = atual.get('emp_alfa');
-    expect(alfa?.score).toBe(38);
+    // 1 SUP Altíssima (8) + 2 SUPs parados (4) + volume (12) + atrito (11) + 3 reaberturas (9)
+    // + 1ª resposta WhatsApp (7) + bug DSMM Altíssima herdado pelo vínculo (8) = 59 → 41
+    expect(
+      Object.fromEntries(
+        (alfa?.componentes as { regra: string; pontos: number }[]).map((c) => [c.regra, c.pontos]),
+      ),
+    ).toEqual({
+      tickets_abertos: 8,
+      sup_parado: 4,
+      volume: 12,
+      atritos: 11,
+      reaberturas: 9,
+      primeira_resposta: 7,
+      dsmm: 8,
+    });
+    expect(alfa?.score).toBe(41);
     expect(alfa?.faixa).toBe('risco');
     expect(alfa?.contexto).toMatchObject({
       temCriticoAberto: true,

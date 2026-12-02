@@ -33,6 +33,9 @@ function titulo(p: PendenciaCadastro): string {
   return (
     p.usuario_nome ??
     (p.detalhe.registro?.nome as string | undefined) ??
+    (p.tipo === 'ticket'
+      ? `${p.ref.replace(/^jira:/, '')} · ${(p.detalhe.registro?.resumo as string | undefined) ?? ''}`
+      : null) ??
     p.grupo_nome ??
     (p.tipo === 'grupo' ? 'Grupo sem nome' : p.ref)
   );
@@ -206,6 +209,7 @@ export function EntradaClientes() {
             <option value="usuario">Só usuários</option>
             <option value="grupo">Só grupos</option>
             <option value="empresa">Só empresas</option>
+            <option value="ticket">Só tickets do Jira</option>
           </select>
         </div>
         <div className="segmentado" role="group" aria-label="Filtrar por motivo" style={{ flexWrap: 'wrap' }}>
@@ -356,8 +360,12 @@ export function EntradaClientes() {
                         <strong>{titulo(p)}</strong>
                       )}
                       <div className="suave" style={{ fontSize: 12 }}>
-                        {p.tipo === 'grupo' ? 'Grupo' : p.tipo === 'empresa' ? 'Empresa' : 'Usuário'} ·{' '}
-                        {p.ref}
+                        {
+                          { grupo: 'Grupo', empresa: 'Empresa', ticket: 'Ticket Jira', usuario: 'Usuário' }[
+                            p.tipo
+                          ]
+                        }{' '}
+                        · {p.ref}
                         {p.usuario_empresa_nome && ` · ${p.usuario_empresa_nome}`}
                       </div>
                     </td>

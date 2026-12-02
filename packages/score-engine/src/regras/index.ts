@@ -2,8 +2,11 @@ import type { RegraSaude } from '../tipos';
 import { regraAjusteManual } from './ajuste-manual';
 import { regraAtritos } from './atritos';
 import { regraDsmm } from './dsmm';
+import { regraEntregas } from './entregas';
 import { regraPrimeiraResposta } from './primeira-resposta';
+import { regraPrimeiraRespostaJira } from './primeira-resposta-jira';
 import { regraReaberturas } from './reaberturas';
+import { regraSupParado } from './sup-parado';
 import { regraTicketsAbertos } from './tickets-abertos';
 import { regraVolume } from './volume';
 
@@ -15,11 +18,14 @@ import { regraVolume } from './volume';
  */
 export const REGRAS: readonly RegraSaude[] = [
   regraTicketsAbertos,
+  regraSupParado,
   regraVolume,
   regraAtritos,
   regraReaberturas,
   regraPrimeiraResposta,
+  regraPrimeiraRespostaJira,
   regraDsmm,
+  regraEntregas,
   regraAjusteManual,
 ];
 
@@ -27,7 +33,10 @@ export {
   regraAjusteManual,
   regraAtritos,
   regraDsmm,
+  regraEntregas,
   regraPrimeiraResposta,
+  regraPrimeiraRespostaJira,
+  regraSupParado,
   regraReaberturas,
   regraTicketsAbertos,
   regraVolume,

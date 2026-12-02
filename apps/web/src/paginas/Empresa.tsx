@@ -9,13 +9,14 @@ import { GraficoSaude } from '../componentes/GraficoSaude';
 import { PorQue } from '../componentes/PorQue';
 import { FormEmpresa } from '../componentes/cadastro/FormEmpresa';
 import { FormUsuario } from '../componentes/cadastro/FormUsuario';
+import { ListaTickets } from '../componentes/tickets/Tickets';
 
 const NOME_GRAVIDADE = { alta: 'Alta', media: 'Média', baixa: 'Baixa' } as const;
 
 export function Empresa() {
   const { id = '' } = useParams();
   const [dias, setDias] = useState(84);
-  const [aba, setAba] = useState<'usuarios' | 'atritos'>('usuarios');
+  const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets'>('usuarios');
   const [busca, setBusca] = useState('');
   const [editandoEmpresa, setEditandoEmpresa] = useState(false);
   const [registrando, setRegistrando] = useState(false);
@@ -90,7 +91,20 @@ export function Empresa() {
           >
             Atritos ({data.atritos.length})
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={aba === 'tickets'}
+            onClick={() => setAba('tickets')}
+          >
+            Tickets (Jira)
+          </button>
         </div>
+        {aba === 'tickets' && (
+          <div style={{ padding: 16, background: 'var(--fundo)' }}>
+            <ListaTickets empresaId={id} />
+          </div>
+        )}
         {aba === 'usuarios' && (
           <div>
             <div className="linha entre" style={{ padding: 16 }}>

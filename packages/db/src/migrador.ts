@@ -4,6 +4,7 @@ import * as m0002 from './migracoes/0002_cadastro';
 import * as m0003 from './migracoes/0003_nono_digito';
 import * as m0004 from './migracoes/0004_entrada_pendencias';
 import * as m0005 from './migracoes/0005_sem_dados';
+import * as m0006 from './migracoes/0006_jira';
 
 /**
  * Lista explícita de migrações (funciona igual em ts e no build). Nova migração:
@@ -15,6 +16,7 @@ const MIGRACOES: Record<string, Migration> = {
   '0003_nono_digito': m0003,
   '0004_entrada_pendencias': m0004,
   '0005_sem_dados': m0005,
+  '0006_jira': m0006,
 };
 
 class ProvedorEmCodigo implements MigrationProvider {

@@ -1,11 +1,12 @@
 import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import type { JobRecalcularSaude } from '@saude/contracts';
-import { type Banco, inicio, painel, saude, sugestoes } from '@saude/db';
+import { type Banco, inicio, painel, saude, sugestoes, tickets } from '@saude/db';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
+import { CONFIG, type Config } from '../../config/config';
 import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
 
 const NovoAtrito = z.object({
@@ -61,6 +62,23 @@ const RelatorioSemanal = z.object({
   resumo: z.string().min(10).max(4000),
 });
 
+const vazio = z.literal('').transform(() => undefined);
+const FiltroTickets = z.object({
+  busca: z.string().max(120).optional(),
+  area: z.enum(['suporte', 'dev']).optional().or(vazio),
+  natureza: z.enum(['suporte', 'bug', 'pedido', 'outro']).optional().or(vazio),
+  situacao: z.enum(['abertos', 'resolvidos', 'todos']).default('abertos'),
+  empresa_id: z.string().optional().or(vazio),
+  prioridade: z.enum(['critica', 'alta', 'media', 'baixa']).optional().or(vazio),
+  vinculados: z
+    .enum(['true', 'false', ''])
+    .optional()
+    .transform((v) => v === 'true'),
+  ordem: z.enum(['recentes', 'antigos', 'impacto', 'prioridade']).default('recentes'),
+  pagina: z.coerce.number().int().min(1).default(1),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+});
+
 const Periodo = z.object({ dias: z.coerce.number().int().min(7).max(400).default(84) });
 
 /** Endpoints que alimentam a tela do painel. */
@@ -69,6 +87,7 @@ export class PainelController {
   constructor(
     @Inject(BANCO) private readonly db: Banco,
     @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude>,
+    @Inject(CONFIG) private readonly config: Config,
   ) {}
 
   @Get('visao-geral')
@@ -132,6 +151,21 @@ export class PainelController {
       .onConflict((oc) => oc.column('semana').doUpdateSet({ resumo: r.resumo, gerado_em: sql`now()` }))
       .execute();
     return { ok: true };
+  }
+
+  /** SUP e DSMM com empresas afetadas e vínculos. */
+  @Get('tickets')
+  @Escopos('painel:read')
+  async listarTickets(@Query(new ZodPipe(FiltroTickets)) f: z.infer<typeof FiltroTickets>) {
+    return { ...(await tickets.listarTickets(this.db, f)), jira_url: this.config.JIRA_URL };
+  }
+
+  @Get('tickets/:chave')
+  @Escopos('painel:read')
+  async ticket(@Param('chave') chave: string) {
+    const d = await tickets.detalheTicket(this.db, chave);
+    if (!d) throw new NotFoundException({ erro: 'ticket_nao_encontrado' });
+    return { ...d, jira_url: this.config.JIRA_URL };
   }
 
   @Get('empresas')

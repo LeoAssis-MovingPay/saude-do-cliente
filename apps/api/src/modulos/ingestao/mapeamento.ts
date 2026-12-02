@@ -1,4 +1,10 @@
-import type { LoteJira, LoteWhatsapp } from '@saude/contracts';
+import {
+  type LoteJira,
+  type LoteWhatsapp,
+  areaDoTicket,
+  naturezaDoTicket,
+  statusDoJira,
+} from '@saude/contracts';
 import { type ParMetrica, SEM_VINCULO, type ingestao } from '@saude/db';
 import { diaLocal } from '@saude/score-engine';
 
@@ -97,14 +103,41 @@ export function mapearWhatsapp(
   };
 }
 
-export type ResolvedorJira = (s: { jira_account_id?: string; email?: string; organizacao?: string }) => {
-  usuario_id: string | null;
-  empresa_id: string | null;
-};
+export type ResolvedorJira = (s: {
+  jira_account_id?: string;
+  email?: string;
+  organizacoes?: string[];
+  empresa_ref?: string;
+}) => { usuario_id: string | null; empresa_id: string | null; origem: string | null };
 
+const STATUS_PAINEL = ['aberto', 'aguardando_cliente', 'resolvido', 'cancelado'] as const;
+
+/** Nomes/ids das organizações do ticket (formato antigo `organizacao` + `organizacoes` do JSM). */
+export function organizacoesDoTicket(t: LoteJira['tickets'][number]): string[] {
+  const lista = t.organizacoes.flatMap((o) =>
+    typeof o === 'string' ? [o] : [o.nome, o.id === undefined ? undefined : String(o.id)],
+  );
+  return [...new Set([t.organizacao, ...lista].filter((v): v is string => !!v))];
+}
+
+export function solicitanteDoTicket(t: LoteJira['tickets'][number]) {
+  return {
+    jira_account_id: t.solicitante.jira_account_id ?? t.solicitante.account_id,
+    email: t.solicitante.email,
+    organizacoes: organizacoesDoTicket(t),
+    empresa_ref: t.empresa_ref,
+  };
+}
+
+/**
+ * Lote do Jira em linhas de banco. SUP e DSMM entram; só SUP conta como interação do cliente
+ * (métricas diárias). SUP sem empresa vira pendência; DSMM sem empresa é normal (herda pelos vínculos).
+ */
 export function mapearJira(lote: LoteJira, resolver: ResolvedorJira, motivos: Set<string>, fuso: string) {
   const tickets: LinhaTicket[] = [];
+  const vinculos: { chave: string; vinculos: { chave: string; tipo?: string | null }[] }[] = [];
   const rejeitados: { chave: string; erro: string }[] = [];
+  const supSemEmpresa: LoteJira['tickets'] = [];
   const pares = new Map<string, ParMetrica>();
   const usuarios = new Set<string>();
   const empresas = new Set<string>();
@@ -114,37 +147,58 @@ export function mapearJira(lote: LoteJira, resolver: ResolvedorJira, motivos: Se
       rejeitados.push({ chave: t.chave, erro: `motivo_desconhecido: ${t.motivo}` });
       continue;
     }
-    const v = resolver({ ...t.solicitante, organizacao: t.organizacao });
+    const area = areaDoTicket(t.chave);
+    const natureza = naturezaDoTicket(t.chave, t.tipo);
+    const status = (STATUS_PAINEL as readonly string[]).includes(t.status)
+      ? (t.status as (typeof STATUS_PAINEL)[number])
+      : statusDoJira(t.status_categoria ?? 'new', t.status, t.resolucao);
+    const v = resolver(solicitanteDoTicket(t));
+    const links = [
+      ...t.vinculos.map((x) => ({ chave: x.chave, tipo: x.tipo ?? null })),
+      ...t.dsmm_vinculados.map((c) => ({ chave: c, tipo: 'relates to' })),
+    ];
     tickets.push({
       chave: t.chave,
       empresa_id: v.empresa_id,
       usuario_id: v.usuario_id,
       resumo: t.resumo ?? null,
       prioridade: t.prioridade,
-      status: t.status,
+      status,
       criado_em: t.criado_em,
       primeira_resposta_em: t.primeira_resposta_em ?? null,
       resolvido_em: t.resolvido_em ?? null,
       reaberturas: t.reaberturas,
-      dsmm_vinculados: t.dsmm_vinculados,
+      dsmm_vinculados: links.filter((l) => areaDoTicket(l.chave) === 'dev').map((l) => l.chave),
       motivo: t.motivo ?? null,
+      area,
+      natureza,
+      tipo: t.tipo ?? null,
+      status_jira: STATUS_PAINEL.includes(t.status as 'aberto') ? null : t.status,
+      resolucao: t.resolucao ?? null,
+      organizacoes: JSON.stringify(organizacoesDoTicket(t)),
+      empresa_origem: v.origem,
     });
+    vinculos.push({ chave: t.chave, vinculos: links });
     if (v.empresa_id) {
       empresas.add(v.empresa_id);
       if (v.usuario_id) usuarios.add(v.usuario_id);
-      const par = {
-        empresa_id: v.empresa_id,
-        usuario_id: v.usuario_id ?? SEM_VINCULO,
-        dia: diaLocal(new Date(t.criado_em), fuso),
-      };
-      pares.set(`${par.empresa_id}|${par.usuario_id}|${par.dia}`, par);
-    } else {
-      rejeitados.push({ chave: t.chave, erro: 'solicitante_sem_vinculo: gravado sem empresa' });
+      if (area === 'suporte') {
+        const par = {
+          empresa_id: v.empresa_id,
+          usuario_id: v.usuario_id ?? SEM_VINCULO,
+          dia: diaLocal(new Date(t.criado_em), fuso),
+        };
+        pares.set(`${par.empresa_id}|${par.usuario_id}|${par.dia}`, par);
+      }
+    } else if (area === 'suporte') {
+      supSemEmpresa.push(t);
     }
   }
   return {
     tickets,
+    vinculos,
     rejeitados,
+    supSemEmpresa,
     pares: [...pares.values()],
     usuarios: [...usuarios],
     empresas: [...empresas],
