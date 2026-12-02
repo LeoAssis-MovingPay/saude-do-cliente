@@ -10,6 +10,7 @@ import * as m0008 from './migracoes/0008_lancamentos';
 import * as m0009 from './migracoes/0009_tpv';
 import * as m0010 from './migracoes/0010_contas';
 import * as m0011 from './migracoes/0011_empresas_ocultas';
+import * as m0012 from './migracoes/0012_tokens_conta';
 
 /**
  * Lista explícita de migrações (funciona igual em ts e no build). Nova migração:
@@ -27,6 +28,7 @@ const MIGRACOES: Record<string, Migration> = {
   '0009_tpv': m0009,
   '0010_contas': m0010,
   '0011_empresas_ocultas': m0011,
+  '0012_tokens_conta': m0012,
 };
 
 class ProvedorEmCodigo implements MigrationProvider {

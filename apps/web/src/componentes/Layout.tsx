@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { EVENTO_SESSAO, ErroApi } from '../api/cliente';
 import { useVisaoGeral } from '../api/consultas';
 import { type Eu, useAdmin, useEu, useSair } from '../api/conta';
+import { DefinirSenha } from '../paginas/DefinirSenha';
 import { Login, TrocarSenhaObrigatoria } from '../paginas/Login';
 import { Avatar } from './Avatar';
 import { Carregando, Falha } from './Estado';
@@ -27,6 +28,7 @@ function Item({
 /** Porta de entrada: sem sessão mostra o login; com senha provisória, a troca obrigatória. */
 export function Layout() {
   const qc = useQueryClient();
+  const local = useLocation();
   const eu = useEu();
   useEffect(() => {
     // sessão expirou ou a senha precisa ser trocada: relê quem sou (e cai no login)
@@ -35,6 +37,8 @@ export function Layout() {
     return () => window.removeEventListener(EVENTO_SESSAO, ao);
   }, [qc]);
 
+  // link do e-mail (convite / nova senha): abre sem login
+  if (local.pathname === '/definir-senha') return <DefinirSenha />;
   if (eu.isLoading) return <Carregando />;
   if (eu.error instanceof ErroApi && eu.error.status === 401) return <Login />;
   if (eu.error || !eu.data) return <Falha erro={eu.error} />;

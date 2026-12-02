@@ -4,6 +4,7 @@ import {
   type Papel,
   reduzirFoto,
   useAtualizarConta,
+  useConfigLogin,
   useContas,
   useCriarConta,
   useEncerrarSessoes,
@@ -25,7 +26,15 @@ export function Gerencia() {
   const [busca, setBusca] = useState('');
   const [nova, setNova] = useState(false);
   const [editando, setEditando] = useState<Conta | null>(null);
-  const [senha, setSenha] = useState<{ email: string; senha: string } | null>(null);
+  // resultado de criar conta / nova senha: link enviado por e-mail, ou senha provisória (sem e-mail ou se falhou)
+  const [senha, setSenha] = useState<{
+    email: string;
+    senha: string | null;
+    enviado: 'convite' | 'redefinir' | null;
+    aviso?: string;
+  } | null>(null);
+  const config = useConfigLogin();
+  const comEmail = !!config.data?.email;
   const redefinir = useRedefinirSenha();
   const encerrar = useEncerrarSessoes();
   const atualizar = useAtualizarConta();
@@ -103,7 +112,9 @@ export function Gerencia() {
                       ? 'Desativada'
                       : c.trocar_senha
                         ? 'Aguardando 1º acesso / troca de senha'
-                        : 'Ativa'}
+                        : !c.ultimo_login_em
+                          ? 'Convite enviado, aguardando 1º acesso'
+                          : 'Ativa'}
                     {!!c.sessoes_ativas && (
                       <div className="suave" style={{ fontSize: 12 }}>
                         {c.sessoes_ativas} sessão{c.sessoes_ativas > 1 ? 'ões' : ''} aberta
@@ -127,11 +138,17 @@ export function Gerencia() {
                         disabled={redefinir.isPending}
                         onClick={() =>
                           redefinir.mutate(c.id, {
-                            onSuccess: (r) => setSenha({ email: c.email, senha: r.senha_provisoria }),
+                            onSuccess: (r) =>
+                              setSenha({
+                                email: c.email,
+                                senha: r.senha_provisoria,
+                                enviado: r.email_enviado ? 'redefinir' : null,
+                                aviso: r.aviso,
+                              }),
                           })
                         }
                       >
-                        Nova senha
+                        {comEmail ? 'Enviar nova senha' : 'Nova senha'}
                       </button>
                       {c.id !== eu?.id && (
                         <button
@@ -165,26 +182,63 @@ export function Gerencia() {
       {nova && (
         <FormConta
           aoFechar={() => setNova(false)}
-          aoCriar={(email, s) => {
+          aoCriar={(r) => {
             setNova(false);
-            if (s) setSenha({ email, senha: s });
+            setSenha({
+              email: r.conta.email,
+              senha: r.senha_provisoria,
+              enviado: r.convite_enviado ? 'convite' : null,
+              aviso: r.aviso,
+            });
           }}
         />
       )}
       {editando && <FormConta conta={editando} aoFechar={() => setEditando(null)} />}
-      {senha && (
+      {senha?.enviado && (
+        <Modal
+          titulo={senha.enviado === 'convite' ? 'Convite enviado' : 'Link enviado'}
+          aoFechar={() => setSenha(null)}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <p style={{ margin: 0, lineHeight: 1.6 }}>
+              {senha.enviado === 'convite' ? (
+                <>
+                  Mandamos para <strong>{senha.email}</strong> um e-mail com o link para criar a senha. O link
+                  vale 48 horas.
+                </>
+              ) : (
+                <>
+                  Mandamos para <strong>{senha.email}</strong> um link para escolher uma senha nova (vale 24
+                  horas). Até usar o link, a senha atual continua valendo.
+                </>
+              )}
+            </p>
+            <div className="linha">
+              <button type="button" className="botao primario" onClick={() => setSenha(null)}>
+                Pronto
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {senha?.senha && (
         <Modal titulo="Senha provisória" aoFechar={() => setSenha(null)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <p style={{ margin: 0 }}>
               Passe esta senha para <strong>{senha.email}</strong>. Ela aparece só agora; no primeiro acesso a
               pessoa escolhe a própria senha.
             </p>
+            {senha.aviso && (
+              <p className="erro" style={{ margin: 0 }}>
+                {senha.aviso}
+              </p>
+            )}
             <div className="senha-gerada">{senha.senha}</div>
             <div className="linha">
               <button
                 type="button"
                 className="botao"
-                onClick={() => void navigator.clipboard?.writeText(senha.senha)}
+                onClick={() => void navigator.clipboard?.writeText(senha.senha ?? '')}
               >
                 Copiar
               </button>
@@ -206,7 +260,12 @@ function FormConta({
 }: {
   conta?: Conta;
   aoFechar: () => void;
-  aoCriar?: (email: string, senhaProvisoria: string | null) => void;
+  aoCriar?: (r: {
+    conta: Conta;
+    senha_provisoria: string | null;
+    convite_enviado: boolean;
+    aviso?: string;
+  }) => void;
 }) {
   const [d, setD] = useState({
     nome: conta?.nome ?? '',
@@ -215,6 +274,7 @@ function FormConta({
     foto: conta?.foto ?? null,
   });
   const criar = useCriarConta();
+  const comEmail = !!useConfigLogin().data?.email;
   const atualizar = useAtualizarConta();
   const erro = criar.error || atualizar.error;
 
@@ -225,7 +285,7 @@ function FormConta({
         onSubmit={(e) => {
           e.preventDefault();
           if (conta) atualizar.mutate({ id: conta.id, ...d }, { onSuccess: aoFechar });
-          else criar.mutate(d, { onSuccess: (r) => aoCriar?.(r.conta.email, r.senha_provisoria) });
+          else criar.mutate(d, { onSuccess: (r) => aoCriar?.(r) });
         }}
       >
         <div className="linha" style={{ gap: 14 }}>
@@ -305,7 +365,9 @@ function FormConta({
         </fieldset>
         {!conta && (
           <span className="suave" style={{ fontSize: 13 }}>
-            O painel gera uma senha provisória e mostra uma vez; no primeiro acesso a pessoa escolhe a dela.
+            {comEmail
+              ? 'A pessoa recebe um e-mail com o link para criar a própria senha.'
+              : 'O painel gera uma senha provisória e mostra uma vez; no primeiro acesso a pessoa escolhe a dela.'}
           </span>
         )}
         {!!erro && <span className="erro">{mensagemErro(erro)}</span>}

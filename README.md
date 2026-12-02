@@ -99,6 +99,7 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `POST /ingest/tpv` | `ingest:write` | TPV mensal por empresa (Grok/sync); não mexe na saúde, só na prioridade ([docs](docs/tpv.md)) |
 | `GET /painel/tpv`, `PUT /painel/tpv/niveis\|config`, `POST/DELETE /painel/tpv/excecoes` | `painel:read` / `painel:write` | Tela Níveis de TPV |
 | `POST /auth/login`, `POST /auth/sair`, `GET/PUT /auth/eu`, `PUT /auth/eu/senha` | público / sessão | Login do painel (cookie httpOnly) e a própria conta |
+| `POST /auth/esqueci`, `GET /auth/link/:token`, `POST /auth/definir-senha`, `GET /auth/config` | público | Convite e redefinição de senha por e-mail (SMTP do WorkMail; links de uso único) |
 | `GET/POST /contas`, `PUT /contas/:id`, `POST /contas/:id/senha`, `POST /contas/:id/encerrar-sessoes` | `contas:admin` (papel Admin) | Gerência das contas do painel |
 | `GET /painel/integracoes` | `painel:read` | Luzes do rodapé: WhatsApp, Jira, TPV e sync agendado (verde, amarelo, vermelho, cinza) |
 | `POST /painel/empresas/ocultar`, `DELETE /lancamentos/:tipo/:id` | `painel:write` | Ocultar/mostrar empresas; desfazer lançamento manual |

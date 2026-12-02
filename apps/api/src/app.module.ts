@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { GuardaTokens } from './comum/auth';
 import { EfeitosService } from './infra/efeitos.service';
+import { EmailService } from './infra/email.service';
 import { InfraModule } from './infra/infra.module';
 import { AcoesController } from './modulos/acoes/acoes.controller';
 import { CadastroController } from './modulos/cadastro/cadastro.controller';
@@ -57,6 +58,7 @@ import { TpvService } from './modulos/tpv/tpv.service';
     LancamentosService,
     TpvService,
     ContasService,
+    EmailService,
   ],
 })
 export class AppModule {}

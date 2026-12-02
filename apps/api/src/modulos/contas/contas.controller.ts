@@ -1,10 +1,14 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Req, Res } from '@nestjs/common';
-import { AtualizarConta, AtualizarMinhaConta, Login, NovaConta, TrocarSenha } from '@saude/contracts';
+import { AtualizarConta, AtualizarMinhaConta, Login, NovaConta, Senha, TrocarSenha } from '@saude/contracts';
+import { z } from 'zod';
 import { type Chamador, ChamadorAtual, Escopos, Publico } from '../../comum/auth';
 import { COOKIE_SESSAO, cookieSessao, hashToken, lerCookie } from '../../comum/sessao';
 import { ZodPipe } from '../../comum/zod.pipe';
 import { CONFIG, type Config } from '../../config/config';
 import { ContasService } from './contas.service';
+
+const Esqueci = z.object({ email: z.string().trim().toLowerCase().email().max(200) });
+const DefinirSenha = z.object({ token: z.string().min(20).max(200), senha: Senha });
 
 /** O mínimo do Fastify que usamos (o pacote de tipos não é dependência direta). */
 interface Pedido {
@@ -44,6 +48,44 @@ export class AuthController {
     if (t) await this.service.sair(hashToken(t));
     res.header('set-cookie', cookieSessao('', 0, this.config.COOKIE_SEGURO));
     return { ok: true };
+  }
+
+  @Post('esqueci')
+  @HttpCode(200)
+  @Publico()
+  esqueci(@Body(new ZodPipe(Esqueci)) b: z.infer<typeof Esqueci>, @Req() req: Pedido) {
+    return this.service.esqueci(b.email, req.ip ?? null);
+  }
+
+  @Get('link/:token')
+  @Publico()
+  link(@Param('token') token: string) {
+    return this.service.lerLink(token);
+  }
+
+  @Post('definir-senha')
+  @HttpCode(200)
+  @Publico()
+  async definirSenha(
+    @Body(new ZodPipe(DefinirSenha)) b: z.infer<typeof DefinirSenha>,
+    @Req() req: Pedido,
+    @Res({ passthrough: true }) res: Resposta,
+  ) {
+    const r = await this.service.definirSenha(
+      b.token,
+      b.senha,
+      req.ip ?? null,
+      req.headers['user-agent'] ?? null,
+    );
+    res.header('set-cookie', cookieSessao(r.token, r.maxAge, this.config.COOKIE_SEGURO));
+    return r.conta;
+  }
+
+  /** A tela de login pergunta se mostra "Esqueci minha senha". */
+  @Get('config')
+  @Publico()
+  configLogin() {
+    return { email: this.service.emailConfigurado() };
   }
 
   @Get('eu')
@@ -96,8 +138,8 @@ export class ContasController {
   @Post(':id/senha')
   @HttpCode(200)
   @Escopos('contas:admin')
-  redefinirSenha(@Param('id') id: string) {
-    return this.service.redefinirSenha(id);
+  redefinirSenha(@Param('id') id: string, @ChamadorAtual() c: Chamador) {
+    return this.service.redefinirSenha(id, c);
   }
 
   @Post(':id/encerrar-sessoes')

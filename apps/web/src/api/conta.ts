@@ -97,10 +97,13 @@ function useAcaoConta<V, R>(fn: (v: V) => Promise<R>) {
 
 export const useCriarConta = () =>
   useAcaoConta((v: { nome: string; email: string; papel: Papel; senha?: string; foto?: string | null }) =>
-    api<{ conta: Conta; senha_provisoria: string | null }>('/contas', {
-      method: 'POST',
-      body: JSON.stringify(v),
-    }),
+    api<{ conta: Conta; senha_provisoria: string | null; convite_enviado: boolean; aviso?: string }>(
+      '/contas',
+      {
+        method: 'POST',
+        body: JSON.stringify(v),
+      },
+    ),
   );
 
 export const useAtualizarConta = () =>
@@ -114,7 +117,10 @@ export const useAtualizarConta = () =>
 
 export const useRedefinirSenha = () =>
   useAcaoConta((id: string) =>
-    api<{ senha_provisoria: string }>(`/contas/${id}/senha`, { method: 'POST', body: '{}' }),
+    api<{ senha_provisoria: string | null; email_enviado: boolean; aviso?: string }>(`/contas/${id}/senha`, {
+      method: 'POST',
+      body: '{}',
+    }),
   );
 
 export const useEncerrarSessoes = () =>
@@ -138,5 +144,46 @@ export function reduzirFoto(arquivo: File, lado = 160): Promise<string> {
     };
     img.onerror = () => falha(new Error('imagem inválida'));
     img.src = url;
+  });
+}
+
+// ---------- links por e-mail (convite e esqueci minha senha) ----------
+
+export const useConfigLogin = () =>
+  useQuery({
+    queryKey: ['config-login'],
+    queryFn: () => api<{ email: boolean }>('/auth/config'),
+    staleTime: 300_000,
+  });
+
+export const useEsqueci = () =>
+  useMutation({
+    mutationFn: (email: string) =>
+      api<{ ok: boolean; email_configurado: boolean }>('/auth/esqueci', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }),
+  });
+
+export const useLink = (token: string) =>
+  useQuery({
+    queryKey: ['link', token],
+    queryFn: () =>
+      api<{ nome: string; email: string; tipo: 'convite' | 'redefinir' }>(
+        `/auth/link/${encodeURIComponent(token)}`,
+      ),
+    enabled: !!token,
+    retry: false,
+  });
+
+export function useDefinirSenha() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { token: string; senha: string }) =>
+      api<Eu>('/auth/definir-senha', { method: 'POST', body: JSON.stringify(v) }),
+    onSuccess: (eu) => {
+      qc.setQueryData(['eu'], eu);
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'eu' });
+    },
   });
 }

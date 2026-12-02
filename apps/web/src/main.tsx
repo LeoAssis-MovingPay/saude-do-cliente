@@ -76,6 +76,17 @@ const rotas = createBrowserRouter([
       },
       { path: '/sobre', element: <Sobre /> },
       { path: '/conta', element: <MinhaConta /> },
+      // o Layout mostra a tela de criar/trocar senha antes do login
+      { path: '/definir-senha', element: null },
+      {
+        path: '*',
+        element: (
+          <section className="cartao">
+            <h1 style={{ fontSize: 20 }}>Página não encontrada</h1>
+            <a href="/">Voltar para a visão geral</a>
+          </section>
+        ),
+      },
       {
         path: '/gerencia',
         element: (

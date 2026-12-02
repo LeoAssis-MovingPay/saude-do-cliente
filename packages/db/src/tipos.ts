@@ -182,6 +182,16 @@ export interface ContasTable {
   atualizado_em: AtualizadoEm;
 }
 
+export interface TokensContaTable {
+  token_hash: string;
+  conta_id: string;
+  tipo: 'convite' | 'redefinir';
+  expira_em: Timestamp;
+  usado_em: Timestamp | null;
+  criado_por: string | null;
+  criado_em: CriadoEm;
+}
+
 export interface SessoesTable {
   token_hash: string;
   conta_id: string;
@@ -418,6 +428,7 @@ export interface DB {
   tpv_excecoes: TpvExcecoesTable;
   contas: ContasTable;
   sessoes: SessoesTable;
+  tokens_conta: TokensContaTable;
   ajustes_manuais: AjustesManuaisTable;
   notas: NotasTable;
   metricas_diarias: MetricasDiariasTable;

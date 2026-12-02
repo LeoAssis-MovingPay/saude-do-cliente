@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { type Eu, useLogin, useSair, useTrocarSenha } from '../api/conta';
+import { type Eu, useConfigLogin, useEsqueci, useLogin, useSair, useTrocarSenha } from '../api/conta';
 import { mensagemErro } from './cadastro/comum';
 
-function Marca() {
+export function Marca() {
   return (
     <div className="linha" style={{ gap: 12 }}>
       <div className="nav-logo">SC</div>
@@ -20,7 +20,9 @@ function Marca() {
 export function Login() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [esqueci, setEsqueci] = useState(false);
   const entrar = useLogin();
+  if (esqueci) return <EsqueciSenha emailInicial={email} aoVoltar={() => setEsqueci(false)} />;
   return (
     <div className="tela-login">
       <form
@@ -68,8 +70,11 @@ export function Login() {
         >
           {entrar.isPending ? 'Entrando…' : 'Entrar'}
         </button>
+        <button type="button" className="botao-link-claro" onClick={() => setEsqueci(true)}>
+          Esqueci minha senha
+        </button>
         <span className="suave" style={{ fontSize: 12 }}>
-          Sem acesso ou esqueceu a senha? Fale com um administrador do painel.
+          Sem acesso? Peça a um administrador do painel.
         </span>
       </form>
     </div>
@@ -157,6 +162,71 @@ export function TrocarSenhaObrigatoria({ eu }: { eu: Eu }) {
           style={{ justifyContent: 'center' }}
         >
           Sair
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** Esqueci minha senha: manda o link por e-mail (a resposta é a mesma exista a conta ou não). */
+function EsqueciSenha({ emailInicial, aoVoltar }: { emailInicial: string; aoVoltar: () => void }) {
+  const [email, setEmail] = useState(emailInicial);
+  const config = useConfigLogin();
+  const pedir = useEsqueci();
+  const semEmail = config.data && !config.data.email;
+  return (
+    <div className="tela-login">
+      <form
+        className="cartao"
+        onSubmit={(e) => {
+          e.preventDefault();
+          pedir.mutate(email.trim());
+        }}
+      >
+        <Marca />
+        <h1 style={{ fontSize: 22, margin: '8px 0 0' }}>Esqueci minha senha</h1>
+        {semEmail ? (
+          <p className="suave" style={{ margin: 0 }}>
+            O envio de e-mail ainda não está configurado. Peça a um administrador do painel uma senha nova.
+          </p>
+        ) : pedir.isSuccess ? (
+          <p style={{ margin: 0, lineHeight: 1.6 }}>
+            Se existir uma conta com <strong>{email.trim()}</strong>, enviamos um link para escolher uma senha
+            nova. Ele vale 1 hora. Confira também o spam.
+          </p>
+        ) : (
+          <>
+            <span className="suave" style={{ fontSize: 13 }}>
+              Informe o e-mail da conta. Enviamos um link para você escolher uma senha nova.
+            </span>
+            <label className="rotulo-campo">
+              E-mail
+              <input
+                className="campo"
+                type="email"
+                autoComplete="username"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            {pedir.error && (
+              <p className="erro" role="alert" style={{ margin: 0 }}>
+                {mensagemErro(pedir.error)}
+              </p>
+            )}
+            <button
+              type="submit"
+              className="botao primario"
+              disabled={pedir.isPending}
+              style={{ justifyContent: 'center' }}
+            >
+              Enviar link
+            </button>
+          </>
+        )}
+        <button type="button" className="botao" onClick={aoVoltar} style={{ justifyContent: 'center' }}>
+          Voltar para o login
         </button>
       </form>
     </div>

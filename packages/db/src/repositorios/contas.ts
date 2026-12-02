@@ -154,3 +154,48 @@ export async function encerrarSessoesDaConta(db: Banco, contaId: string, exceto?
     .$if(!!exceto, (q) => q.where('token_hash', '<>', exceto as string))
     .execute();
 }
+
+// ---------- links por e-mail (convite e redefinição) ----------
+
+/** Cria um link novo e invalida os anteriores do mesmo tipo para a conta. */
+export async function criarToken(
+  db: Banco,
+  t: {
+    token_hash: string;
+    conta_id: string;
+    tipo: 'convite' | 'redefinir';
+    expira_em: Date;
+    criado_por: string | null;
+  },
+) {
+  await db
+    .updateTable('tokens_conta')
+    .set({ usado_em: new Date() })
+    .where('conta_id', '=', t.conta_id)
+    .where('usado_em', 'is', null)
+    .execute();
+  await db.insertInto('tokens_conta').values(t).execute();
+}
+
+/** Link válido (não usado, não vencido, conta ativa), com a conta. */
+export async function lerToken(db: Banco, tokenHash: string) {
+  return db
+    .selectFrom('tokens_conta as t')
+    .innerJoin('contas as c', 'c.id', 't.conta_id')
+    .select(['t.tipo', 't.expira_em', 'c.id as conta_id', 'c.nome', 'c.email'])
+    .where('t.token_hash', '=', tokenHash)
+    .where('t.usado_em', 'is', null)
+    .where('t.expira_em', '>', new Date())
+    .where('c.ativo', '=', true)
+    .executeTakeFirst();
+}
+
+export async function usarToken(db: Banco, tokenHash: string) {
+  const r = await db
+    .updateTable('tokens_conta')
+    .set({ usado_em: new Date() })
+    .where('token_hash', '=', tokenHash)
+    .where('usado_em', 'is', null)
+    .executeTakeFirst();
+  return Number(r.numUpdatedRows) > 0;
+}
