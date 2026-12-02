@@ -3,6 +3,16 @@ import type { SaudeAtual } from '../api/tipos';
 
 /** "Por que está em N": cada componente do score com a barra do quanto já pesa perto do limite. */
 export function PorQue({ saude }: { saude: SaudeAtual }) {
+  if (saude.score === null)
+    return (
+      <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <h2>Sem dados para medir</h2>
+        <p className="suave" style={{ margin: 0 }}>
+          Nenhuma mensagem de WhatsApp, ticket do Jira, atrito ou ajuste nos últimos 4 meses. O score aparece
+          assim que o primeiro sinal chegar.
+        </p>
+      </section>
+    );
   return (
     <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div className="linha entre">

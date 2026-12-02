@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DataHora, Faixa, PrioridadeChatwoot, Telefone } from './comum';
+import { DataHora, FaixaSaude, PrioridadeChatwoot, Telefone } from './comum';
 
 export const LookupQuery = z
   .object({
@@ -18,8 +18,9 @@ export type LookupQuery = z.infer<typeof LookupQuery>;
 export const ResumoSaude = z.object({
   id: z.string(),
   nome: z.string(),
-  score: z.number().int().min(0).max(100),
-  faixa: Faixa,
+  /** null quando faixa = sem_dados. */
+  score: z.number().int().min(0).max(100).nullable(),
+  faixa: FaixaSaude,
   tendencia_7d: z.number().int(),
 });
 

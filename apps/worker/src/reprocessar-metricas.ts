@@ -19,6 +19,8 @@ async function main() {
   const fila = new Queue<JobRecalcularMetricas>(FILAS.metricas, {
     connection: { host: u.hostname, port: Number(u.port || 6379), password: u.password || undefined },
   });
+  // estatísticas em dia: depois de cargas grandes o planejador sem ANALYZE escolhe planos muito lentos
+  await sql`ANALYZE mensagens, atendimentos, tickets, metricas_diarias`.execute(db);
   const r = await sql<{ empresa_id: string; usuario_id: string; dia: string }>`
     SELECT DISTINCT empresa_id, coalesce(usuario_id, ${SEM_VINCULO}) AS usuario_id,
            (enviada_em AT TIME ZONE ${cfg.FUSO})::date::text AS dia

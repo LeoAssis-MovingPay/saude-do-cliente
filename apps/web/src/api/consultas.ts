@@ -6,6 +6,7 @@ import type {
   DetalheUsuario,
   EmpresaCadastro,
   EmpresaLista,
+  Inicio,
   PaginaPendencias,
   PaginaUsuarios,
   SugestaoPendente,
@@ -65,9 +66,14 @@ export function useCriarAtrito() {
       gravidade: string;
       titulo: string;
       descricao?: string;
+      referencia?: string;
       ocorrido_em: string;
     }) => api('/painel/atritos', { method: 'POST', body: JSON.stringify(a) }),
-    onSuccess: (_d, a) => void qc.invalidateQueries({ queryKey: ['empresa', a.empresa_id] }),
+    onSuccess: (_d, a) => {
+      void qc.invalidateQueries({ queryKey: ['empresa', a.empresa_id] });
+      void qc.invalidateQueries({ queryKey: ['inicio'] });
+      void qc.invalidateQueries({ queryKey: ['empresas'] });
+    },
   });
 }
 
@@ -242,3 +248,13 @@ export function useVarrerPendencias() {
     onSuccess: invalidar,
   });
 }
+
+// ---------- Tela inicial ----------
+
+export const useInicio = (dias: number, periodo: string) =>
+  useQuery({
+    queryKey: ['inicio', dias, periodo],
+    queryFn: () => api<Inicio>(`/painel/inicio?${new URLSearchParams({ dias: String(dias), periodo })}`),
+    placeholderData: (a) => a,
+    refetchInterval: 5 * 60_000,
+  });

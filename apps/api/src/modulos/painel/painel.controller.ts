@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import type { JobRecalcularSaude } from '@saude/contracts';
-import { type Banco, painel, saude, sugestoes } from '@saude/db';
+import { type Banco, inicio, painel, saude, sugestoes } from '@saude/db';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { z } from 'zod';
@@ -33,7 +33,7 @@ const NovoAjuste = z.object({
 const FiltroUsuarios = z.object({
   busca: z.string().max(120).optional(),
   faixa: z
-    .enum(['risco', 'atencao', 'saudavel', 'sem_calculo'])
+    .enum(['risco', 'atencao', 'saudavel', 'sem_dados'])
     .optional()
     .or(z.literal('').transform(() => undefined)),
   empresa_id: z
@@ -44,6 +44,21 @@ const FiltroUsuarios = z.object({
   ordem: z.enum(['score', 'queda', 'nome', 'empresa']).default('score'),
   limite: z.coerce.number().int().min(1).max(200).default(50),
   pagina: z.coerce.number().int().min(1).default(1),
+});
+
+const FiltroInicio = z.object({
+  dias: z.coerce
+    .number()
+    .int()
+    .refine((d) => [7, 30, 90].includes(d), 'use 7, 30 ou 90')
+    .default(7),
+  periodo: z.enum(['4sem', '12sem', '6m', '12m']).default('12sem'),
+});
+
+const RelatorioSemanal = z.object({
+  /** Segunda-feira da semana, YYYY-MM-DD. */
+  semana: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  resumo: z.string().min(10).max(4000),
 });
 
 const Periodo = z.object({ dias: z.coerce.number().int().min(7).max(400).default(84) });
@@ -59,7 +74,7 @@ export class PainelController {
   @Get('visao-geral')
   @Escopos('painel:read')
   async visaoGeral() {
-    const [faixas, pendentes, entrada] = await Promise.all([
+    const [faixas, pendentes, entrada, lotes] = await Promise.all([
       this.db
         .selectFrom('saude_atual')
         .select([
@@ -76,8 +91,47 @@ export class PainelController {
         .select(sql<number>`count(*)::int`.as('n'))
         .where('status', '=', 'aberta')
         .executeTakeFirst(),
+      this.db
+        .selectFrom('lotes_ingestao')
+        .select(['fonte', sql<Date>`max(recebido_em)`.as('em')])
+        .groupBy('fonte')
+        .execute(),
     ]);
-    return { faixas, sugestoes_pendentes: pendentes, pendencias_entrada: entrada?.n ?? 0 };
+    return {
+      faixas,
+      sugestoes_pendentes: pendentes,
+      pendencias_entrada: entrada?.n ?? 0,
+      ultimo_lote: Object.fromEntries(lotes.map((l) => [l.fonte, l.em])),
+    };
+  }
+
+  /** Tela inicial: indicadores, evolução, distribuição, motivos, volume, piores empresas e destaques. */
+  @Get('inicio')
+  @Escopos('painel:read')
+  async inicio(@Query(new ZodPipe(FiltroInicio)) f: z.infer<typeof FiltroInicio>) {
+    const [indicadores, evolucao, mudancas, motivos, volume, atencao, destaques, resumo] = await Promise.all([
+      inicio.indicadores(this.db, f.dias),
+      inicio.evolucao(this.db, f.periodo),
+      inicio.mudancasDeFaixa(this.db, f.dias),
+      inicio.motivosRecorrentes(this.db, f.dias),
+      inicio.quemMaisAcionou(this.db, f.dias),
+      inicio.precisamDeAtencao(this.db, f.dias),
+      inicio.destaques(this.db, f.dias),
+      inicio.ultimoResumo(this.db),
+    ]);
+    return { indicadores, evolucao, mudancas, motivos, volume, atencao, destaques, resumo };
+  }
+
+  /** O Grok grava o resumo da semana (texto curto); a tela inicial mostra o último. */
+  @Post('relatorio-semanal')
+  @Escopos('sugestoes:write')
+  async relatorioSemanal(@Body(new ZodPipe(RelatorioSemanal)) r: z.infer<typeof RelatorioSemanal>) {
+    await this.db
+      .insertInto('relatorios_semanais')
+      .values({ semana: r.semana, resumo: r.resumo })
+      .onConflict((oc) => oc.column('semana').doUpdateSet({ resumo: r.resumo, gerado_em: sql`now()` }))
+      .execute();
+    return { ok: true };
   }
 
   @Get('empresas')

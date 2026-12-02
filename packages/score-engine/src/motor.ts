@@ -32,3 +32,20 @@ export function calcularSaude(
   const score = Math.max(0, Math.min(100, 100 - penalidade));
   return { score, faixa: faixaDoScore(score, config), componentes, versaoRegras: config.versao };
 }
+
+/**
+ * Sem nenhum sinal para medir: nenhuma mensagem nem ticket nos últimos 30 dias nem na base de 12 semanas,
+ * nenhum ticket aberto, atrito, DSMM ou ajuste. Nesse caso o painel mostra "Sem dados" em vez de 100,
+ * para não confundir "não sabemos" com "está tudo bem".
+ */
+export function semDados(s: SinaisSaude): boolean {
+  return (
+    s.volume.atual === 0 &&
+    !s.volume.mediaBase &&
+    s.ticketsAbertos.length === 0 &&
+    s.reaberturas30d === 0 &&
+    s.atritos.length === 0 &&
+    s.dsmmsAbertos.length === 0 &&
+    !s.ajusteManual
+  );
+}

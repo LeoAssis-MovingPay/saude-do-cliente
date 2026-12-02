@@ -37,7 +37,11 @@ async function main() {
   // Primeira subida (banco sem saúde calculada): calcula todo mundo já, sem esperar o horário diário.
   const jaCalculado = await db.selectFrom('saude_atual').select('entidade_id').limit(1).executeTakeFirst();
   if (!jaCalculado)
-    await filaSaude.add('recalcular-todos', {} as JobRecalcularSaude, { jobId: 'carga-inicial' });
+    // jobId por hora: evita duas cargas se subirem vários workers juntos, sem barrar uma carga nova depois
+    await filaSaude.add('recalcular-todos', {} as JobRecalcularSaude, {
+      jobId: `carga-inicial-${new Date().toISOString().slice(0, 13)}`,
+      removeOnComplete: 100,
+    });
 
   const workers = [
     new Worker<JobRecalcularMetricas>(FILAS.metricas, (job) => processarMetricas(ctx, job), {

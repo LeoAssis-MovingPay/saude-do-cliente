@@ -1,5 +1,5 @@
 import { type Banco, type EntidadeTipo, saude, sinais } from '@saude/db';
-import { CONFIG_PADRAO, type ConfigScore, calcularSaude, diasEntre } from '@saude/score-engine';
+import { CONFIG_PADRAO, type ConfigScore, calcularSaude, diasEntre, semDados } from '@saude/score-engine';
 
 const BLOCO = 500;
 
@@ -27,6 +27,7 @@ export async function recalcularSaude(
     const bloco = unicos.slice(i, i + BLOCO);
     const mapa = await sinais.carregarSinais(db, tipo, bloco, agora, fuso);
     const itens = [...mapa.entries()].map(([id, s]) => {
+      const vazio = semDados(s);
       const r = calcularSaude(s, config);
       const atritoAltoAtivo = s.atritos.some(
         (a) =>
@@ -36,9 +37,9 @@ export async function recalcularSaude(
       );
       return {
         id,
-        score: r.score,
-        faixa: r.faixa,
-        componentes: r.componentes,
+        score: vazio ? null : r.score,
+        faixa: vazio ? 'sem_dados' : r.faixa,
+        componentes: vazio ? [] : r.componentes,
         versaoRegras: r.versaoRegras,
         contexto: {
           temCriticoAberto: s.ticketsAbertos.some((t) => t.prioridade === 'critica'),

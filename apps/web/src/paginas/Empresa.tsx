@@ -4,6 +4,7 @@ import { useEmpresa } from '../api/consultas';
 import type { UsuarioLista } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
+import { FormAtrito } from '../componentes/FormAtrito';
 import { GraficoSaude } from '../componentes/GraficoSaude';
 import { PorQue } from '../componentes/PorQue';
 import { FormEmpresa } from '../componentes/cadastro/FormEmpresa';
@@ -17,6 +18,7 @@ export function Empresa() {
   const [aba, setAba] = useState<'usuarios' | 'atritos'>('usuarios');
   const [busca, setBusca] = useState('');
   const [editandoEmpresa, setEditandoEmpresa] = useState(false);
+  const [registrando, setRegistrando] = useState(false);
   const [usuarioAberto, setUsuarioAberto] = useState<UsuarioLista | 'novo' | null>(null);
   const navegar = useNavigate();
   const { data, isLoading, error } = useEmpresa(id, dias);
@@ -39,9 +41,9 @@ export function Empresa() {
         <div className="linha" style={{ gap: 20 }}>
           {saude && (
             <div className="linha" style={{ alignItems: 'baseline' }}>
-              <span style={{ fontSize: 48, fontWeight: 700 }}>{saude.score}</span>
+              <span style={{ fontSize: 48, fontWeight: 700 }}>{saude.score ?? '—'}</span>
               <BadgeFaixa faixa={saude.faixa} />
-              <Tendencia valor={saude.tendencia_7d} />
+              {saude.score !== null && <Tendencia valor={saude.tendencia_7d} />}
             </div>
           )}
           <button type="button" className="botao" onClick={() => setEditandoEmpresa(true)}>
@@ -133,9 +135,7 @@ export function Empresa() {
                           <BadgeFaixa faixa={u.faixa} />
                         </span>
                       </td>
-                      <td>
-                        <Tendencia valor={u.tendencia_7d} />
-                      </td>
+                      <td>{u.score !== null && <Tendencia valor={u.tendencia_7d} />}</td>
                       <td>
                         <button type="button" className="botao" onClick={() => setUsuarioAberto(u)}>
                           Editar
@@ -150,6 +150,15 @@ export function Empresa() {
         )}
         {aba === 'atritos' && (
           <div style={{ padding: '8px 24px 16px' }}>
+            <div className="linha entre" style={{ padding: '8px 0' }}>
+              <span className="suave">
+                Atritos pesam no score até serem resolvidos ou perderem o peso com o tempo.
+              </span>
+              <button type="button" className="botao primario" onClick={() => setRegistrando(true)}>
+                Registrar atrito
+              </button>
+            </div>
+            {registrando && <FormAtrito empresaId={id} aoFechar={() => setRegistrando(false)} />}
             {data.atritos.length === 0 && <p className="suave">Nenhum atrito registrado.</p>}
             {data.atritos.map((a) => (
               <div

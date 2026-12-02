@@ -33,9 +33,9 @@ export function Usuario() {
         <div className="linha" style={{ gap: 20 }}>
           {saude && (
             <div className="linha" style={{ alignItems: 'baseline' }}>
-              <span style={{ fontSize: 44, fontWeight: 700 }}>{saude.score}</span>
+              <span style={{ fontSize: 44, fontWeight: 700 }}>{saude.score ?? '—'}</span>
               <BadgeFaixa faixa={saude.faixa} />
-              <Tendencia valor={saude.tendencia_7d} />
+              {saude.score !== null && <Tendencia valor={saude.tendencia_7d} />}
             </div>
           )}
           <button type="button" className="botao" onClick={() => setEditando(true)}>

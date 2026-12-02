@@ -1,7 +1,8 @@
-import type { ComponenteScore, Faixa } from '@saude/contracts';
+import type { ComponenteScore, FaixaSaude as Faixa } from '@saude/contracts';
 
 export interface SaudeAtual {
-  score: number;
+  /** null = sem dados para medir */
+  score: number | null;
   faixa: Faixa;
   tendencia_7d: number;
   componentes: ComponenteScore[];
@@ -98,6 +99,7 @@ export interface VisaoGeral {
   faixas: { faixa: Faixa; n: number; media: number }[];
   sugestoes_pendentes: number;
   pendencias_entrada: number;
+  ultimo_lote: { whatsapp?: string; jira?: string };
 }
 
 export interface EmpresaCadastro {
@@ -207,4 +209,70 @@ export interface PaginaPendencias {
   pagina: number;
   limite: number;
   por_motivo: Record<string, number>;
+}
+
+export interface Inicio {
+  indicadores: {
+    dias: number;
+    saude_media: { valor: number | null; delta: number | null };
+    em_risco: { valor: number; de: number; delta: number | null };
+    empresas: { total: number; com_dados: number };
+    faixas: Record<string, number>;
+    resposta_whatsapp: {
+      media_seg: number | null;
+      p80_seg: number | null;
+      atendimentos: number;
+      delta_seg: number | null;
+    };
+    resposta_jira: { media_seg: number | null; tickets: number; delta_seg: number | null };
+    tickets_abertos: number;
+    sugestoes_pendentes: number;
+    pendencias_entrada: number;
+  };
+  evolucao: {
+    periodo: string;
+    unidade: 'semana' | 'mes';
+    pontos: { inicio: string; media: number | null; risco: number; atencao: number }[];
+  };
+  mudancas: {
+    id: string;
+    nome: string;
+    score: number | null;
+    faixa: Faixa;
+    faixa_anterior: Faixa | null;
+    faixa_mudou_em: string;
+  }[];
+  motivos: { codigo: string; descricao: string | null; n: number }[];
+  volume: { id: string; nome: string; mensagens: number; tickets: number }[];
+  atencao: {
+    id: string;
+    nome: string;
+    responsavel: string | null;
+    score: number;
+    faixa: Faixa;
+    tendencia_7d: number;
+    motivo_principal: string | null;
+    mensagens: number;
+    tickets_abertos: number;
+    resposta_seg: number | null;
+  }[];
+  destaques: {
+    itens: {
+      tipo: 'atrito' | 'ticket_resolvido' | 'caiu_faixa' | 'subiu_faixa' | 'sugestao' | 'ajuste';
+      rotulo: string;
+      gravidade?: string;
+      empresa_id: string | null;
+      empresa: string | null;
+      titulo: string;
+      descricao: string | null;
+      quando: string;
+    }[];
+    resumo: {
+      atritos_novos: number;
+      criticos_resolvidos: number;
+      mudancas_de_faixa: number;
+      sugestoes: number;
+    };
+  };
+  resumo: { semana: string; resumo: string; gerado_em: string } | null;
 }

@@ -1,5 +1,31 @@
+import type { ReactNode } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useVisaoGeral } from '../api/consultas';
+import { Icone, type NomeIcone } from './Icone';
+
+function Item({
+  para,
+  icone,
+  fim,
+  children,
+}: { para: string; icone: NomeIcone; fim?: boolean; children: ReactNode }) {
+  return (
+    <NavLink to={para} end={fim} className={({ isActive }) => (isActive ? 'ativo' : '')}>
+      <Icone nome={icone} />
+      {children}
+    </NavLink>
+  );
+}
+
+function quando(iso: string | undefined) {
+  if (!iso) return 'ainda não chegou';
+  const d = new Date(iso);
+  const hoje = new Date().toDateString() === d.toDateString();
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return hoje
+    ? `hoje ${hora}`
+    : `${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${hora}`;
+}
 
 export function Layout() {
   const { data } = useVisaoGeral();
@@ -14,31 +40,36 @@ export function Layout() {
           </div>
         </div>
         <span className="nav-secao">Monitoramento</span>
-        <NavLink to="/" end className={({ isActive }) => (isActive ? 'ativo' : '')}>
+        <Item para="/" icone="inicio" fim>
           Visão geral
-        </NavLink>
-        <NavLink to="/empresas" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+        </Item>
+        <Item para="/empresas" icone="empresas">
           Empresas
-        </NavLink>
-        <NavLink to="/usuarios" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+        </Item>
+        <Item para="/usuarios" icone="usuarios">
           Usuários
-        </NavLink>
+        </Item>
         <span className="nav-secao">Entrada de dados</span>
-        <NavLink to="/sugestoes" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+        <Item para="/sugestoes" icone="grok">
           Sugestões do Grok
           {!!data?.sugestoes_pendentes && <span className="contador">{data.sugestoes_pendentes}</span>}
-        </NavLink>
-        <NavLink to="/entrada" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+        </Item>
+        <Item para="/entrada" icone="entrada">
           Entrada de clientes
           {!!data?.pendencias_entrada && <span className="contador">{data.pendencias_entrada}</span>}
-        </NavLink>
-        <NavLink to="/cadastro" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+        </Item>
+        <Item para="/cadastro" icone="cadastro">
           Cadastro
-        </NavLink>
+        </Item>
         <span className="nav-secao">Ajuda</span>
-        <NavLink to="/sobre" className={({ isActive }) => (isActive ? 'ativo' : '')}>
+        <Item para="/sobre" icone="ajuda">
           Como o score funciona
-        </NavLink>
+        </Item>
+        <div className="nav-rodape">
+          WhatsApp (Grok): {quando(data?.ultimo_lote?.whatsapp)}
+          <br />
+          Jira (Grok): {quando(data?.ultimo_lote?.jira)}
+        </div>
       </nav>
       <main className="conteudo">
         <Outlet />

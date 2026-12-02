@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularSaude, faixaDoScore } from './motor';
+import { calcularSaude, faixaDoScore, semDados } from './motor';
 import type { SinaisSaude } from './tipos';
 
 const ref = new Date('2026-12-01T11:00:00-03:00');
@@ -155,5 +155,17 @@ describe('calcularSaude', () => {
     expect(faixaDoScore(50)).toBe('atencao');
     expect(faixaDoScore(74)).toBe('atencao');
     expect(faixaDoScore(75)).toBe('saudavel');
+  });
+});
+
+describe('semDados', () => {
+  it('nada para medir: sem dados', () => {
+    expect(semDados(sinais())).toBe(true);
+  });
+  it('qualquer sinal (mensagens, base, ticket, atrito, ajuste) já conta como dado', () => {
+    expect(semDados(sinais({ volume: { atual: 3, mediaBase: null } }))).toBe(false);
+    expect(semDados(sinais({ volume: { atual: 0, mediaBase: 12 } }))).toBe(false);
+    expect(semDados(sinais({ ticketsAbertos: [{ chave: 'SUP-1', prioridade: 'baixa' }] }))).toBe(false);
+    expect(semDados(sinais({ ajusteManual: { valor: 2, nota: 'elogio' } }))).toBe(false);
   });
 });

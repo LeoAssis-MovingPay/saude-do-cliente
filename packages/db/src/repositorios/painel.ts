@@ -36,7 +36,10 @@ export async function listarEmpresasComSaude(
         ]),
       ),
     )
-    .$if(!!filtros.faixa, (q) => q.where('s.faixa', '=', filtros.faixa as string))
+    .$if(filtros.faixa === 'sem_dados', (q) => q.where('s.score', 'is', null))
+    .$if(!!filtros.faixa && filtros.faixa !== 'sem_dados', (q) =>
+      q.where('s.faixa', '=', filtros.faixa as string),
+    )
     .orderBy(sql`s.score ASC NULLS LAST`)
     .orderBy('e.nome')
     .limit(filtros.limite ?? 200)
@@ -132,7 +135,7 @@ export async function atritosDaEmpresa(db: Banco, empresaId: string, limite = 50
 
 export interface FiltroUsuarios {
   busca?: string;
-  /** risco | atencao | saudavel | sem_calculo */
+  /** risco | atencao | saudavel | sem_dados (sem dados ou ainda não calculado) */
   faixa?: string;
   empresa_id?: string;
   /** ativos (padrão) | inativos | todos */
@@ -169,8 +172,8 @@ export async function listarUsuariosComSaude(db: Banco, f: FiltroUsuarios) {
     );
 
   const comFaixa = base
-    .$if(f.faixa === 'sem_calculo', (q) => q.where('s.score', 'is', null))
-    .$if(!!f.faixa && f.faixa !== 'sem_calculo', (q) => q.where('s.faixa', '=', f.faixa as string));
+    .$if(f.faixa === 'sem_dados', (q) => q.where('s.score', 'is', null))
+    .$if(!!f.faixa && f.faixa !== 'sem_dados', (q) => q.where('s.faixa', '=', f.faixa as string));
 
   const [linhas, total, porFaixa] = await Promise.all([
     comFaixa
@@ -202,8 +205,11 @@ export async function listarUsuariosComSaude(db: Banco, f: FiltroUsuarios) {
       .execute(),
     comFaixa.select(sql<number>`count(*)::int`.as('n')).executeTakeFirstOrThrow(),
     base
-      .select([sql<string>`coalesce(s.faixa, 'sem_calculo')`.as('faixa'), sql<number>`count(*)::int`.as('n')])
-      .groupBy(sql`coalesce(s.faixa, 'sem_calculo')`)
+      .select([
+        sql<string>`CASE WHEN s.score IS NULL THEN 'sem_dados' ELSE s.faixa END`.as('faixa'),
+        sql<number>`count(*)::int`.as('n'),
+      ])
+      .groupBy(sql`CASE WHEN s.score IS NULL THEN 'sem_dados' ELSE s.faixa END`)
       .execute(),
   ]);
 

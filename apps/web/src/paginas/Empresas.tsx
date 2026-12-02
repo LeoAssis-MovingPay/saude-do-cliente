@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useEmpresas } from '../api/consultas';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
@@ -9,11 +9,13 @@ const FAIXAS = [
   { valor: 'risco', rotulo: 'Risco' },
   { valor: 'atencao', rotulo: 'Atenção' },
   { valor: 'saudavel', rotulo: 'Saudável' },
+  { valor: 'sem_dados', rotulo: 'Sem dados' },
 ];
 
 export function Empresas() {
   const [busca, setBusca] = useState('');
-  const [faixa, setFaixa] = useState('');
+  const [params] = useSearchParams();
+  const [faixa, setFaixa] = useState(params.get('faixa') ?? '');
   const { data, isLoading, error } = useEmpresas(busca, faixa);
 
   return (
@@ -69,7 +71,7 @@ export function Empresas() {
             </div>
             <div className="linha" style={{ gap: 8, alignItems: 'baseline' }}>
               <span style={{ fontSize: 34, fontWeight: 700 }}>{e.score ?? '—'}</span>
-              <Tendencia valor={e.tendencia_7d} />
+              {e.score !== null && <Tendencia valor={e.tendencia_7d} />}
             </div>
           </Link>
         ))}

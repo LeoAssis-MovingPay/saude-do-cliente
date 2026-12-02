@@ -5,13 +5,14 @@ import type { UsuarioMonitorado } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { FormUsuario } from '../componentes/cadastro/FormUsuario';
+import { nomeMotivo } from '../componentes/motivos';
 
 const FAIXAS = [
   { valor: '', rotulo: 'Todas' },
   { valor: 'risco', rotulo: 'Risco' },
   { valor: 'atencao', rotulo: 'Atenção' },
   { valor: 'saudavel', rotulo: 'Saudável' },
-  { valor: 'sem_calculo', rotulo: 'Sem cálculo' },
+  { valor: 'sem_dados', rotulo: 'Sem dados' },
 ];
 
 /** Todos os usuários com a saúde atual. Mesma lógica da tela Empresas, com paginação (são milhares). */
@@ -167,10 +168,8 @@ export function Usuarios() {
                         <BadgeFaixa faixa={u.faixa} />
                       </span>
                     </td>
-                    <td>
-                      <Tendencia valor={u.tendencia_7d} />
-                    </td>
-                    <td>{u.motivo_principal ?? '—'}</td>
+                    <td>{u.score !== null && <Tendencia valor={u.tendencia_7d} />}</td>
+                    <td>{nomeMotivo(u.motivo_principal)}</td>
                     <td>
                       {u.chatwoot_contact_id ? (
                         <span className="badge saudavel">vinculado</span>

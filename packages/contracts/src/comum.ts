@@ -55,6 +55,10 @@ export const Confianca = z.number().min(0).max(1);
 export const Faixa = z.enum(['risco', 'atencao', 'saudavel']);
 export type Faixa = z.infer<typeof Faixa>;
 
+/** Faixa como aparece no painel e no lookup: as três do score ou "sem_dados" (nada para medir; score null). */
+export const FaixaSaude = z.enum(['risco', 'atencao', 'saudavel', 'sem_dados']);
+export type FaixaSaude = z.infer<typeof FaixaSaude>;
+
 export const Gravidade = z.enum(['baixa', 'media', 'alta']);
 export type Gravidade = z.infer<typeof Gravidade>;
 

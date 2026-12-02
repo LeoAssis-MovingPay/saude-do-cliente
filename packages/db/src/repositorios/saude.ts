@@ -4,7 +4,8 @@ import type { ContextoSaude, EntidadeTipo } from '../tipos';
 
 export interface SaudeCalculada {
   id: string;
-  score: number;
+  /** null = sem dados (faixa 'sem_dados'): vai para saude_atual, mas não para o histórico. */
+  score: number | null;
   faixa: string;
   componentes: unknown[];
   contexto: ContextoSaude;
@@ -18,21 +19,23 @@ export interface SaudeCalculada {
 export async function salvarSaude(db: Banco, tipo: EntidadeTipo, itens: SaudeCalculada[], calculadoEm: Date) {
   if (itens.length === 0) return;
   await db.transaction().execute(async (trx) => {
-    await trx
-      .insertInto('saude_snapshots')
-      .values(
-        itens.map((i) => ({
-          entidade_tipo: tipo,
-          entidade_id: i.id,
-          calculado_em: calculadoEm,
-          score: i.score,
-          faixa: i.faixa,
-          componentes: JSON.stringify(i.componentes),
-          versao_regras: i.versaoRegras,
-        })),
-      )
-      .onConflict((oc) => oc.columns(['entidade_tipo', 'entidade_id', 'calculado_em']).doNothing())
-      .execute();
+    const comScore = itens.filter((i): i is SaudeCalculada & { score: number } => i.score !== null);
+    if (comScore.length)
+      await trx
+        .insertInto('saude_snapshots')
+        .values(
+          comScore.map((i) => ({
+            entidade_tipo: tipo,
+            entidade_id: i.id,
+            calculado_em: calculadoEm,
+            score: i.score,
+            faixa: i.faixa,
+            componentes: JSON.stringify(i.componentes),
+            versao_regras: i.versaoRegras,
+          })),
+        )
+        .onConflict((oc) => oc.columns(['entidade_tipo', 'entidade_id', 'calculado_em']).doNothing())
+        .execute();
 
     await sql`
       INSERT INTO saude_atual AS sa

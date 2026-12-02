@@ -1,9 +1,19 @@
-import type { Faixa } from '@saude/contracts';
+import type { FaixaSaude as Faixa } from '@saude/contracts';
 
-const NOME: Record<Faixa, string> = { risco: 'Risco', atencao: 'Atenção', saudavel: 'Saudável' };
+const NOME: Record<Faixa, string> = {
+  risco: 'Risco',
+  atencao: 'Atenção',
+  saudavel: 'Saudável',
+  sem_dados: 'Sem dados',
+};
 
 export function BadgeFaixa({ faixa }: { faixa: Faixa | null }) {
-  if (!faixa) return <span className="badge neutro">Sem cálculo</span>;
+  if (!faixa || faixa === 'sem_dados')
+    return (
+      <span className="badge neutro" title="Nenhuma mensagem, ticket ou atrito para medir">
+        Sem dados
+      </span>
+    );
   return <span className={`badge ${faixa}`}>{NOME[faixa]}</span>;
 }
 

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Faixa, LookupQuery, RespostaLookup } from '@saude/contracts';
+import type { Faixa, FaixaSaude, LookupQuery, RespostaLookup } from '@saude/contracts';
 import { type Banco, type SaudeAtual, acoes, painel, saude, vinculos } from '@saude/db';
 import { type ComponenteCalculado, diaLocal, sugerirAcao } from '@saude/score-engine';
 import { CONFIG, type Config } from '../../config/config';
@@ -75,25 +75,34 @@ export class SaudeService {
     const infoEmp = nomesEmp.get(empresaId);
     if (!e || !infoEmp) return VAZIO; // ainda não calculado
 
-    const dia = diaLocal(new Date(), this.config.FUSO);
-    const notaJa = await acoes.notaRegistradaNoDia(this.db, empresaId, dia, this.config.FUSO);
-    const acao = sugerirAcao({
-      dia,
-      empresa: {
-        id: empresaId,
-        nome: infoEmp.nome,
-        score: e.score,
-        faixa: e.faixa as Faixa,
-        tendencia7d: e.tendencia_7d,
-        componentes: e.componentes as ComponenteCalculado[],
-        temCriticoAberto: !!e.contexto?.temCriticoAberto,
-        temAtritoAltoAtivo: !!e.contexto?.temAtritoAltoAtivo,
-      },
-      usuario: u
-        ? { score: u.score, faixa: u.faixa as Faixa, motivoPrincipal: u.contexto?.motivoPrincipal ?? null }
-        : null,
-      notaJaRegistrada: notaJa,
-    });
+    // sem dados: o painel não sabe dizer nada, então não sugere mexer em prioridade nem gerar nota
+    let acao: RespostaLookup['acao_sugerida'] = null;
+    if (e.score !== null) {
+      const dia = diaLocal(new Date(), this.config.FUSO);
+      const notaJa = await acoes.notaRegistradaNoDia(this.db, empresaId, dia, this.config.FUSO);
+      acao = sugerirAcao({
+        dia,
+        empresa: {
+          id: empresaId,
+          nome: infoEmp.nome,
+          score: e.score,
+          faixa: e.faixa as Faixa,
+          tendencia7d: e.tendencia_7d,
+          componentes: e.componentes as ComponenteCalculado[],
+          temCriticoAberto: !!e.contexto?.temCriticoAberto,
+          temAtritoAltoAtivo: !!e.contexto?.temAtritoAltoAtivo,
+        },
+        usuario:
+          u && u.score !== null
+            ? {
+                score: u.score,
+                faixa: u.faixa as Faixa,
+                motivoPrincipal: u.contexto?.motivoPrincipal ?? null,
+              }
+            : null,
+        notaJaRegistrada: notaJa,
+      });
+    }
 
     return {
       calculado_em: (u && u.calculado_em < e.calculado_em ? u.calculado_em : e.calculado_em).toISOString(),
@@ -103,7 +112,7 @@ export class SaudeService {
               id: usuarioId,
               nome: nomesUsr.get(usuarioId) ?? '',
               score: u.score,
-              faixa: u.faixa as Faixa,
+              faixa: u.faixa as FaixaSaude,
               tendencia_7d: u.tendencia_7d,
             }
           : null,
@@ -111,7 +120,7 @@ export class SaudeService {
         id: empresaId,
         nome: infoEmp.nome,
         score: e.score,
-        faixa: e.faixa as Faixa,
+        faixa: e.faixa as FaixaSaude,
         tendencia_7d: e.tendencia_7d,
         responsavel: infoEmp.responsavel,
       },

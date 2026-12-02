@@ -10,5 +10,6 @@ export * as saude from './repositorios/saude';
 export * as sugestoes from './repositorios/sugestoes';
 export * as acoes from './repositorios/acoes';
 export * as painel from './repositorios/painel';
+export * as inicio from './repositorios/inicio';
 export type { SinaisCarregados } from './repositorios/sinais';
 export type { ParMetrica } from './repositorios/metricas';

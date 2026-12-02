@@ -215,7 +215,7 @@ export interface SaudeSnapshotsTable {
 export interface SaudeAtualTable {
   entidade_tipo: EntidadeTipo;
   entidade_id: string;
-  score: number;
+  score: number | null;
   faixa: string;
   faixa_anterior: string | null;
   tendencia_7d: Generated<number>;
@@ -244,7 +244,7 @@ export interface AcoesTable {
 export interface RelatoriosSemanaisTable {
   semana: string;
   resumo: string;
-  gerado_em: CriadoEm;
+  gerado_em: AtualizadoEm;
 }
 
 export interface DB {
