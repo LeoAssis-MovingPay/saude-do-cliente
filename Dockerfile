@@ -15,6 +15,11 @@ RUN pnpm --filter @saude/api deploy --prod --legacy /out/api \
  && pnpm --filter @saude/worker deploy --prod --legacy /out/worker \
  && pnpm --filter @saude/db deploy --prod --legacy /out/db
 
+# ---------- verificação (lint + tipos + testes) ----------
+# O servidor roda "docker build --target verifica ." antes de cada atualização: se falhar, não sobe.
+FROM build AS verifica
+RUN pnpm lint && pnpm typecheck && pnpm test
+
 # ---------- migrações + carga inicial (roda e termina) ----------
 FROM node:22-alpine AS migrate
 WORKDIR /app

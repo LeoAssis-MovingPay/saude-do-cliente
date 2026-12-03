@@ -1,0 +1,14 @@
+# Ajustes só do servidor, somados ao docker-compose.yml:
+#   docker compose -f docker-compose.yml -f infra/servidor/docker-compose.servidor.yml up -d
+# (os scripts desta pasta já usam os dois arquivos)
+#
+# No servidor, só o painel (8080) fica aberto na rede. Postgres e API deixam de ser publicados:
+# o painel já repassa /api para a API por dentro do Docker, então o Grok e as outras integrações
+# usam http(s)://<endereço do painel>/api/v1/...
+# "!reset" precisa do Docker Compose 2.24 ou mais novo.
+
+services:
+  postgres:
+    ports: !reset []
+  api:
+    ports: !reset []

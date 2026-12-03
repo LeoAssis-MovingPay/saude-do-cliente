@@ -1,0 +1,10 @@
+[Unit]
+Description=Painel Saude dos Clientes - atualiza a partir da main do GitHub
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/saude-clientes/infra/servidor/atualizar.sh
+TimeoutStartSec=30min
