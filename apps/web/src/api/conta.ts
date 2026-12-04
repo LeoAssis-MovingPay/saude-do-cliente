@@ -123,6 +123,18 @@ export const useRedefinirSenha = () =>
     }),
   );
 
+/** Conta que ainda não entrou: manda o convite de novo (link novo). */
+export const useReenviarConvite = () =>
+  useAcaoConta((id: string) =>
+    api<{ senha_provisoria: string | null; email_enviado: boolean; aviso?: string }>(
+      `/contas/${id}/convite`,
+      {
+        method: 'POST',
+        body: '{}',
+      },
+    ),
+  );
+
 export const useEncerrarSessoes = () =>
   useAcaoConta((id: string) => api(`/contas/${id}/encerrar-sessoes`, { method: 'POST', body: '{}' }));
 

@@ -40,10 +40,11 @@ export class ContasService {
 
   /** Cria o link de uso único e manda o e-mail. false se o e-mail não saiu. */
   private async enviarLink(
-    conta: { id: string; nome: string; email: string },
+    conta: { id: string; nome: string; email: string; papel: 'usuario' | 'admin' },
     tipo: 'convite' | 'redefinir',
     validadeMs: number,
     por: string | null,
+    reenvio = false,
   ): Promise<boolean> {
     if (!this.email.configurado) return false;
     const token = novoToken();
@@ -55,35 +56,78 @@ export class ContasService {
       criado_por: por,
     });
     const horas = Math.round(validadeMs / HORA);
-    const prazo =
-      horas >= 24 ? `${Math.round(horas / 24) * 24} horas` : `${horas} hora${horas > 1 ? 's' : ''}`;
+    const prazo = `${horas} hora${horas > 1 ? 's' : ''}`;
+    const primeiro = conta.nome.trim().split(/\s+/)[0] || conta.nome;
+    const perfil = conta.papel === 'admin' ? 'Admin' : 'Visualização';
+    const painel = this.config.PAINEL_URL.replace(/\/+$/, '');
+    const link = this.link(token);
+
     const m =
       tipo === 'convite'
         ? modeloEmail({
-            titulo: `Olá, ${conta.nome.split(' ')[0]}: seu acesso ao painel`,
+            previa: `Crie sua senha e comece a acompanhar a saúde dos clientes. O link vale ${prazo}.`,
+            etiqueta: reenvio ? 'Convite reenviado' : 'Convite',
+            titulo: `${primeiro}, seu acesso ao painel está pronto`,
             paragrafos: [
-              `${por ?? 'O time de suporte'} criou uma conta para você no painel Saúde dos Clientes, que acompanha a saúde das empresas atendidas pela MovingPay.`,
-              `Clique no botão para criar a sua senha. O link vale ${prazo} e funciona uma vez só.`,
+              `${por ?? 'O time de suporte'} criou uma conta para você no Saúde dos Clientes, o painel do suporte da MovingPay que mostra, empresa por empresa, como está a relação com o cliente: atendimentos, atritos, elogios, TPV e prioridade.`,
+              conta.papel === 'admin'
+                ? 'Seu perfil é Admin: você vê todas as telas e também pode lançar atritos e notas, aprovar sugestões, ajustar cadastros e gerenciar contas.'
+                : 'Seu perfil é Visualização: você vê todas as telas e indicadores, sem alterar dados.',
+              ...(reenvio
+                ? ['Este é um novo link: os convites enviados antes para você deixaram de valer.']
+                : []),
+            ],
+            passos: [
+              {
+                titulo: 'Crie sua senha',
+                texto: 'Clique no botão abaixo e escolha uma senha com pelo menos 8 caracteres.',
+              },
+              { titulo: 'Entre no painel', texto: `Use o e-mail ${conta.email} e a senha que você criou.` },
+              {
+                titulo: 'Personalize sua conta',
+                texto: 'Em Minha conta você pode colocar sua foto e trocar a senha quando quiser.',
+              },
             ],
             botao: 'Criar minha senha',
-            link: this.link(token),
-            rodape: `Você vai entrar com ${conta.email}. Não esperava este e-mail? Pode ignorar.`,
+            link,
+            validade: `O link vale ${prazo} e funciona uma única vez.`,
+            dados: [
+              ['E-mail de acesso', conta.email],
+              ['Perfil', perfil],
+              ['Endereço do painel', painel.replace(/^https?:\/\//, '')],
+            ],
+            aviso:
+              'Não esperava este convite? Pode ignorar este e-mail: sem criar a senha, ninguém entra na conta.',
+            painel,
           })
         : modeloEmail({
-            titulo: 'Redefinir a senha do painel',
+            previa: `Use o link para escolher uma senha nova. Ele vale ${prazo}.`,
+            etiqueta: 'Troca de senha',
+            titulo: `${primeiro}, vamos trocar sua senha`,
             paragrafos: [
-              'Recebemos um pedido para trocar a senha da sua conta no painel Saúde dos Clientes.',
-              `Clique no botão para escolher uma senha nova. O link vale ${prazo} e funciona uma vez só; até lá, a senha atual continua valendo.`,
+              por
+                ? `${por} pediu uma troca de senha para a sua conta no Saúde dos Clientes.`
+                : 'Recebemos um pedido de "Esqueci minha senha" para a sua conta no Saúde dos Clientes.',
+              'Clique no botão para escolher uma senha nova. Ao salvar, você já entra no painel e as sessões abertas em outros navegadores são encerradas.',
             ],
             botao: 'Escolher nova senha',
-            link: this.link(token),
-            rodape: 'Não foi você? Ignore este e-mail: nada muda na sua conta.',
+            link,
+            validade: `O link vale ${prazo} e funciona uma única vez. Até você usá-lo, sua senha atual continua valendo.`,
+            dados: [
+              ['Conta', conta.email],
+              ['Perfil', perfil],
+            ],
+            aviso:
+              'Não foi você que pediu? Ignore este e-mail: nada muda na sua conta. Se receber vários sem ter pedido, avise o time de suporte.',
+            painel,
           });
     return this.email.enviar(
       conta.email,
       tipo === 'convite'
-        ? 'Seu acesso ao painel Saúde dos Clientes'
-        : 'Redefinir sua senha · Saúde dos Clientes',
+        ? reenvio
+          ? 'Seu convite para o painel Saúde dos Clientes (novo link)'
+          : 'Seu acesso ao painel Saúde dos Clientes'
+        : 'Troca de senha · Saúde dos Clientes',
       m.html,
       m.texto,
     );
@@ -252,11 +296,21 @@ export class ContasService {
 
   async criar(n: NovaConta, por: Chamador) {
     this.conferirDominio(n.email);
-    if (await contas.porEmail(this.db, n.email))
+    const existente = await contas.porEmail(this.db, n.email);
+    if (existente) {
+      const pendente = !existente.ultimo_login_em;
       throw new ConflictException({
         erro: 'email_ja_cadastrado',
-        mensagem: 'Já existe uma conta com esse e-mail.',
+        mensagem: !existente.ativo
+          ? `Já existe uma conta desativada para ${existente.email}. Reative na lista.`
+          : pendente
+            ? `${existente.nome} já recebeu convite e ainda não entrou. Reenvie o convite.`
+            : `${existente.nome} já tem conta ativa. Se esqueceu a senha, mande o e-mail de troca.`,
+        conta_id: existente.id,
+        ativo: existente.ativo,
+        pendente,
       });
+    }
     // com e-mail configurado e sem senha digitada: convite por e-mail (a pessoa cria a senha pelo link)
     const porEmail = !n.senha && this.email.configurado;
     const provisoria = n.senha || porEmail ? null : senhaProvisoria();
@@ -313,10 +367,40 @@ export class ContasService {
     return r;
   }
 
-  /** Gera senha provisória, obriga a troca no próximo acesso e derruba as sessões da conta. */
+  /**
+   * Conta nova (nunca entrou): manda de novo o convite, com link novo (o anterior deixa de valer).
+   * Sem e-mail configurado ou se o envio falhar, gera senha provisória.
+   */
+  async reenviarConvite(id: string, por: Chamador) {
+    const atual = await contas.obter(this.db, id);
+    if (!atual) throw new NotFoundException({ erro: 'conta_nao_encontrada' });
+    if (!atual.ativo)
+      throw new BadRequestException({ erro: 'conta_desativada', mensagem: 'Reative a conta antes.' });
+    if (atual.ultimo_login_em)
+      throw new BadRequestException({
+        erro: 'conta_ja_ativa',
+        mensagem: 'Esta pessoa já entrou no painel: use "Enviar troca de senha".',
+      });
+    if (this.email.configurado && (await this.enviarLink(atual, 'convite', VALIDADE.convite, por.nome, true)))
+      return { email_enviado: true, senha_provisoria: null };
+    const provisoria = senhaProvisoria();
+    await contas.atualizar(this.db, id, { senha_hash: await hashSenha(provisoria), trocar_senha: true });
+    return {
+      email_enviado: false,
+      senha_provisoria: provisoria,
+      aviso: this.email.configurado ? 'O e-mail não saiu; passe a senha provisória.' : undefined,
+    };
+  }
+
+  /** Conta que já entrou: link de troca de senha por e-mail (ou senha provisória, sem e-mail). */
   async redefinirSenha(id: string, por?: Chamador) {
     const atual = await contas.obter(this.db, id);
     if (!atual) throw new NotFoundException({ erro: 'conta_nao_encontrada' });
+    if (!atual.ultimo_login_em && this.email.configurado)
+      throw new BadRequestException({
+        erro: 'conta_pendente',
+        mensagem: 'Esta pessoa ainda não entrou no painel: use "Reenviar convite".',
+      });
     // com e-mail: manda o link e não mexe na senha atual até a pessoa usar o link
     if (
       this.email.configurado &&

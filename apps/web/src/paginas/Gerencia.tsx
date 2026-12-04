@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ErroApi } from '../api/cliente';
 import {
   type Conta,
   type Papel,
@@ -10,11 +11,22 @@ import {
   useEncerrarSessoes,
   useEu,
   useRedefinirSenha,
+  useReenviarConvite,
 } from '../api/conta';
 import { Avatar } from '../componentes/Avatar';
 import { Carregando, Falha } from '../componentes/Estado';
 import { Modal } from '../componentes/cadastro/Modal';
 import { mensagemErro } from './cadastro/comum';
+
+type ResultadoEnvio = {
+  email: string;
+  senha: string | null;
+  enviado: 'convite' | 'reenvio' | 'redefinir' | null;
+  aviso?: string;
+};
+
+/** Conta nova: criada e nunca entrou (ainda não criou a senha pelo convite). */
+const pendente = (c: Conta) => c.ativo && !c.ultimo_login_em;
 
 const quando = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
@@ -27,15 +39,11 @@ export function Gerencia() {
   const [nova, setNova] = useState(false);
   const [editando, setEditando] = useState<Conta | null>(null);
   // resultado de criar conta / nova senha: link enviado por e-mail, ou senha provisória (sem e-mail ou se falhou)
-  const [senha, setSenha] = useState<{
-    email: string;
-    senha: string | null;
-    enviado: 'convite' | 'redefinir' | null;
-    aviso?: string;
-  } | null>(null);
+  const [senha, setSenha] = useState<ResultadoEnvio | null>(null);
   const config = useConfigLogin();
   const comEmail = !!config.data?.email;
   const redefinir = useRedefinirSenha();
+  const convite = useReenviarConvite();
   const encerrar = useEncerrarSessoes();
   const atualizar = useAtualizarConta();
 
@@ -108,13 +116,20 @@ export function Gerencia() {
                     </span>
                   </td>
                   <td style={{ fontSize: 13 }}>
-                    {!c.ativo
-                      ? 'Desativada'
-                      : c.trocar_senha
-                        ? 'Aguardando 1º acesso / troca de senha'
-                        : !c.ultimo_login_em
-                          ? 'Convite enviado, aguardando 1º acesso'
-                          : 'Ativa'}
+                    {!c.ativo ? (
+                      'Desativada'
+                    ) : pendente(c) ? (
+                      <span
+                        className="selo-pendente"
+                        title="Conta criada; a pessoa ainda não criou a senha nem entrou"
+                      >
+                        Convite pendente
+                      </span>
+                    ) : c.trocar_senha ? (
+                      'Aguardando troca de senha'
+                    ) : (
+                      'Ativa'
+                    )}
                     {!!c.sessoes_ativas && (
                       <div className="suave" style={{ fontSize: 12 }}>
                         {c.sessoes_ativas} sessão{c.sessoes_ativas > 1 ? 'ões' : ''} aberta
@@ -132,24 +147,47 @@ export function Gerencia() {
                       <button type="button" className="botao" onClick={() => setEditando(c)}>
                         Editar
                       </button>
-                      <button
-                        type="button"
-                        className="botao"
-                        disabled={redefinir.isPending}
-                        onClick={() =>
-                          redefinir.mutate(c.id, {
-                            onSuccess: (r) =>
-                              setSenha({
-                                email: c.email,
-                                senha: r.senha_provisoria,
-                                enviado: r.email_enviado ? 'redefinir' : null,
-                                aviso: r.aviso,
-                              }),
-                          })
-                        }
-                      >
-                        {comEmail ? 'Enviar nova senha' : 'Nova senha'}
-                      </button>
+                      {c.ativo && pendente(c) ? (
+                        <button
+                          type="button"
+                          className="botao"
+                          disabled={convite.isPending}
+                          title="Manda um link novo para criar a senha (o anterior deixa de valer)"
+                          onClick={() =>
+                            convite.mutate(c.id, {
+                              onSuccess: (r) =>
+                                setSenha({
+                                  email: c.email,
+                                  senha: r.senha_provisoria,
+                                  enviado: r.email_enviado ? 'reenvio' : null,
+                                  aviso: r.aviso,
+                                }),
+                            })
+                          }
+                        >
+                          {comEmail ? 'Reenviar convite' : 'Nova senha'}
+                        </button>
+                      ) : c.ativo ? (
+                        <button
+                          type="button"
+                          className="botao"
+                          disabled={redefinir.isPending}
+                          title="Manda um link para a pessoa escolher uma senha nova"
+                          onClick={() =>
+                            redefinir.mutate(c.id, {
+                              onSuccess: (r) =>
+                                setSenha({
+                                  email: c.email,
+                                  senha: r.senha_provisoria,
+                                  enviado: r.email_enviado ? 'redefinir' : null,
+                                  aviso: r.aviso,
+                                }),
+                            })
+                          }
+                        >
+                          {comEmail ? 'Enviar troca de senha' : 'Nova senha'}
+                        </button>
+                      ) : null}
                       {c.id !== eu?.id && (
                         <button
                           type="button"
@@ -172,9 +210,9 @@ export function Gerencia() {
             </tbody>
           </table>
         </div>
-        {(atualizar.error || redefinir.error) && (
+        {(atualizar.error || redefinir.error || convite.error) && (
           <p className="erro" style={{ padding: '0 24px 16px' }}>
-            {mensagemErro(atualizar.error || redefinir.error)}
+            {mensagemErro(atualizar.error || redefinir.error || convite.error)}
           </p>
         )}
       </section>
@@ -182,6 +220,10 @@ export function Gerencia() {
       {nova && (
         <FormConta
           aoFechar={() => setNova(false)}
+          aoEnviar={(r) => {
+            setNova(false);
+            setSenha(r);
+          }}
           aoCriar={(r) => {
             setNova(false);
             setSenha({
@@ -196,7 +238,13 @@ export function Gerencia() {
       {editando && <FormConta conta={editando} aoFechar={() => setEditando(null)} />}
       {senha?.enviado && (
         <Modal
-          titulo={senha.enviado === 'convite' ? 'Convite enviado' : 'Link enviado'}
+          titulo={
+            senha.enviado === 'convite'
+              ? 'Convite enviado'
+              : senha.enviado === 'reenvio'
+                ? 'Convite reenviado'
+                : 'Troca de senha enviada'
+          }
           aoFechar={() => setSenha(null)}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -205,6 +253,11 @@ export function Gerencia() {
                 <>
                   Mandamos para <strong>{senha.email}</strong> um e-mail com o link para criar a senha. O link
                   vale 48 horas.
+                </>
+              ) : senha.enviado === 'reenvio' ? (
+                <>
+                  Mandamos um convite novo para <strong>{senha.email}</strong>. O link vale 48 horas; os
+                  convites anteriores deixaram de valer.
                 </>
               ) : (
                 <>
@@ -257,9 +310,11 @@ function FormConta({
   conta,
   aoFechar,
   aoCriar,
+  aoEnviar,
 }: {
   conta?: Conta;
   aoFechar: () => void;
+  aoEnviar?: (r: ResultadoEnvio) => void;
   aoCriar?: (r: {
     conta: Conta;
     senha_provisoria: string | null;
@@ -276,7 +331,29 @@ function FormConta({
   const criar = useCriarConta();
   const comEmail = !!useConfigLogin().data?.email;
   const atualizar = useAtualizarConta();
+  const convite = useReenviarConvite();
+  const redefinir = useRedefinirSenha();
   const erro = criar.error || atualizar.error;
+  // e-mail já cadastrado: a API diz se a conta é nova (convite) ou já usada (troca de senha)
+  const existente =
+    criar.error instanceof ErroApi && criar.error.status === 409
+      ? (criar.error.corpo as { conta_id?: string; ativo?: boolean; pendente?: boolean })
+      : null;
+  const enviarParaExistente = () => {
+    if (!existente?.conta_id) return;
+    const email = d.email.trim();
+    const tratar = (tipo: 'reenvio' | 'redefinir') => ({
+      onSuccess: (r: { senha_provisoria: string | null; email_enviado: boolean; aviso?: string }) =>
+        aoEnviar?.({
+          email,
+          senha: r.senha_provisoria,
+          enviado: r.email_enviado ? tipo : null,
+          aviso: r.aviso,
+        }),
+    });
+    if (existente.pendente) convite.mutate(existente.conta_id, tratar('reenvio'));
+    else redefinir.mutate(existente.conta_id, tratar('redefinir'));
+  };
 
   return (
     <Modal titulo={conta ? `Editar ${conta.nome}` : 'Nova conta'} aoFechar={aoFechar}>
@@ -371,6 +448,26 @@ function FormConta({
           </span>
         )}
         {!!erro && <span className="erro">{mensagemErro(erro)}</span>}
+        {existente?.conta_id && existente.ativo && comEmail && (
+          <div className="aviso-existente">
+            <span>
+              {existente.pendente
+                ? 'Quer mandar o convite de novo? O link anterior deixa de valer.'
+                : 'Quer mandar um e-mail para a pessoa escolher uma senha nova?'}
+            </span>
+            <button
+              type="button"
+              className="botao primario"
+              disabled={convite.isPending || redefinir.isPending}
+              onClick={enviarParaExistente}
+            >
+              {existente.pendente ? 'Reenviar convite' : 'Enviar troca de senha'}
+            </button>
+          </div>
+        )}
+        {!!(convite.error || redefinir.error) && (
+          <span className="erro">{mensagemErro(convite.error || redefinir.error)}</span>
+        )}
         <div className="linha">
           <button type="submit" className="botao primario" disabled={criar.isPending || atualizar.isPending}>
             {conta ? 'Salvar' : 'Criar conta'}

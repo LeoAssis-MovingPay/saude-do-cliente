@@ -142,6 +142,13 @@ export class ContasController {
     return this.service.redefinirSenha(id, c);
   }
 
+  @Post(':id/convite')
+  @HttpCode(200)
+  @Escopos('contas:admin')
+  reenviarConvite(@Param('id') id: string, @ChamadorAtual() c: Chamador) {
+    return this.service.reenviarConvite(id, c);
+  }
+
   @Post(':id/encerrar-sessoes')
   @HttpCode(200)
   @Escopos('contas:admin')
