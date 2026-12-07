@@ -10,6 +10,7 @@ import { EmpresasOcultas } from './paginas/EmpresasOcultas';
 import { EntradaClientes } from './paginas/EntradaClientes';
 import { Gerencia } from './paginas/Gerencia';
 import { Lancar } from './paginas/Lancar';
+import { Logs } from './paginas/Logs';
 import { MinhaConta } from './paginas/MinhaConta';
 import { Sobre } from './paginas/Sobre';
 import { Sugestoes } from './paginas/Sugestoes';
@@ -74,6 +75,7 @@ const rotas = createBrowserRouter([
           </SoAdmin>
         ),
       },
+      { path: '/logs', element: <Logs /> },
       { path: '/sobre', element: <Sobre /> },
       { path: '/conta', element: <MinhaConta /> },
       // o Layout mostra a tela de criar/trocar senha antes do login

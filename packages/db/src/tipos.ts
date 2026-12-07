@@ -192,6 +192,17 @@ export interface TokensContaTable {
   criado_em: CriadoEm;
 }
 
+export interface LogsTable {
+  id: ColumnType<string, never, never>;
+  nivel: 'info' | 'aviso' | 'erro';
+  origem: string;
+  mensagem: string;
+  detalhes: Json | null;
+  enviado_por: string | null;
+  ocorrido_em: ColumnType<Date, Date | string | undefined, never>;
+  recebido_em: CriadoEm;
+}
+
 export interface SessoesTable {
   token_hash: string;
   conta_id: string;
@@ -429,6 +440,7 @@ export interface DB {
   contas: ContasTable;
   sessoes: SessoesTable;
   tokens_conta: TokensContaTable;
+  logs: LogsTable;
   ajustes_manuais: AjustesManuaisTable;
   notas: NotasTable;
   metricas_diarias: MetricasDiariasTable;

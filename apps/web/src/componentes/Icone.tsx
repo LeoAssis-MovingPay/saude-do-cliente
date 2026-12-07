@@ -35,6 +35,12 @@ const CAMINHOS = {
       <path d="M12 11v5M12 8h.01" />
     </>
   ),
+  logs: (
+    <>
+      <path d="M4 5h16M4 10h16M4 15h10M4 20h7" />
+      <circle cx="18" cy="18" r="3" />
+    </>
+  ),
   cima: <path d="m6 15 6-6 6 6" />,
   baixo: <path d="m6 9 6 6 6-6" />,
   alerta: (

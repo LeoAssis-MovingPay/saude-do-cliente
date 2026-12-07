@@ -14,6 +14,7 @@ import { IngestaoController } from './modulos/ingestao/ingestao.controller';
 import { IngestaoService } from './modulos/ingestao/ingestao.service';
 import { LancamentosController } from './modulos/lancamentos/lancamentos.controller';
 import { LancamentosService } from './modulos/lancamentos/lancamentos.service';
+import { LogsController } from './modulos/logs/logs.controller';
 import { MotivosController } from './modulos/painel/motivos.controller';
 import { PainelController } from './modulos/painel/painel.controller';
 import { SaudeController } from './modulos/saude/saude.controller';
@@ -46,6 +47,7 @@ import { TpvService } from './modulos/tpv/tpv.service';
     TpvController,
     AuthController,
     ContasController,
+    LogsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: GuardaTokens },

@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { ConfigTpv, ExcecaoTpv, LoteTpv, NiveisTpv } from '@saude/contracts';
-import { type Banco, tpv } from '@saude/db';
+import { type Banco, logs, tpv } from '@saude/db';
 import {
   type ClassePrioridade,
   type ConfigPrioridade,
@@ -138,12 +138,25 @@ export class TpvService {
       somas.set(k, a);
     }
     const gravadas = await tpv.gravarTpv(this.db, [...somas.values()], lote.fonte);
-    return {
+    const r = {
       recebidos: lote.itens.length,
       gravados: gravadas,
       empresas: new Set([...somas.values()].map((s) => s.empresa_id)).size,
       nao_encontrados: [...naoEncontrados],
     };
+    const meses = [...new Set(lote.itens.map((i) => i.mes))].sort();
+    await logs
+      .gravar(this.db, [
+        {
+          nivel: r.nao_encontrados.length ? 'aviso' : 'info',
+          origem: 'tpv',
+          mensagem: `TPV recebido (${meses.join(', ')}): ${r.empresas} empresas${r.nao_encontrados.length ? `, ${r.nao_encontrados.length} não ${r.nao_encontrados.length > 1 ? 'encontradas' : 'encontrada'}` : ''}.`,
+          detalhes: { ...r, nao_encontrados: r.nao_encontrados.slice(0, 50) },
+          enviado_por: 'painel',
+        },
+      ])
+      .catch(() => undefined);
+    return r;
   }
 
   /** Tela Níveis de TPV: regras, exceções e distribuição da carteira por nível. */

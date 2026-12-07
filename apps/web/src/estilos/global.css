@@ -101,8 +101,7 @@ h2 {
 }
 .nav-rodape {
   margin-top: auto;
-  padding: 16px 12px 0;
-  border-top: 1px solid #1d2939;
+  padding: 16px 4px 0;
   font-size: 12px;
   color: #98a2b3;
   line-height: 1.6;
@@ -1164,52 +1163,86 @@ a.botao {
   align-items: center;
 }
 
-/* ---------- Luzes das fontes de dados (rodapé da barra lateral) ---------- */
-.integracoes {
+/* ---------- Rodapé da barra lateral: luzes das fontes em linha + "Ver logs" (como uma tabelinha) ---------- */
+.saude-fontes {
+  position: relative;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #1d2939;
+  border-radius: 10px;
+  background: #0b1324;
+}
+.saude-fontes-linha {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
-.integracao {
-  position: relative;
+.saude-fonte {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  font-size: 12px;
+  justify-content: center;
+  gap: 4px;
+  padding: 9px 3px;
+  font-size: 11px;
   color: #d0d5dd;
+  white-space: nowrap;
   cursor: default;
   outline: none;
 }
-.integracao:hover,
-.integracao:focus-visible {
+.saude-fonte + .saude-fonte {
+  border-left: 1px solid #1d2939;
+}
+.saude-fonte:first-child {
+  border-top-left-radius: 9px;
+}
+.saude-fonte:last-child {
+  border-top-right-radius: 9px;
+}
+.saude-fonte:hover,
+.saude-fonte:focus-visible {
   background: #111a2e;
 }
-.integracao-nome {
-  flex: 1;
+.saude-fonte .luz {
+  width: 7px;
+  height: 7px;
 }
-.integracao-estado {
+.saude-fonte:hover .integracao-dica,
+.saude-fonte:focus-visible .integracao-dica {
+  display: flex;
+}
+.saude-fontes-logs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid #1d2939;
+  border-radius: 0 0 9px 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #d0d5dd;
+  text-decoration: none;
+}
+.saude-fontes-logs:hover,
+.saude-fontes-logs:focus-visible {
+  background: #111a2e;
+  color: #fff;
+}
+.saude-fontes-erros {
   font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: #fff;
+  background: #d92d20;
+  border-radius: 999px;
+  padding: 1px 8px;
 }
-.integracao-estado.verde {
-  color: #32d583;
+.saude-fontes-seta {
+  margin-left: auto;
+  color: #667085;
 }
-.integracao-estado.amarelo {
-  color: #fdb022;
-}
-.integracao-estado.vermelho {
-  color: #f97066;
-}
-.integracao-estado.cinza {
-  color: #98a2b3;
-}
+
 .luz {
   width: 9px;
   height: 9px;
@@ -1233,6 +1266,7 @@ a.botao {
 }
 .integracao-dica {
   display: none;
+  white-space: normal;
   /* abre para cima, dentro da barra (a barra rola e cortaria algo fora dela) */
   position: absolute;
   left: 0;
@@ -1248,10 +1282,6 @@ a.botao {
   font-size: 12px;
   line-height: 1.45;
   box-shadow: 0 12px 32px rgba(16, 24, 40, 0.3);
-}
-.integracao:hover .integracao-dica,
-.integracao:focus-visible .integracao-dica {
-  display: flex;
 }
 
 /* Lista de empresas: no máximo 4 cards por linha, mais largos */
@@ -1274,9 +1304,10 @@ a.botao {
   .nav-marca {
     padding-bottom: 8px;
   }
-  .integracao {
-    padding-top: 2px;
-    padding-bottom: 2px;
+  .saude-fonte,
+  .saude-fontes-logs {
+    padding-top: 7px;
+    padding-bottom: 7px;
   }
 }
 .botao-link-claro {
@@ -1315,5 +1346,161 @@ a.botao {
   border: 1px solid #c7d7fe;
   border-radius: 10px;
   padding: 12px 14px;
+  font-size: 14px;
+}
+
+/* ---------- Tela Logs ---------- */
+.fontes-cartoes {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+.fonte-cartao {
+  background: #fff;
+  border: 1px solid var(--borda);
+  border-left: 4px solid #98a2b3;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fonte-cartao.verde {
+  border-left-color: #12b76a;
+}
+.fonte-cartao.amarelo {
+  border-left-color: #f79009;
+}
+.fonte-cartao.vermelho {
+  border-left-color: #f04438;
+}
+.fonte-cartao p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--texto-2);
+}
+.fonte-estado {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.fonte-estado.verde {
+  color: #039855;
+}
+.fonte-estado.amarelo {
+  color: #b54708;
+}
+.fonte-estado.vermelho {
+  color: #d92d20;
+}
+.fonte-estado.cinza {
+  color: #667085;
+}
+.logs-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--borda);
+}
+.logs-contador-erro {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #d92d20;
+  border-radius: 999px;
+  padding: 0 6px;
+}
+.logs-tabela td {
+  vertical-align: top;
+}
+.logs-linha:hover td {
+  background: #f9fafb;
+}
+.logs-linha.erro td:first-child {
+  box-shadow: inset 3px 0 0 #f04438;
+}
+.logs-linha.aviso td:first-child {
+  box-shadow: inset 3px 0 0 #f79009;
+}
+.logs-linha.aberta td {
+  background: #f5f8ff;
+}
+.logs-hora {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+.logs-nivel {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+.logs-nivel.info {
+  color: #344054;
+  background: #f2f4f7;
+}
+.logs-nivel.aviso {
+  color: #b54708;
+  background: #fffaeb;
+}
+.logs-nivel.erro {
+  color: #b42318;
+  background: #fef3f2;
+}
+.logs-origem {
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #1d4ed8;
+  background: #eff4ff;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.logs-mensagem {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: var(--texto);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.logs-detalhe td {
+  background: #f5f8ff;
+  padding-top: 0;
+}
+.logs-detalhe pre {
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+  max-height: 360px;
+  overflow: auto;
+  background: #0b1324;
+  color: #e4e7ec;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.logs-vazio {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 40px 24px;
+  text-align: center;
   font-size: 14px;
 }

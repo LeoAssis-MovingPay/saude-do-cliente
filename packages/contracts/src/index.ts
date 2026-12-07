@@ -11,6 +11,7 @@ export * from './sync';
 export * from './lancamentos';
 export * from './tpv';
 export * from './contas';
+export * from './logs';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {
