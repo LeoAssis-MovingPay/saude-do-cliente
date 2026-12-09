@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useEmpresas, useOcultarEmpresas } from '../api/consultas';
+import { useEmpresas, useMarcarInternas, useOcultarEmpresas } from '../api/consultas';
 import { useAdmin } from '../api/conta';
-import type { EmpresaLista } from '../api/tipos';
+import type { EmpresaLista, GrupoEmpresas } from '../api/tipos';
 import { CartaoEmpresa } from '../componentes/CartaoEmpresa';
 import { Carregando, Falha } from '../componentes/Estado';
 import { nomeMesLongo, reais } from '../componentes/tpv';
@@ -54,9 +54,24 @@ const ORDENS = {
   },
 };
 
+/** As três abas de Empresas, cada uma com a sua rota. */
+const ABAS: { grupo: GrupoEmpresas; rotulo: string; para: string }[] = [
+  { grupo: 'normais', rotulo: 'Empresas', para: '/empresas' },
+  { grupo: 'ocultas', rotulo: 'Ocultas', para: '/empresas/ocultas' },
+  { grupo: 'internas', rotulo: 'Internas', para: '/empresas/internas' },
+];
+const TEXTO_ABA: Record<GrupoEmpresas, string | null> = {
+  normais: null,
+  ocultas:
+    'Tiradas da lista e da visão geral, mas continuam com saúde, TPV e tickets calculados. Selecione para mostrar de novo.',
+  internas:
+    'Da própria MovingPay (teste, homologação, grupos internos). Não entram na visão geral nem na prioridade.',
+};
+const MOTIVOS_OCULTAR = ['Sem interação', 'Duplicada', 'Encerrou contrato'];
+
 const semAcento = (t: string) => t.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function Empresas() {
+export function Empresas({ grupo = 'normais' }: { grupo?: GrupoEmpresas }) {
   // busca, faixa, ordem e nível ficam na URL: ao abrir uma empresa e voltar, a tela volta igual
   const [params, setParams] = useSearchParams();
   const busca = params.get('q') ?? '';
@@ -79,7 +94,7 @@ export function Empresas() {
   const setOrdem = mudar('ordem');
   const setNivel = mudar('nivel');
   // uma chamada só; busca e faixa filtram aqui no navegador (antes era uma chamada por tecla)
-  const { data: todas, isLoading, error } = useEmpresas('', '');
+  const { data: todas, isLoading, error } = useEmpresas('', '', grupo);
   const termo = semAcento(busca.trim());
   const data = todas?.filter(
     (e) =>
@@ -90,6 +105,9 @@ export function Empresas() {
   const [selecionando, setSelecionando] = useState(false);
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const ocultar = useOcultarEmpresas();
+  const internas = useMarcarInternas();
+  const [motivo, setMotivo] = useState(MOTIVOS_OCULTAR[0] as string);
+  const [motivoOutro, setMotivoOutro] = useState('');
   const alternar = (id: string) =>
     setMarcadas((m) => {
       const n = new Set(m);
@@ -119,18 +137,32 @@ export function Empresas() {
           </span>
         )}
         <div className="linha entre" style={{ alignItems: 'flex-end' }}>
-          <h1>Empresas</h1>
-          <div className="linha" style={{ gap: 8 }}>
-            <Link to="/empresas/ocultas" className="botao">
-              Empresas ocultas
-            </Link>
-            {admin && !selecionando && (
-              <button type="button" className="botao" onClick={() => setSelecionando(true)}>
-                Selecionar para ocultar
-              </button>
-            )}
-          </div>
+          <h1>{grupo === 'normais' ? 'Empresas' : `Empresas ${grupo}`}</h1>
+          {admin && !selecionando && (
+            <button type="button" className="botao" onClick={() => setSelecionando(true)}>
+              {grupo === 'normais' ? 'Selecionar para ocultar' : 'Selecionar'}
+            </button>
+          )}
         </div>
+        <nav className="abas" aria-label="Grupos de empresas" style={{ marginTop: 8 }}>
+          {ABAS.map((a) => (
+            <Link
+              key={a.grupo}
+              to={a.para}
+              role="tab"
+              aria-selected={a.grupo === grupo}
+              aria-current={a.grupo === grupo ? 'page' : undefined}
+              onClick={sairDaSelecao}
+            >
+              {a.rotulo}
+            </Link>
+          ))}
+        </nav>
+        {TEXTO_ABA[grupo] && (
+          <p className="suave" style={{ margin: '8px 0 0', maxWidth: 760 }}>
+            {TEXTO_ABA[grupo]}
+          </p>
+        )}
       </header>
       <section className="cartao linha">
         <input
@@ -193,6 +225,7 @@ export function Empresas() {
             selecao={
               selecionando ? { marcado: marcadas.has(e.id), alternar: () => alternar(e.id) } : undefined
             }
+            extra={grupo === 'ocultas' ? <SeloOculta e={e} /> : undefined}
           />
         ))}
       </section>
@@ -201,25 +234,119 @@ export function Empresas() {
           <strong>
             {marcadas.size} selecionada{marcadas.size === 1 ? '' : 's'}
           </strong>
-          <span style={{ fontSize: 13, color: '#d0d5dd', flex: 1 }}>
-            Ocultas saem desta lista e da visão geral, mas continuam calculadas e aparecem em Empresas
-            ocultas.
-          </span>
-          {ocultar.error && <span style={{ color: '#fda29b' }}>{mensagemErro(ocultar.error)}</span>}
-          <button
-            type="button"
-            className="botao primario"
-            disabled={marcadas.size === 0 || ocultar.isPending}
-            onClick={() => ocultar.mutate({ ids: [...marcadas], oculta: true }, { onSuccess: sairDaSelecao })}
-          >
-            Ocultar selecionadas
-          </button>
+          {grupo === 'normais' ? (
+            <>
+              <label className="linha" style={{ gap: 6, fontSize: 13, color: '#d0d5dd' }}>
+                Motivo
+                <select className="campo" value={motivo} onChange={(e) => setMotivo(e.target.value)}>
+                  {MOTIVOS_OCULTAR.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                  <option value="">Outro…</option>
+                </select>
+              </label>
+              {motivo === '' && (
+                <input
+                  className="campo"
+                  aria-label="Outro motivo"
+                  placeholder="Por que ocultar"
+                  maxLength={120}
+                  value={motivoOutro}
+                  onChange={(e) => setMotivoOutro(e.target.value)}
+                  style={{ width: 200 }}
+                />
+              )}
+            </>
+          ) : (
+            <span style={{ fontSize: 13, color: '#d0d5dd', flex: 1 }}>
+              {grupo === 'ocultas'
+                ? 'Mostrar de novo devolve a empresa para a lista e para a visão geral.'
+                : 'Deixando de ser interna, a empresa volta para a lista principal.'}
+            </span>
+          )}
+          {(ocultar.error || internas.error) && (
+            <span style={{ color: '#fda29b' }}>{mensagemErro(ocultar.error || internas.error)}</span>
+          )}
+          {grupo === 'normais' && (
+            <button
+              type="button"
+              className="botao primario"
+              disabled={marcadas.size === 0 || ocultar.isPending || (motivo === '' && !motivoOutro.trim())}
+              onClick={() =>
+                ocultar.mutate(
+                  { ids: [...marcadas], oculta: true, motivo: (motivo || motivoOutro).trim() },
+                  { onSuccess: sairDaSelecao },
+                )
+              }
+            >
+              Ocultar selecionadas
+            </button>
+          )}
+          {grupo === 'ocultas' && (
+            <button
+              type="button"
+              className="botao primario"
+              disabled={marcadas.size === 0 || ocultar.isPending}
+              onClick={() =>
+                ocultar.mutate({ ids: [...marcadas], oculta: false }, { onSuccess: sairDaSelecao })
+              }
+            >
+              Mostrar de novo
+            </button>
+          )}
+          {grupo !== 'internas' ? (
+            <button
+              type="button"
+              className="botao"
+              disabled={marcadas.size === 0 || internas.isPending}
+              title="Empresa da própria MovingPay (teste, homologação, grupo interno)"
+              onClick={() =>
+                internas.mutate({ ids: [...marcadas], interna: true }, { onSuccess: sairDaSelecao })
+              }
+            >
+              Marcar como internas
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="botao primario"
+              disabled={marcadas.size === 0 || internas.isPending}
+              onClick={() =>
+                internas.mutate({ ids: [...marcadas], interna: false }, { onSuccess: sairDaSelecao })
+              }
+            >
+              Deixar de ser interna
+            </button>
+          )}
           <button type="button" className="botao" onClick={sairDaSelecao}>
             Cancelar
           </button>
         </div>
       )}
-      {data?.length === 0 && <p className="suave">Nenhuma empresa encontrada.</p>}
+      {data?.length === 0 && (
+        <p className="suave">
+          {todas?.length === 0 && grupo !== 'normais'
+            ? `Nenhuma empresa ${grupo === 'ocultas' ? 'oculta' : 'interna'}.`
+            : 'Nenhuma empresa encontrada.'}
+        </p>
+      )}
     </>
+  );
+}
+
+/** Por que a empresa está oculta, quem ocultou e quando. */
+function SeloOculta({ e }: { e: EmpresaLista }): ReactNode {
+  return (
+    <div className="linha" style={{ gap: 6, fontSize: 12 }}>
+      <span className="badge neutro">{e.oculta_motivo || 'Oculta'}</span>
+      {(e.oculta_por || e.oculta_em) && (
+        <span className="suave">
+          {e.oculta_por ? `por ${e.oculta_por}` : ''}
+          {e.oculta_em ? ` em ${new Date(e.oculta_em).toLocaleDateString('pt-BR')}` : ''}
+        </span>
+      )}
+    </div>
   );
 }

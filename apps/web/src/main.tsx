@@ -6,12 +6,12 @@ import { Layout, LeituraParaVisualizacao, SoAdmin } from './componentes/Layout';
 import { Cadastro } from './paginas/Cadastro';
 import { Empresa } from './paginas/Empresa';
 import { Empresas } from './paginas/Empresas';
-import { EmpresasOcultas } from './paginas/EmpresasOcultas';
 import { EntradaClientes } from './paginas/EntradaClientes';
 import { Gerencia } from './paginas/Gerencia';
 import { Lancar } from './paginas/Lancar';
 import { Logs } from './paginas/Logs';
 import { MinhaConta } from './paginas/MinhaConta';
+import { SaudeFonte } from './paginas/SaudeFonte';
 import { Sobre } from './paginas/Sobre';
 import { Sugestoes } from './paginas/Sugestoes';
 import { Tickets } from './paginas/Tickets';
@@ -30,7 +30,8 @@ const rotas = createBrowserRouter([
     children: [
       { path: '/', element: <VisaoGeral /> },
       { path: '/empresas', element: <Empresas /> },
-      { path: '/empresas/ocultas', element: <EmpresasOcultas /> },
+      { path: '/empresas/ocultas', element: <Empresas grupo="ocultas" /> },
+      { path: '/empresas/internas', element: <Empresas grupo="internas" /> },
       { path: '/empresas/:id', element: <Empresa /> },
       { path: '/usuarios', element: <Usuarios /> },
       { path: '/usuarios/:id', element: <Usuario /> },
@@ -76,6 +77,7 @@ const rotas = createBrowserRouter([
         ),
       },
       { path: '/logs', element: <Logs /> },
+      { path: '/logs/:fonte', element: <SaudeFonte /> },
       { path: '/sobre', element: <Sobre /> },
       { path: '/conta', element: <MinhaConta /> },
       // o Layout mostra a tela de criar/trocar senha antes do login

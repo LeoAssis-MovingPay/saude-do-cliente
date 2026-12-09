@@ -26,7 +26,14 @@ export interface EmpresaLista {
   tpv: TpvEmpresa | null;
   oculta_em?: string | null;
   oculta_por?: string | null;
+  /** Por que foi ocultada (ex.: "Sem interação"). */
+  oculta_motivo?: string | null;
+  /** Empresa da própria MovingPay (teste, homologação, grupo interno). */
+  interna?: boolean;
 }
+
+/** As três abas de Empresas. */
+export type GrupoEmpresas = 'normais' | 'ocultas' | 'internas';
 
 export type ClassePrioridade = 'P1' | 'P2' | 'P3' | 'P4' | 'P5';
 
@@ -116,6 +123,9 @@ export interface DetalheEmpresa {
     customer_id: string | null;
     jira_organizacao: string | null;
     ativo: boolean;
+    interna?: boolean;
+    oculta?: boolean;
+    oculta_motivo?: string | null;
   };
   saude: SaudeAtual | null;
   usuarios: UsuarioLista[];
@@ -162,9 +172,16 @@ export interface DetalheUsuario {
   historico: PontoHistorico[];
 }
 
+export type TipoSugestao = 'atrito' | 'vinculo' | 'motivo' | 'elogio';
+export type StatusSugestao = 'pendente' | 'aprovada' | 'rejeitada';
+
+/** Sugestão do Grok: pendente ou já decidida (histórico). */
 export interface SugestaoPendente {
   id: string;
-  tipo: 'atrito' | 'vinculo' | 'motivo';
+  tipo: TipoSugestao;
+  status: StatusSugestao;
+  decidida_em: string | null;
+  decidida_por: string | null;
   confianca: number | null;
   payload: Record<string, unknown>;
   criada_em: string;
@@ -209,6 +226,7 @@ export interface EmpresaCadastro {
   responsavel: string | null;
   jira_organizacao: string | null;
   ativo: boolean;
+  interna?: boolean;
   usuarios: number;
   grupos: number;
 }
@@ -435,4 +453,93 @@ export interface DetalheTicket {
   )[];
   arestas: { de: string; para: string; tipo: string | null }[];
   jira_url: string;
+}
+
+/** GET /sugestoes/contagem: quantas por situação e tipo. */
+export type ContagemSugestoes = Record<StatusSugestao, Partial<Record<TipoSugestao, number>>>;
+
+// ---------- Saúde de cada fonte (Logs → botão da fonte) ----------
+
+export type FonteSaude = 'whatsapp' | 'jira' | 'tpv' | 'sync';
+
+export interface LoteFonte {
+  lote_id: string;
+  recebido_em: string;
+  simulado: boolean;
+  aceitos: number;
+  duplicados: number;
+  rejeitados: number;
+  sem_vinculo: number;
+  sup: number;
+  dsmm: number;
+  com_empresa: number;
+}
+export interface TotaisFonte {
+  periodo: string;
+  lotes: number;
+  aceitos: number;
+  duplicados: number;
+  rejeitados: number;
+}
+export interface ItemParado {
+  id: string;
+  titulo: string | null;
+  area: string | null;
+  prioridade: string | null;
+  status: string;
+  criado_em: string;
+  atualizado_em: string;
+  empresa_id: string | null;
+  empresa_nome: string | null;
+}
+export interface LogCurto {
+  id: string;
+  nivel: 'info' | 'aviso' | 'erro';
+  origem: string;
+  mensagem: string;
+  ocorrido_em: string;
+  enviado_por: string | null;
+}
+export interface ExecucaoSync {
+  id: string;
+  ciclo_id: string;
+  fonte: string;
+  gatilho: string;
+  simulado: boolean;
+  iniciado_em: string;
+  finalizado_em: string | null;
+  status: 'rodando' | 'ok' | 'parcial' | 'erro' | 'pulado';
+  contagens: Record<string, number> | null;
+  pares_afetados: number | null;
+  erro: string | null;
+}
+export interface SaudeFonteDados {
+  fonte: FonteSaude;
+  dias: number;
+  integracao: {
+    id: string;
+    nome: string;
+    descricao: string;
+    luz: 'verde' | 'amarelo' | 'vermelho' | 'cinza';
+    motivo: string;
+    ultimo: string | null;
+  } | null;
+  logs: LogCurto[];
+  // whatsapp e jira
+  lotes?: LoteFonte[];
+  totais?: Record<string, TotaisFonte>;
+  rejeitados?: { lote_id: string; recebido_em: string; chave: string | null; erro: string | null }[];
+  parados?: ItemParado[];
+  parados_total?: number;
+  // tpv
+  meses?: { mes: string; empresas: number; total_centavos: number; atualizado_em: string }[];
+  // sync
+  execucoes?: ExecucaoSync[];
+}
+
+export interface AndamentoRecalculo {
+  metricas_pendentes: number;
+  saude_pendentes: number;
+  concluido: boolean;
+  pares?: number;
 }

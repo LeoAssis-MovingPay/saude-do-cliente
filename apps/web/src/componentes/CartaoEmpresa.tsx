@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { EmpresaLista } from '../api/tipos';
 import { BadgeFaixa, Tendencia, corDoScore } from './Faixa';
@@ -33,10 +34,13 @@ function Semanas({ semanas }: { semanas: (number | null)[] }) {
 export function CartaoEmpresa({
   e,
   selecao,
+  extra,
 }: {
   e: EmpresaLista;
   /** Modo seleção (ocultar): o clique marca o card em vez de abrir a empresa. */
   selecao?: { marcado: boolean; alternar: () => void };
+  /** Linha a mais no fim do card (ex.: o motivo de estar oculta). */
+  extra?: ReactNode;
 }) {
   const faixa = e.score == null ? 'sem_dados' : (e.faixa ?? 'sem_dados');
   const classe = `cartao cartao-empresa faixa-${faixa}${selecao?.marcado ? ' marcado' : ''}`;
@@ -47,11 +51,13 @@ export function CartaoEmpresa({
           {selecao.marcado ? '✓' : ''}
         </span>
         <Conteudo e={e} />
+        {extra}
       </button>
     );
   return (
     <Link to={`/empresas/${e.id}`} className={classe}>
       <Conteudo e={e} />
+      {extra}
     </Link>
   );
 }

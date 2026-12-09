@@ -1,6 +1,6 @@
 import { urlJira } from '@saude/contracts';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useEmpresasCadastro, useTicket, useTickets } from '../../api/consultas';
 import type { DetalheTicket, TicketLista, TicketVinculado } from '../../api/tipos';
 import { Carregando, Falha } from '../Estado';
@@ -86,7 +86,9 @@ export function ListaTickets({ empresaId }: Props) {
   const [vinculados, setVinculados] = useState(false);
   const [ordem, setOrdem] = useState('recentes');
   const [pagina, setPagina] = useState(1);
-  const [aberta, setAberta] = useState<string | null>(null);
+  // ?ticket=SUP-123 abre o ticket direto (link da saúde do Jira, na tela Logs)
+  const [params] = useSearchParams();
+  const [aberta, setAberta] = useState<string | null>(params.get('ticket'));
 
   useEffect(() => {
     const t = setTimeout(() => {

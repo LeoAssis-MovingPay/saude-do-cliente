@@ -12,6 +12,8 @@ export interface DadosEmpresa {
   responsavel: string | null;
   jira_organizacao: string | null;
   ativo: boolean;
+  /** Da própria MovingPay (teste, homologação, grupo interno). */
+  interna?: boolean;
 }
 
 interface Props {
@@ -30,6 +32,8 @@ export function FormEmpresa({ empresa, aoFechar, aoExcluir }: Props) {
     responsavel: empresa?.responsavel ?? '',
     jira_organizacao: empresa?.jira_organizacao ?? '',
     ativo: empresa?.ativo ?? true,
+    // empresa sem o campo carregado: undefined não vai no PUT, e a API não mexe
+    interna: empresa ? empresa.interna : false,
   });
   const salvar = useSalvarEmpresa();
   const excluir = useExcluirEmpresa();
@@ -61,6 +65,13 @@ export function FormEmpresa({ empresa, aoFechar, aoExcluir }: Props) {
         </div>
         <label className="linha" style={{ gap: 6 }}>
           <input type="checkbox" checked={d.ativo} onChange={(e) => mudar('ativo')(e.target.checked)} /> Ativa
+        </label>
+        <label className="linha" style={{ gap: 6 }}>
+          <input type="checkbox" checked={!!d.interna} onChange={(e) => mudar('interna')(e.target.checked)} />{' '}
+          Interna da MovingPay
+          <span className="suave" style={{ fontSize: 12 }}>
+            (teste, homologação, grupo interno: sai da lista principal, da visão geral e da prioridade)
+          </span>
         </label>
         {salvar.error ? <p className="erro">{mensagemErro(salvar.error)}</p> : null}
         <div className="linha">

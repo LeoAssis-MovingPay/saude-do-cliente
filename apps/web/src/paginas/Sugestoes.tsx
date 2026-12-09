@@ -1,6 +1,7 @@
 import type { Gravidade } from '@saude/contracts';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
+  useContagemSugestoes,
   useDecidirSugestao,
   useEmpresasCadastro,
   useMotivos,
@@ -8,15 +9,27 @@ import {
   useUsuariosCadastro,
 } from '../api/consultas';
 import { useAdmin } from '../api/conta';
-import type { SugestaoPendente } from '../api/tipos';
+import type { StatusSugestao, SugestaoPendente } from '../api/tipos';
 import { EscolhaGravidade } from '../componentes/EscolhaGravidade';
 import { Carregando, Falha } from '../componentes/Estado';
 import { TIPOS_ATRITO, estiloGravidade, nomeGravidade } from '../componentes/gravidade';
 import { nomeMotivo } from '../componentes/motivos';
 import { mensagemErro } from './cadastro/comum';
 
-const ROTULO = { atrito: 'Atrito', vinculo: 'Vínculo', motivo: 'Motivo' } as const;
-const FILTROS = ['', 'atrito', 'vinculo', 'motivo'] as const;
+const ROTULO = { atrito: 'Atrito', vinculo: 'Vínculo', motivo: 'Motivo', elogio: 'Elogio' } as const;
+const FILTROS = ['', 'atrito', 'vinculo', 'motivo', 'elogio'] as const;
+const SITUACOES: { valor: StatusSugestao; rotulo: string }[] = [
+  { valor: 'pendente', rotulo: 'Pendentes' },
+  { valor: 'aprovada', rotulo: 'Aprovadas' },
+  { valor: 'rejeitada', rotulo: 'Rejeitadas' },
+];
+
+/** ISO → "AAAA-MM-DD" no fuso de Brasília (para o campo de data). */
+const diaDe = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+/** "AAAA-MM-DD" → ISO ao meio-dia de Brasília (o dia não vira na conversão). */
+const isoDoDia = (dia: string) => `${dia}T12:00:00-03:00`;
+const dataCurta = (iso: string) =>
+  new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
 interface PayloadAtrito {
   titulo: string;
@@ -26,6 +39,15 @@ interface PayloadAtrito {
   motivo?: string;
   telefones?: string[];
   evidencia?: { trecho?: string; conversa_id?: string };
+  /** Quando o atrito aconteceu (o Grok manda quando sabe). */
+  ocorrido_em?: string;
+}
+interface PayloadElogio {
+  subtipo: 'elogio' | 'feedback';
+  texto: string;
+  telefones?: string[];
+  ocorrido_em?: string;
+  evidencia?: { trecho?: string };
 }
 interface PayloadVinculo {
   telefone: string;
@@ -41,12 +63,28 @@ interface PayloadMotivo {
 }
 
 export function Sugestoes() {
-  const { data, isLoading, error } = useSugestoes();
+  const [status, setStatus] = useState<StatusSugestao>('pendente');
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number]>('');
-  if (isLoading) return <Carregando />;
-  if (error) return <Falha erro={error} />;
-  const conta = (t: string) => data?.filter((s) => !t || s.tipo === t).length ?? 0;
-  const lista = data?.filter((s) => !filtro || s.tipo === filtro) ?? [];
+  const [busca, setBusca] = useState('');
+  const [buscaAplicada, setBuscaAplicada] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setBuscaAplicada(busca.trim()), 350);
+    return () => clearTimeout(t);
+  }, [busca]);
+  const { data, isLoading, error, isFetching } = useSugestoes({
+    status,
+    tipo: filtro || undefined,
+    busca: buscaAplicada || undefined,
+  });
+  const contagem = useContagemSugestoes();
+  const doStatus = contagem.data?.[status] ?? {};
+  const conta = (t: string) =>
+    t
+      ? (doStatus[t as keyof typeof doStatus] ?? 0)
+      : Object.values(doStatus).reduce((a, b) => a + (b ?? 0), 0);
+  const totalStatus = (st: StatusSugestao) =>
+    Object.values(contagem.data?.[st] ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+  const lista = data ?? [];
 
   return (
     <>
@@ -54,26 +92,67 @@ export function Sugestoes() {
         <h1>Sugestões do Grok</h1>
         <p className="suave" style={{ maxWidth: 760, margin: '4px 0 0' }}>
           Tudo o que o Grok envia entra aqui como sugestão. Só depois de aprovado passa a contar na saúde da
-          empresa e do usuário. Dá para corrigir qualquer campo antes de aprovar.
+          empresa e do usuário. Dá para corrigir qualquer campo antes de aprovar. Aprovadas e rejeitadas ficam
+          no histórico.
         </p>
       </header>
-      <div className="linha" role="group" aria-label="Filtrar por tipo" style={{ gap: 6 }}>
-        {FILTROS.map((f) => (
+      <nav className="abas" role="tablist" aria-label="Situação">
+        {SITUACOES.map((st) => (
           <button
-            key={f}
+            key={st.valor}
             type="button"
-            className={`pilula ${filtro === f ? 'ativa' : ''}`}
-            aria-pressed={filtro === f}
-            onClick={() => setFiltro(f)}
+            role="tab"
+            aria-selected={status === st.valor}
+            onClick={() => setStatus(st.valor)}
           >
-            {f ? ROTULO[f] : 'Todas'} · {conta(f)}
+            {st.rotulo}
+            {contagem.data && <span className="suave"> · {totalStatus(st.valor)}</span>}
           </button>
         ))}
+      </nav>
+      <div className="linha entre">
+        <div className="linha" role="group" aria-label="Filtrar por tipo" style={{ gap: 6 }}>
+          {FILTROS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              className={`pilula ${filtro === f ? 'ativa' : ''}`}
+              aria-pressed={filtro === f}
+              onClick={() => setFiltro(f)}
+            >
+              {f ? ROTULO[f] : 'Todas'} · {conta(f)}
+            </button>
+          ))}
+        </div>
+        <input
+          className="campo"
+          type="search"
+          aria-label="Pesquisar sugestões"
+          placeholder="Empresa, texto ou telefone"
+          style={{ width: 'min(300px, 100%)' }}
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+        />
       </div>
-      {lista.length === 0 && <p className="suave">Nenhuma sugestão pendente.</p>}
-      {lista.map((s) => (
-        <CartaoSugestao key={s.id} s={s} />
-      ))}
+      {isLoading && <Carregando />}
+      {error && <Falha erro={error} />}
+      {!isLoading && !error && lista.length === 0 && (
+        <p className="suave">
+          {status === 'pendente'
+            ? 'Nenhuma sugestão pendente.'
+            : `Nenhuma sugestão ${status === 'aprovada' ? 'aprovada' : 'rejeitada'}${buscaAplicada || filtro ? ' com esse filtro' : ''}.`}
+        </p>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, opacity: isFetching ? 0.75 : 1 }}>
+        {lista.map((s) => (
+          <CartaoSugestao key={s.id} s={s} />
+        ))}
+      </div>
+      {status !== 'pendente' && lista.length >= 200 && (
+        <p className="suave" style={{ fontSize: 12 }}>
+          Mostrando as 200 decisões mais recentes. Use a busca ou o filtro de tipo para achar as mais antigas.
+        </p>
+      )}
     </>
   );
 }
@@ -101,6 +180,10 @@ function CartaoSugestao({ s }: { s: SugestaoPendente }) {
     titulo = `Número novo: ${v.telefone}${v.nome_sugerido ? ` (${v.nome_sugerido})` : ''}`;
   }
   if (s.tipo === 'motivo') titulo = `Motivo fora da lista: “${(p as unknown as PayloadMotivo).descricao}”`;
+  if (s.tipo === 'elogio')
+    titulo =
+      (p as unknown as PayloadElogio).subtipo === 'feedback' ? 'Feedback do cliente' : 'Elogio do cliente';
+  const pendente = s.status === 'pendente';
   const trecho = (p as { evidencia?: { trecho?: string } }).evidencia?.trecho;
 
   return (
@@ -118,10 +201,19 @@ function CartaoSugestao({ s }: { s: SugestaoPendente }) {
       {s.tipo === 'atrito' && <ResumoAtrito p={p as unknown as PayloadAtrito} s={s} />}
       {s.tipo === 'vinculo' && <ResumoVinculo p={p as unknown as PayloadVinculo} />}
       {s.tipo === 'motivo' && <ResumoMotivo p={p as unknown as PayloadMotivo} />}
+      {s.tipo === 'elogio' && <ResumoElogio p={p as unknown as PayloadElogio} s={s} />}
 
       {trecho && <blockquote className="evidencia">{trecho}</blockquote>}
 
-      {!admin ? null : s.tipo === 'atrito' ? (
+      {!pendente ? (
+        <p className={`decisao-sugestao ${s.status}`}>
+          {s.status === 'aprovada' ? 'Aprovada' : 'Rejeitada'}
+          {s.decidida_por ? ` por ${s.decidida_por}` : ''}
+          {s.decidida_em
+            ? ` em ${new Date(s.decidida_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`
+            : ''}
+        </p>
+      ) : !admin ? null : s.tipo === 'atrito' ? (
         <AprovarAtrito
           s={s}
           p={p as unknown as PayloadAtrito}
@@ -132,6 +224,13 @@ function CartaoSugestao({ s }: { s: SugestaoPendente }) {
         <AprovarVinculo
           s={s}
           p={p as unknown as PayloadVinculo}
+          editando={editando}
+          setEditando={setEditando}
+        />
+      ) : s.tipo === 'elogio' ? (
+        <AprovarElogio
+          s={s}
+          p={p as unknown as PayloadElogio}
           editando={editando}
           setEditando={setEditando}
         />
@@ -159,6 +258,26 @@ function ResumoAtrito({ p, s }: { p: PayloadAtrito; s: SugestaoPendente }) {
         {tipo && <Chip rotulo="Tipo">{tipo}</Chip>}
         {p.motivo && <Chip rotulo="Motivo">{nomeMotivo(p.motivo)}</Chip>}
         <Chip rotulo="Usuário">{s.usuario_nome ?? p.telefones?.[0] ?? 'empresa toda'}</Chip>
+        <Chip rotulo="Aconteceu em">
+          {p.ocorrido_em ? dataCurta(p.ocorrido_em) : `${dataCurta(s.criada_em)} (data da sugestão)`}
+        </Chip>
+      </div>
+    </>
+  );
+}
+
+function ResumoElogio({ p, s }: { p: PayloadElogio; s: SugestaoPendente }) {
+  return (
+    <>
+      <p style={{ margin: 0, color: 'var(--texto-2)' }}>{p.texto}</p>
+      <div className="linha" style={{ gap: 8 }}>
+        <Chip rotulo="Tipo">
+          {p.subtipo === 'feedback' ? 'Feedback (só registra)' : 'Elogio (devolve pontos)'}
+        </Chip>
+        <Chip rotulo="Usuário">{s.usuario_nome ?? p.telefones?.[0] ?? 'empresa toda'}</Chip>
+        <Chip rotulo="Aconteceu em">
+          {p.ocorrido_em ? dataCurta(p.ocorrido_em) : `${dataCurta(s.criada_em)} (data da sugestão)`}
+        </Chip>
       </div>
     </>
   );
@@ -242,7 +361,11 @@ function AprovarAtrito({ s, p, editando, setEditando }: PropsAprovar<PayloadAtri
     motivo: p.motivo ?? '',
     empresa_id: s.empresa_id ?? '',
     usuario_id: s.usuario_id ?? '',
+    dia: diaDe(p.ocorrido_em ?? s.criada_em),
   });
+  const diaInicial = diaDe(p.ocorrido_em ?? s.criada_em);
+  // só manda a data quando a pessoa mudou: senão vale a que o Grok mandou (com hora) ou a da sugestão
+  const ocorrido = d.dia && d.dia !== diaInicial ? { ocorrido_em: isoDoDia(d.dia) } : {};
   const usuarios = useUsuariosCadastro(editando ? d.empresa_id : '', '');
   const mudar = (k: keyof typeof d) => (v: string) => setD((x) => ({ ...x, [k]: v }));
   const aprovar = () =>
@@ -258,14 +381,16 @@ function AprovarAtrito({ s, p, editando, setEditando }: PropsAprovar<PayloadAtri
             motivo: d.motivo || undefined,
             empresa_id: d.empresa_id || undefined,
             usuario_id: d.usuario_id || null,
+            ...ocorrido,
           }
-        : { gravidade: d.gravidade, empresa_id: d.empresa_id || undefined },
+        : { gravidade: d.gravidade, empresa_id: d.empresa_id || undefined, ...ocorrido },
     });
   const semEmpresa = !d.empresa_id;
 
   return (
     <div className="aprovacao">
       <EscolhaGravidade valor={d.gravidade} aoMudar={(g) => setD((x) => ({ ...x, gravidade: g }))} />
+      <CampoDia valor={d.dia} aoMudar={mudar('dia')} />
       {(editando || semEmpresa) && (
         <div className="linha" style={{ alignItems: 'flex-end' }}>
           <SelecaoEmpresa
@@ -342,6 +467,121 @@ function AprovarAtrito({ s, p, editando, setEditando }: PropsAprovar<PayloadAtri
         rotulo={`Aprovar atrito (${nomeGravidade(d.gravidade).toLowerCase()})`}
         aprovar={aprovar}
         desabilitado={decidir.isPending || semEmpresa || d.titulo.trim().length < 3}
+        editando={editando}
+        setEditando={setEditando}
+        erro={decidir.error}
+      />
+    </div>
+  );
+}
+
+/** Quando aconteceu: um atrito antigo pesa menos (perde peso com o tempo até zerar). */
+function CampoDia({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
+  const hoje = diaDe(new Date().toISOString());
+  return (
+    <div className="linha">
+      <Rotulo texto="Quando aconteceu" largura="0 0 200px">
+        <input
+          className="campo"
+          type="date"
+          required
+          max={hoje}
+          value={valor}
+          onChange={(e) => aoMudar(e.target.value)}
+        />
+      </Rotulo>
+    </div>
+  );
+}
+
+function AprovarElogio({ s, p, editando, setEditando }: PropsAprovar<PayloadElogio>) {
+  const decidir = useDecidirSugestao();
+  const diaInicial = diaDe(p.ocorrido_em ?? s.criada_em);
+  const [d, setD] = useState({
+    subtipo: p.subtipo ?? 'elogio',
+    texto: p.texto,
+    empresa_id: s.empresa_id ?? '',
+    usuario_id: s.usuario_id ?? '',
+    dia: diaInicial,
+  });
+  const usuarios = useUsuariosCadastro(editando ? d.empresa_id : '', '');
+  const semEmpresa = !d.empresa_id;
+  const aprovar = () =>
+    decidir.mutate({
+      id: s.id,
+      decisao: 'aprovar',
+      dados: {
+        subtipo: d.subtipo,
+        empresa_id: d.empresa_id || undefined,
+        ...(d.dia && d.dia !== diaInicial ? { ocorrido_em: isoDoDia(d.dia) } : {}),
+        ...(editando ? { descricao: d.texto.trim() || undefined, usuario_id: d.usuario_id || null } : {}),
+      },
+    });
+
+  return (
+    <div className="aprovacao">
+      <div className="linha" style={{ alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--texto-2)' }}>Contar como</span>
+          <div className="segmentado" role="group" aria-label="Contar como">
+            {(
+              [
+                ['elogio', 'Elogio'],
+                ['feedback', 'Só feedback'],
+              ] as const
+            ).map(([v, r]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={d.subtipo === v}
+                onClick={() => setD((x) => ({ ...x, subtipo: v }))}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+        <CampoDia valor={d.dia} aoMudar={(v) => setD((x) => ({ ...x, dia: v }))} />
+      </div>
+      {(editando || semEmpresa) && (
+        <div className="linha" style={{ alignItems: 'flex-end' }}>
+          <SelecaoEmpresa
+            valor={d.empresa_id}
+            aoMudar={(v) => setD((x) => ({ ...x, empresa_id: v, usuario_id: '' }))}
+          />
+          {editando && (
+            <Rotulo texto="Usuário">
+              <select
+                className="campo"
+                value={d.usuario_id}
+                onChange={(e) => setD((x) => ({ ...x, usuario_id: e.target.value }))}
+              >
+                <option value="">Empresa toda</option>
+                {usuarios.data?.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nome}
+                  </option>
+                ))}
+              </select>
+            </Rotulo>
+          )}
+        </div>
+      )}
+      {editando && (
+        <Rotulo texto="Texto" largura="1 1 auto">
+          <textarea
+            className="campo"
+            maxLength={2000}
+            value={d.texto}
+            onChange={(e) => setD((x) => ({ ...x, texto: e.target.value }))}
+          />
+        </Rotulo>
+      )}
+      <Botoes
+        id={s.id}
+        rotulo={d.subtipo === 'elogio' ? 'Aprovar elogio' : 'Registrar feedback'}
+        aprovar={aprovar}
+        desabilitado={decidir.isPending || semEmpresa}
         editando={editando}
         setEditando={setEditando}
         erro={decidir.error}

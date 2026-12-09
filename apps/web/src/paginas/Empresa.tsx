@@ -40,6 +40,20 @@ export function Empresa() {
       <header className="cartao linha entre">
         <div>
           <h1>{empresa.nome}</h1>
+          {(empresa.interna || empresa.oculta) && (
+            <div className="linha" style={{ gap: 6, marginTop: 6 }}>
+              {empresa.interna && (
+                <Link to="/empresas/internas" className="badge neutro">
+                  Interna da MovingPay
+                </Link>
+              )}
+              {empresa.oculta && (
+                <Link to="/empresas/ocultas" className="badge neutro">
+                  Oculta{empresa.oculta_motivo ? ` · ${empresa.oculta_motivo}` : ''}
+                </Link>
+              )}
+            </div>
+          )}
           {data.tpv?.nivel && (
             <div style={{ marginTop: 6 }}>
               <span className="selo-tipo" style={{ background: '#ede9fe', color: '#5b21b6' }}>

@@ -2,11 +2,14 @@ import type { ResolverPendencias, ResultadoImportacao } from '@saude/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './cliente';
 import type {
+  AndamentoRecalculo,
+  ContagemSugestoes,
   DetalheEmpresa,
   DetalheTicket,
   DetalheUsuario,
   EmpresaCadastro,
   EmpresaLista,
+  GrupoEmpresas,
   Inicio,
   LancamentoRecente,
   Motivo,
@@ -14,6 +17,8 @@ import type {
   PaginaTickets,
   PaginaUsuarios,
   PainelTpv,
+  SaudeFonteDados,
+  StatusSugestao,
   SugestaoPendente,
   UsuarioCadastro,
   VisaoGeral,
@@ -23,21 +28,43 @@ import type {
 export const useVisaoGeral = () =>
   useQuery({ queryKey: ['visao-geral'], queryFn: () => api<VisaoGeral>('/painel/visao-geral') });
 
-export const useEmpresas = (busca: string, faixa: string, ocultas = false) =>
+/** Empresas de uma aba: normais, ocultas ou internas (cada empresa está em uma só). */
+export const useEmpresas = (busca: string, faixa: string, grupo: GrupoEmpresas = 'normais') =>
   useQuery({
-    queryKey: ['empresas', busca, faixa, ocultas],
+    queryKey: ['empresas', busca, faixa, grupo],
     queryFn: () =>
       api<EmpresaLista[]>(
-        `/painel/empresas?${new URLSearchParams({ busca, faixa, ocultas: String(ocultas) })}`,
+        `/painel/empresas?${new URLSearchParams({
+          busca,
+          faixa,
+          ocultas: String(grupo === 'ocultas'),
+          internas: String(grupo === 'internas'),
+        })}`,
       ),
     placeholderData: (anterior) => anterior,
   });
+
+/** Marcar (ou desmarcar) empresas como internas da MovingPay. */
+export function useMarcarInternas() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { ids: string[]; interna: boolean }) =>
+      api<{ alteradas: number }>('/painel/empresas/interna', { method: 'POST', body: JSON.stringify(v) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['empresas'] });
+      void qc.invalidateQueries({ queryKey: ['empresa'] });
+      void qc.invalidateQueries({ queryKey: ['cad-empresas'] });
+      void qc.invalidateQueries({ queryKey: ['inicio'] });
+      void qc.invalidateQueries({ queryKey: ['visao-geral'] });
+    },
+  });
+}
 
 /** Ocultar empresas da lista e da visão geral (ou mostrar de novo). */
 export function useOcultarEmpresas() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { ids: string[]; oculta: boolean }) =>
+    mutationFn: (v: { ids: string[]; oculta: boolean; motivo?: string }) =>
       api<{ alteradas: number }>('/painel/empresas/ocultar', { method: 'POST', body: JSON.stringify(v) }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['empresas'] });
@@ -59,8 +86,52 @@ export const useUsuario = (id: string, dias: number) =>
     queryFn: () => api<DetalheUsuario>(`/painel/usuarios/${id}?dias=${dias}`),
   });
 
-export const useSugestoes = () =>
-  useQuery({ queryKey: ['sugestoes'], queryFn: () => api<SugestaoPendente[]>('/sugestoes') });
+/** Pendentes (padrão) ou o histórico de aprovadas/rejeitadas, mais recentes primeiro. */
+export const useSugestoes = (f: { status?: StatusSugestao; tipo?: string; busca?: string } = {}) =>
+  useQuery({
+    queryKey: ['sugestoes', f.status ?? 'pendente', f.tipo ?? '', f.busca ?? ''],
+    queryFn: () => {
+      const p = new URLSearchParams({ status: f.status ?? 'pendente' });
+      if (f.tipo) p.set('tipo', f.tipo);
+      if (f.busca) p.set('busca', f.busca);
+      return api<SugestaoPendente[]>(`/sugestoes?${p}`);
+    },
+    placeholderData: (anterior) => anterior,
+  });
+
+export const useContagemSugestoes = () =>
+  useQuery({
+    queryKey: ['sugestoes', 'contagem'],
+    queryFn: () => api<ContagemSugestoes>('/sugestoes/contagem'),
+  });
+
+/** Saúde de uma fonte: lotes, rejeitados, o que está parado há mais de `dias`. */
+export const useSaudeFonte = (fonte: string, dias: number) =>
+  useQuery({
+    queryKey: ['saude-fonte', fonte, dias],
+    queryFn: () => api<SaudeFonteDados>(`/sync/saude/${fonte}?dias=${dias}`),
+    placeholderData: (anterior) => anterior,
+    refetchInterval: 60_000,
+  });
+
+/** Recalcular a saúde de todos agora (e, com metricas_dias, refazer as métricas do período antes). */
+export function useRecalcularSaude() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { metricas_dias: number }) =>
+      api<AndamentoRecalculo>('/saude/recalcular', { method: 'POST', body: JSON.stringify(v) }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['recalculo'] }),
+  });
+}
+
+/** Andamento do recálculo; consulta a cada 3 s enquanto `ativo`. */
+export const useAndamentoRecalculo = (ativo: boolean) =>
+  useQuery({
+    queryKey: ['recalculo'],
+    queryFn: () => api<AndamentoRecalculo>('/saude/recalcular'),
+    enabled: ativo,
+    refetchInterval: ativo ? 3000 : false,
+  });
 
 export function useDecidirSugestao() {
   const qc = useQueryClient();
