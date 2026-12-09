@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAdmin } from '../api/conta';
 import { TabEmpresas } from './cadastro/TabEmpresas';
 import { TabImportar } from './cadastro/TabImportar';
 import { TabUsuarios } from './cadastro/TabUsuarios';
@@ -11,7 +12,10 @@ const ABAS = [
 
 export function Cadastro() {
   const [aba, setAba] = useState<(typeof ABAS)[number]['id']>('empresas');
-  const Atual = ABAS.find((a) => a.id === aba)?.C ?? TabEmpresas;
+  const admin = useAdmin();
+  // importar planilha só grava: some para a conta de visualização
+  const abas = ABAS.filter((a) => admin || a.id !== 'importar');
+  const Atual = abas.find((a) => a.id === aba)?.C ?? TabEmpresas;
   return (
     <>
       <header>
@@ -22,7 +26,7 @@ export function Cadastro() {
       </header>
       <section className="cartao" style={{ padding: 0 }}>
         <div className="abas" role="tablist" style={{ padding: '0 16px' }}>
-          {ABAS.map((a) => (
+          {abas.map((a) => (
             <button
               key={a.id}
               type="button"

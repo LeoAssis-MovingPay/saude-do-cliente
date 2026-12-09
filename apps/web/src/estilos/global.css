@@ -1504,3 +1504,24 @@ a.botao {
   text-align: center;
   font-size: 14px;
 }
+
+/* Conta de visualização nas telas de entrada de dados */
+.aviso-leitura {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #f2f4f7;
+  color: #344054;
+  font-size: 14px;
+}
+fieldset.somente-leitura {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+fieldset.somente-leitura:disabled button {
+  display: none;
+}

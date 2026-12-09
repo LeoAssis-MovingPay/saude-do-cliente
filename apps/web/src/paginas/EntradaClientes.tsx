@@ -8,6 +8,7 @@ import {
   useResolverPendencias,
   useVarrerPendencias,
 } from '../api/consultas';
+import { useAdmin } from '../api/conta';
 import type { EmpresaCadastro, PendenciaCadastro } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { type DadosUsuario, FormUsuario } from '../componentes/cadastro/FormUsuario';
@@ -109,14 +110,16 @@ export function EntradaClientes() {
   });
   const resolver = useResolverPendencias();
   const varrer = useVarrerPendencias();
+  const admin = useAdmin();
 
   // ao abrir a tela, procura no banco o que ainda não virou pendência e fecha o que já foi corrigido
   const varreu = useRef(false);
   useEffect(() => {
-    if (varreu.current) return;
+    // a varredura grava (fecha pendências): só o admin dispara
+    if (varreu.current || !admin) return;
     varreu.current = true;
     varrer.mutate();
-  }, [varrer]);
+  }, [varrer, admin]);
 
   // trocar filtro limpa a seleção
   // biome-ignore lint/correctness/useExhaustiveDependencies: dispara só quando muda o filtro
@@ -164,16 +167,23 @@ export function EntradaClientes() {
             conseguiram entrar sozinhos. Resolva aqui, um por um ou marcando vários de uma vez.
           </p>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <button type="button" className="botao" disabled={varrer.isPending} onClick={() => varrer.mutate()}>
-            {varrer.isPending ? 'Verificando…' : 'Verificar banco'}
-          </button>
-          {varrer.data && (
-            <div className="suave" style={{ fontSize: 12, marginTop: 4 }}>
-              {varrer.data.fechadas} fechada(s) por já estarem corrigidas
-            </div>
-          )}
-        </div>
+        {admin && (
+          <div style={{ textAlign: 'right' }}>
+            <button
+              type="button"
+              className="botao"
+              disabled={varrer.isPending}
+              onClick={() => varrer.mutate()}
+            >
+              {varrer.isPending ? 'Verificando…' : 'Verificar banco'}
+            </button>
+            {varrer.data && (
+              <div className="suave" style={{ fontSize: 12, marginTop: 4 }}>
+                {varrer.data.fechadas} fechada(s) por já estarem corrigidas
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -224,7 +234,7 @@ export function EntradaClientes() {
         </div>
       </section>
 
-      {selecionadas.size > 0 && (
+      {admin && selecionadas.size > 0 && (
         <section
           className="cartao linha"
           style={{ position: 'sticky', top: 8, zIndex: 2, borderColor: 'var(--primaria)' }}
@@ -324,33 +334,37 @@ export function EntradaClientes() {
             <table className="tabela">
               <thead>
                 <tr>
-                  <th style={{ width: 32 }}>
-                    <input
-                      type="checkbox"
-                      aria-label="Marcar todas desta página"
-                      checked={todasMarcadas}
-                      onChange={(e) =>
-                        setSelecionadas(e.target.checked ? new Set(data.itens.map((p) => p.id)) : new Set())
-                      }
-                    />
-                  </th>
+                  {admin && (
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Marcar todas desta página"
+                        checked={todasMarcadas}
+                        onChange={(e) =>
+                          setSelecionadas(e.target.checked ? new Set(data.itens.map((p) => p.id)) : new Set())
+                        }
+                      />
+                    </th>
+                  )}
                   <th>Quem</th>
                   <th>Problema</th>
                   <th>Origem</th>
-                  <th>{status === 'aberta' ? 'Resolver' : 'Resolução'}</th>
+                  <th>{status !== 'aberta' ? 'Resolução' : admin ? 'Resolver' : 'Situação'}</th>
                 </tr>
               </thead>
               <tbody>
                 {data.itens.map((p) => (
                   <tr key={p.id}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Selecionar ${titulo(p)}`}
-                        checked={selecionadas.has(p.id)}
-                        onChange={(e) => marcar(p.id, e.target.checked)}
-                      />
-                    </td>
+                    {admin && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar ${titulo(p)}`}
+                          checked={selecionadas.has(p.id)}
+                          onChange={(e) => marcar(p.id, e.target.checked)}
+                        />
+                      </td>
+                    )}
                     <td style={{ minWidth: 200 }}>
                       {p.usuario_id ? (
                         <Link to={`/usuarios/${p.usuario_id}`} style={{ fontWeight: 600, color: 'inherit' }}>
@@ -386,7 +400,11 @@ export function EntradaClientes() {
                       <div>{new Date(p.atualizado_em).toLocaleDateString('pt-BR')}</div>
                     </td>
                     <td style={{ minWidth: 280 }}>
-                      {p.status === 'aberta' ? (
+                      {p.status === 'aberta' && !admin ? (
+                        <span className="suave" style={{ fontSize: 12 }}>
+                          Aguardando um admin resolver
+                        </span>
+                      ) : p.status === 'aberta' ? (
                         <AcoesPendencia
                           p={p}
                           empresas={empresas.data}

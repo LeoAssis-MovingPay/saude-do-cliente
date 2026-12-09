@@ -46,6 +46,23 @@ export function Layout() {
   return <Painel eu={eu.data} />;
 }
 
+/**
+ * Tela de entrada de dados: o admin usa normal; a conta de visualização vê tudo, com um aviso no topo,
+ * e a própria tela esconde os botões que alteram dados (a API recusa a escrita de qualquer forma).
+ */
+export function LeituraParaVisualizacao({ children }: { children: ReactNode }) {
+  const admin = useAdmin();
+  if (admin) return <>{children}</>;
+  return (
+    <>
+      <p className="aviso-leitura" role="note">
+        Conta de visualização: você vê tudo nesta tela, mas não pode alterar nada.
+      </p>
+      {children}
+    </>
+  );
+}
+
 /** Tela só para admin: quem é "Visualização" vê o aviso em vez da tela. */
 export function SoAdmin({ children }: { children: ReactNode }) {
   const admin = useAdmin();
@@ -123,31 +140,31 @@ function Painel({ eu }: { eu: Eu }) {
         <Item para="/tickets" icone="ticket">
           Tickets
         </Item>
+        <span className="nav-secao">Entrada de dados</span>
+        <Item para="/sugestoes" icone="grok">
+          Sugestões do Grok
+          {!!data?.sugestoes_pendentes && <span className="contador">{data.sugestoes_pendentes}</span>}
+        </Item>
         {admin && (
-          <>
-            <span className="nav-secao">Entrada de dados</span>
-            <Item para="/sugestoes" icone="grok">
-              Sugestões do Grok
-              {!!data?.sugestoes_pendentes && <span className="contador">{data.sugestoes_pendentes}</span>}
-            </Item>
-            <Item para="/lancar" icone="lancar">
-              Lançar manualmente
-            </Item>
-            <Item para="/entrada" icone="entrada">
-              Entrada de clientes
-              {!!data?.pendencias_entrada && <span className="contador">{data.pendencias_entrada}</span>}
-            </Item>
-            <Item para="/cadastro" icone="cadastro">
-              Cadastro
-            </Item>
-            <span className="nav-secao">Administração</span>
-            <Item para="/tpv" icone="tpv">
-              Níveis de TPV
-            </Item>
-            <Item para="/gerencia" icone="usuarios">
-              Contas do painel
-            </Item>
-          </>
+          <Item para="/lancar" icone="lancar">
+            Lançar manualmente
+          </Item>
+        )}
+        <Item para="/entrada" icone="entrada">
+          Entrada de clientes
+          {!!data?.pendencias_entrada && <span className="contador">{data.pendencias_entrada}</span>}
+        </Item>
+        <Item para="/cadastro" icone="cadastro">
+          Cadastro
+        </Item>
+        <span className="nav-secao">Administração</span>
+        <Item para="/tpv" icone="tpv">
+          Níveis de TPV
+        </Item>
+        {admin && (
+          <Item para="/gerencia" icone="usuarios">
+            Contas do painel
+          </Item>
         )}
         <span className="nav-secao">Ajuda</span>
         <Item para="/sobre" icone="ajuda">

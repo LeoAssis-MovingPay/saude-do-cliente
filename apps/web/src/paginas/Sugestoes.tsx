@@ -7,6 +7,7 @@ import {
   useSugestoes,
   useUsuariosCadastro,
 } from '../api/consultas';
+import { useAdmin } from '../api/conta';
 import type { SugestaoPendente } from '../api/tipos';
 import { EscolhaGravidade } from '../componentes/EscolhaGravidade';
 import { Carregando, Falha } from '../componentes/Estado';
@@ -88,6 +89,7 @@ function Chip({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 
 function CartaoSugestao({ s }: { s: SugestaoPendente }) {
   const [editando, setEditando] = useState(false);
+  const admin = useAdmin();
   const p = s.payload;
   const quando = new Date(s.criada_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   const conf = s.confianca != null ? `${Math.round(s.confianca * 100)}%` : '—';
@@ -119,7 +121,7 @@ function CartaoSugestao({ s }: { s: SugestaoPendente }) {
 
       {trecho && <blockquote className="evidencia">{trecho}</blockquote>}
 
-      {s.tipo === 'atrito' ? (
+      {!admin ? null : s.tipo === 'atrito' ? (
         <AprovarAtrito
           s={s}
           p={p as unknown as PayloadAtrito}

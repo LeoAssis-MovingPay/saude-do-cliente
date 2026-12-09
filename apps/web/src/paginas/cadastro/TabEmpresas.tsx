@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useEmpresasCadastro } from '../../api/consultas';
+import { useAdmin } from '../../api/conta';
 import type { EmpresaCadastro } from '../../api/tipos';
 import { Carregando, Falha } from '../../componentes/Estado';
 import { FormEmpresa } from '../../componentes/cadastro/FormEmpresa';
@@ -10,6 +11,7 @@ export function TabEmpresas() {
   const [inativas, setInativas] = useState(false);
   const [aberta, setAberta] = useState<EmpresaCadastro | 'nova' | null>(null);
   const { data, isLoading, error } = useEmpresasCadastro(busca, inativas);
+  const admin = useAdmin();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: 20 }}>
@@ -28,9 +30,11 @@ export function TabEmpresas() {
             Mostrar inativas
           </label>
         </div>
-        <button type="button" className="botao primario" onClick={() => setAberta('nova')}>
-          Nova empresa
-        </button>
+        {admin && (
+          <button type="button" className="botao primario" onClick={() => setAberta('nova')}>
+            Nova empresa
+          </button>
+        )}
       </div>
 
       {aberta && (
@@ -75,9 +79,11 @@ export function TabEmpresas() {
                   )}
                 </td>
                 <td>
-                  <button type="button" className="botao" onClick={() => setAberta(e)}>
-                    Editar
-                  </button>
+                  {admin && (
+                    <button type="button" className="botao" onClick={() => setAberta(e)}>
+                      Editar
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

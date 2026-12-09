@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useEmpresasCadastro, usePainelTpv, useSalvarTpv } from '../api/consultas';
+import { useAdmin } from '../api/conta';
 import type { PainelTpv } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { CORES_PRIORIDADE, corNivel, nomeMesLongo, reais } from '../componentes/tpv';
@@ -39,6 +40,7 @@ function Conteudo({ d }: { d: PainelTpv }) {
   const letras = d.niveis.map((n) => n.letra);
   const distrib = new Map(d.distribuicao.map((x) => [x.letra, x]));
   const comTpv = d.distribuicao.reduce((s, x) => s + x.empresas, 0);
+  const admin = useAdmin();
 
   return (
     <>
@@ -92,11 +94,14 @@ function Conteudo({ d }: { d: PainelTpv }) {
         )}
       </section>
 
-      <Niveis d={d} />
-      <section className="grade" style={{ ['--min' as string]: '380px' }}>
-        <Regras d={d} />
-        <Excecoes d={d} />
-      </section>
+      {/* conta de visualização: campos travados e botões de alterar escondidos (CSS .somente-leitura) */}
+      <fieldset className="somente-leitura" disabled={!admin}>
+        <Niveis d={d} />
+        <section className="grade" style={{ ['--min' as string]: '380px' }}>
+          <Regras d={d} />
+          <Excecoes d={d} />
+        </section>
+      </fieldset>
     </>
   );
 }

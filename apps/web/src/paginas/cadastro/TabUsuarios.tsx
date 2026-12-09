@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useEmpresasCadastro, useUsuariosCadastro } from '../../api/consultas';
+import { useAdmin } from '../../api/conta';
 import type { UsuarioCadastro } from '../../api/tipos';
 import { Carregando, Falha } from '../../componentes/Estado';
 import { FormUsuario } from '../../componentes/cadastro/FormUsuario';
@@ -11,6 +12,7 @@ export function TabUsuarios() {
   const [aberto, setAberto] = useState<UsuarioCadastro | 'novo' | null>(null);
   const empresas = useEmpresasCadastro('', false);
   const { data, isLoading, error } = useUsuariosCadastro(empresaId, busca);
+  const admin = useAdmin();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: 20 }}>
@@ -39,9 +41,11 @@ export function TabUsuarios() {
             onChange={(e) => setBusca(e.target.value)}
           />
         </div>
-        <button type="button" className="botao primario" onClick={() => setAberto('novo')}>
-          Novo usuário
-        </button>
+        {admin && (
+          <button type="button" className="botao primario" onClick={() => setAberto('novo')}>
+            Novo usuário
+          </button>
+        )}
       </div>
 
       {aberto && (
@@ -96,9 +100,11 @@ export function TabUsuarios() {
                   </td>
                   <td>{u.ativo ? 'Ativo' : 'Inativo'}</td>
                   <td>
-                    <button type="button" className="botao" onClick={() => setAberto(u)}>
-                      Editar
-                    </button>
+                    {admin && (
+                      <button type="button" className="botao" onClick={() => setAberto(u)}>
+                        Editar
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

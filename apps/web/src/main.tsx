@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
-import { Layout, SoAdmin } from './componentes/Layout';
+import { Layout, LeituraParaVisualizacao, SoAdmin } from './componentes/Layout';
 import { Cadastro } from './paginas/Cadastro';
 import { Empresa } from './paginas/Empresa';
 import { Empresas } from './paginas/Empresas';
@@ -38,9 +38,9 @@ const rotas = createBrowserRouter([
       {
         path: '/sugestoes',
         element: (
-          <SoAdmin>
+          <LeituraParaVisualizacao>
             <Sugestoes />
-          </SoAdmin>
+          </LeituraParaVisualizacao>
         ),
       },
       {
@@ -54,25 +54,25 @@ const rotas = createBrowserRouter([
       {
         path: '/tpv',
         element: (
-          <SoAdmin>
+          <LeituraParaVisualizacao>
             <Tpv />
-          </SoAdmin>
+          </LeituraParaVisualizacao>
         ),
       },
       {
         path: '/cadastro',
         element: (
-          <SoAdmin>
+          <LeituraParaVisualizacao>
             <Cadastro />
-          </SoAdmin>
+          </LeituraParaVisualizacao>
         ),
       },
       {
         path: '/entrada',
         element: (
-          <SoAdmin>
+          <LeituraParaVisualizacao>
             <EntradaClientes />
-          </SoAdmin>
+          </LeituraParaVisualizacao>
         ),
       },
       { path: '/logs', element: <Logs /> },
