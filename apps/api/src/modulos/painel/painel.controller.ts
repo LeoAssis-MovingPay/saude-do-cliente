@@ -24,7 +24,13 @@ import { LancamentosService } from '../lancamentos/lancamentos.service';
 import { TpvService } from '../tpv/tpv.service';
 import { avaliarIntegracoes } from './integracoes';
 
-const OcultarEmpresas = z.object({ ids: z.array(z.string()).min(1).max(500), oculta: z.boolean() });
+const MarcarInternas = z.object({ ids: z.array(z.string()).min(1).max(500), interna: z.boolean() });
+const OcultarEmpresas = z.object({
+  ids: z.array(z.string()).min(1).max(500),
+  oculta: z.boolean(),
+  /** Por que ocultar (ex.: "Sem interação"). Só vale ao ocultar. */
+  motivo: z.string().trim().max(120).optional(),
+});
 const NovoAjuste = z.object({
   empresa_id: z.string(),
   usuario_id: z.string().nullable().default(null),
@@ -107,7 +113,10 @@ export class PainelController {
         .where(
           'entidade_id',
           'not in',
-          this.db.selectFrom('empresas').select('id').where('oculta', '=', true),
+          this.db
+            .selectFrom('empresas')
+            .select('id')
+            .where((eb) => eb.or([eb('oculta', '=', true), eb('interna', '=', true)])),
         )
         .groupBy('faixa')
         .execute(),
@@ -196,8 +205,15 @@ export class PainelController {
     @Query('busca') busca?: string,
     @Query('faixa') faixa?: string,
     @Query('ocultas') ocultas?: string,
+    @Query('internas') internas?: string,
   ) {
-    const lista = await painel.listarEmpresasComSaude(this.db, { busca, faixa, ocultas: ocultas === 'true' });
+    const lista = await painel.listarEmpresasComSaude(this.db, {
+      busca,
+      faixa,
+      ocultas: ocultas === 'true',
+      internas: internas === 'true',
+      limite: 1000,
+    });
     const { porEmpresa } = await this.tpv.calcular(new Map(lista.map((e) => [e.id, e.score])));
     return lista.map((e) => ({ ...e, tpv: porEmpresa.get(e.id) ?? null }));
   }
@@ -240,9 +256,25 @@ export class PainelController {
       .updateTable('empresas')
       .set(
         o.oculta
-          ? { oculta: true, oculta_em: new Date(), oculta_por: c.nome }
-          : { oculta: false, oculta_em: null, oculta_por: null },
+          ? { oculta: true, oculta_em: new Date(), oculta_por: c.nome, oculta_motivo: o.motivo || null }
+          : { oculta: false, oculta_em: null, oculta_por: null, oculta_motivo: null },
       )
+      .where('id', 'in', o.ids)
+      .executeTakeFirst();
+    return { alteradas: Number(r.numUpdatedRows) };
+  }
+
+  /**
+   * Marcar (ou desmarcar) empresas como internas da MovingPay (teste, homologação, grupos internos).
+   * Internas saem da lista principal, da visão geral e da prioridade; ficam na aba Internas.
+   */
+  @Post('empresas/interna')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  async marcarInternas(@Body(new ZodPipe(MarcarInternas)) o: z.infer<typeof MarcarInternas>) {
+    const r = await this.db
+      .updateTable('empresas')
+      .set({ interna: o.interna, atualizado_em: new Date() })
       .where('id', 'in', o.ids)
       .executeTakeFirst();
     return { alteradas: Number(r.numUpdatedRows) };

@@ -4,7 +4,7 @@ import type { Banco } from '../conexao';
 /** Lista de empresas com a saúde atual, para a tela Empresas e a visão geral. */
 export async function listarEmpresasComSaude(
   db: Banco,
-  filtros: { busca?: string; faixa?: string; limite?: number; ocultas?: boolean },
+  filtros: { busca?: string; faixa?: string; limite?: number; ocultas?: boolean; internas?: boolean },
 ) {
   return (
     db
@@ -18,6 +18,8 @@ export async function listarEmpresasComSaude(
         'e.responsavel',
         'e.oculta_em',
         'e.oculta_por',
+        'e.oculta_motivo',
+        'e.interna',
         's.score',
         's.faixa',
         's.tendencia_7d',
@@ -56,8 +58,11 @@ export async function listarEmpresasComSaude(
         ),
       ])
       .where('e.ativo', '=', true)
-      // ocultas só na tela delas
-      .where('e.oculta', '=', !!filtros.ocultas)
+      // cada aba de Empresas mostra o seu grupo: normais, ocultas ou internas
+      .$if(!!filtros.internas, (q) => q.where('e.interna', '=', true))
+      .$if(!filtros.internas, (q) =>
+        q.where('e.interna', '=', false).where('e.oculta', '=', !!filtros.ocultas),
+      )
       .$if(!!filtros.busca, (q) =>
         q.where((eb) =>
           eb.or([

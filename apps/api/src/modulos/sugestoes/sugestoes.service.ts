@@ -24,9 +24,22 @@ export const DadosAprovacao = z
     tipo_atrito: z.string().min(2).max(40).optional(),
     motivo: z.string().optional(),
     ocorrido_em: z.string().datetime({ offset: true }).optional(),
+    /** Elogio: a pessoa pode trocar elogio por feedback (e vice-versa) antes de aprovar. */
+    subtipo: z.enum(['elogio', 'feedback']).optional(),
   })
   .default({});
 export type DadosAprovacao = z.infer<typeof DadosAprovacao>;
+
+/** GET /sugestoes: pendentes (padrão) ou o histórico de aprovadas/rejeitadas. */
+export const FiltroSugestoes = z.object({
+  status: z.enum(['pendente', 'aprovada', 'rejeitada']).default('pendente'),
+  tipo: z.enum(['atrito', 'vinculo', 'motivo', 'elogio']).optional(),
+  busca: z.string().trim().max(100).optional(),
+  /** Histórico: decidida_em do último item da página anterior. */
+  antes: z.string().datetime({ offset: true }).optional(),
+  limite: z.coerce.number().int().min(1).max(500).default(200),
+});
+export type FiltroSugestoes = z.infer<typeof FiltroSugestoes>;
 
 @Injectable()
 export class SugestoesService {
@@ -39,8 +52,18 @@ export class SugestoesService {
     return registrarSugestoes(this.db, itens, mapaTel);
   }
 
-  listar(tipo?: string) {
-    return sugestoes.listarPendentes(this.db, 200, tipo);
+  listar(f: FiltroSugestoes) {
+    return sugestoes.listarSugestoes(this.db, f);
+  }
+
+  async contagem() {
+    const linhas = await sugestoes.contarPorStatus(this.db);
+    const r: Record<string, Record<string, number>> = { pendente: {}, aprovada: {}, rejeitada: {} };
+    for (const l of linhas) {
+      r[l.status] ??= {};
+      (r[l.status] as Record<string, number>)[l.tipo] = l.n;
+    }
+    return r;
   }
 
   async aprovar(id: string, por: string, dados: DadosAprovacao) {
@@ -92,10 +115,52 @@ export class SugestoesService {
             titulo: dados.titulo ?? p.titulo,
             descricao: dados.descricao ?? p.descricao ?? p.evidencia.trecho,
             referencia: p.evidencia.conversa_id ?? null,
-            ocorrido_em: dados.ocorrido_em ?? s.criada_em,
+            // data do ocorrido: a da tela, senão a que o Grok mandou, senão quando a sugestão chegou
+            ocorrido_em: dados.ocorrido_em ?? p.ocorrido_em ?? s.criada_em,
             origem: 'grok',
             sugestao_id: s.id,
             criado_por: por,
+          })
+          .execute();
+        await this.filaSaude.add('recalcular', {
+          empresas: [empresa],
+          usuarios: usuario ? [usuario.id] : [],
+        });
+      } else if (p.tipo === 'elogio') {
+        const empresa = dados.empresa_id ?? s.empresa_id;
+        if (!empresa) throw new BadRequestException({ erro: 'informe_empresa_id' });
+        const tel = p.telefones[0];
+        const usuario =
+          dados.usuario_id !== undefined
+            ? dados.usuario_id
+              ? await trx
+                  .selectFrom('usuarios')
+                  .select('id')
+                  .where('id', '=', dados.usuario_id)
+                  .where('empresa_id', '=', empresa)
+                  .executeTakeFirst()
+              : undefined
+            : tel
+              ? await trx
+                  .selectFrom('usuarios')
+                  .select('id')
+                  .where('telefone', '=', tel)
+                  .where('empresa_id', '=', empresa)
+                  .executeTakeFirst()
+              : undefined;
+        if (dados.usuario_id && !usuario) throw new BadRequestException({ erro: 'usuario_de_outra_empresa' });
+        await trx
+          .insertInto('elogios')
+          .values({
+            empresa_id: empresa,
+            usuario_id: usuario?.id ?? null,
+            tipo: dados.subtipo ?? p.subtipo,
+            canal: 'whatsapp',
+            texto: dados.descricao ?? p.texto,
+            ocorrido_em: dados.ocorrido_em ?? p.ocorrido_em ?? s.criada_em,
+            origem: 'grok',
+            criado_por: por,
+            sugestao_id: s.id,
           })
           .execute();
         await this.filaSaude.add('recalcular', {

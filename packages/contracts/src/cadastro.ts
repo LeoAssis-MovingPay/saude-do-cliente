@@ -29,6 +29,8 @@ export const EmpresaEntrada = z.object({
   responsavel: TextoOpcional(120),
   jira_organizacao: TextoOpcional(200),
   ativo: z.boolean().default(true),
+  /** Empresa da própria MovingPay (teste, homologação, grupos internos). Sem o campo, não muda. */
+  interna: z.boolean().optional(),
 });
 export type EmpresaEntrada = z.infer<typeof EmpresaEntrada>;
 

@@ -278,6 +278,7 @@ export class CadastroService {
         'e.responsavel',
         'e.jira_organizacao',
         'e.ativo',
+        'e.interna',
         (eb) =>
           eb
             .selectFrom('usuarios as u')

@@ -23,7 +23,7 @@ async function fotoDaCarteira(db: Banco, ate: Date) {
       FROM (
         SELECT DISTINCT ON (s.entidade_id) s.score, s.faixa
           FROM saude_snapshots s
-          JOIN empresas e ON e.id = s.entidade_id AND e.ativo AND NOT e.oculta
+          JOIN empresas e ON e.id = s.entidade_id AND e.ativo AND NOT e.oculta AND NOT e.interna
          WHERE s.entidade_tipo = 'empresa' AND s.calculado_em <= ${ate}
            AND s.calculado_em > ${ate}::timestamptz - interval '30 days'
          ORDER BY s.entidade_id, s.calculado_em DESC
@@ -61,12 +61,12 @@ export async function indicadores(db: Banco, dias: number, agora = new Date()) {
                count(*)::int AS total
           FROM empresas e
           LEFT JOIN saude_atual s ON s.entidade_tipo = 'empresa' AND s.entidade_id = e.id
-         WHERE e.ativo AND NOT e.oculta`.execute(db),
+         WHERE e.ativo AND NOT e.oculta AND NOT e.interna`.execute(db),
       sql<{ faixa: string; n: number }>`
         SELECT CASE WHEN s.score IS NULL THEN 'sem_dados' ELSE s.faixa END AS faixa, count(*)::int AS n
           FROM empresas e
           LEFT JOIN saude_atual s ON s.entidade_tipo = 'empresa' AND s.entidade_id = e.id
-         WHERE e.ativo AND NOT e.oculta
+         WHERE e.ativo AND NOT e.oculta AND NOT e.interna
          GROUP BY 1`.execute(db),
       fotoDaCarteira(db, inicio),
       respostaWhatsapp(db, inicio, agora),
@@ -138,6 +138,7 @@ export async function mudancasDeFaixa(db: Banco, dias: number) {
     .innerJoin('empresas as e', 'e.id', 's.entidade_id')
     .select(['e.id', 'e.nome', 's.score', 's.faixa', 's.faixa_anterior', 's.faixa_mudou_em'])
     .where('e.oculta', '=', false)
+    .where('e.interna', '=', false)
     .where('s.entidade_tipo', '=', 'empresa')
     .where('s.faixa_mudou_em', '>=', new Date(Date.now() - dias * DIA))
     .where('s.faixa', '!=', 'sem_dados')
@@ -167,7 +168,7 @@ export async function quemMaisAcionou(db: Banco, dias: number) {
   const r = await sql<{ id: string; nome: string; mensagens: number; tickets: number }>`
     SELECT e.id, e.nome, sum(md.mensagens_cliente)::int AS mensagens, sum(md.tickets_criados)::int AS tickets
       FROM metricas_diarias md
-      JOIN empresas e ON e.id = md.empresa_id AND NOT e.oculta
+      JOIN empresas e ON e.id = md.empresa_id AND NOT e.oculta AND NOT e.interna
      WHERE md.dia >= (now() - ${`${dias} days`}::interval)::date
      GROUP BY e.id, e.nome
     HAVING sum(md.mensagens_cliente) + sum(md.tickets_criados) > 0
@@ -198,7 +199,7 @@ export async function precisamDeAtencao(db: Banco, dias: number, limite = 5) {
              WHERE t.empresa_id = e.id AND t.status IN ('aberto', 'aguardando_cliente'))::int AS tickets_abertos,
            m.resposta_seg
       FROM saude_atual s
-      JOIN empresas e ON e.id = s.entidade_id AND e.ativo AND NOT e.oculta
+      JOIN empresas e ON e.id = s.entidade_id AND e.ativo AND NOT e.oculta AND NOT e.interna
       LEFT JOIN LATERAL (
         SELECT sum(mensagens_cliente) AS mensagens,
                round(sum(soma_primeira_resposta_seg)::numeric / nullif(sum(n_primeira_resposta), 0))::int AS resposta_seg
@@ -245,6 +246,7 @@ export async function destaques(db: Banco, dias: number) {
       .selectFrom('atritos as a')
       .innerJoin('empresas as e', 'e.id', 'a.empresa_id')
       .where('e.oculta', '=', false)
+      .where('e.interna', '=', false)
       .select([
         'a.empresa_id',
         'e.nome',
@@ -292,6 +294,7 @@ export async function destaques(db: Banco, dias: number) {
       .selectFrom('ajustes_manuais as a')
       .innerJoin('empresas as e', 'e.id', 'a.empresa_id')
       .where('e.oculta', '=', false)
+      .where('e.interna', '=', false)
       .select(['a.empresa_id', 'e.nome', 'a.valor', 'a.nota', 'a.criado_por', 'a.criado_em'])
       .where('a.criado_em', '>=', desde)
       .orderBy('a.criado_em', 'desc')

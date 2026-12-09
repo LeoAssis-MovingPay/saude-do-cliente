@@ -3,7 +3,7 @@ import { Sugestao } from '@saude/contracts';
 import { z } from 'zod';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
-import { DadosAprovacao, SugestoesService } from './sugestoes.service';
+import { DadosAprovacao, FiltroSugestoes, SugestoesService } from './sugestoes.service';
 
 const CorpoSugestoes = z
   .union([Sugestao, z.array(Sugestao).max(1000)])
@@ -19,10 +19,18 @@ export class SugestoesController {
     return this.service.registrar(itens);
   }
 
+  /** Pendentes (padrão) ou histórico: ?status=aprovada|rejeitada&tipo=&busca=&antes=&limite= */
   @Get()
   @Escopos('painel:read')
-  listar(@Query('tipo') tipo?: string) {
-    return this.service.listar(tipo);
+  listar(@Query(new ZodPipe(FiltroSugestoes)) f: FiltroSugestoes) {
+    return this.service.listar(f);
+  }
+
+  /** Quantas há por situação e tipo: { pendente: { atrito: 3 }, aprovada: {...}, rejeitada: {...} } */
+  @Get('contagem')
+  @Escopos('painel:read')
+  contagem() {
+    return this.service.contagem();
   }
 
   @Post(':id/aprovar')

@@ -1,9 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Faixa, FaixaSaude, LookupQuery, RespostaLookup } from '@saude/contracts';
-import { type Banco, type SaudeAtual, acoes, painel, saude, vinculos } from '@saude/db';
+import type {
+  Faixa,
+  FaixaSaude,
+  JobRecalcularMetricas,
+  JobRecalcularSaude,
+  LookupQuery,
+  RespostaLookup,
+} from '@saude/contracts';
+import { type Banco, type SaudeAtual, acoes, logs, metricas, painel, saude, vinculos } from '@saude/db';
 import { type ComponenteCalculado, diaLocal, sugerirAcao } from '@saude/score-engine';
+import type { Queue } from 'bullmq';
 import { CONFIG, type Config } from '../../config/config';
-import { BANCO } from '../../infra/infra.module';
+import { BANCO, FILA_METRICAS, FILA_SAUDE } from '../../infra/infra.module';
 
 const VAZIO: RespostaLookup = {
   calculado_em: null,
@@ -18,7 +26,57 @@ export class SaudeService {
   constructor(
     @Inject(BANCO) private readonly db: Banco,
     @Inject(CONFIG) private readonly config: Config,
+    @Inject(FILA_METRICAS) private readonly filaMetricas: Queue<JobRecalcularMetricas>,
+    @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude | Record<string, never>>,
   ) {}
+
+  /** Recalcula a saúde de todos; com dias > 0, refaz antes as métricas diárias do período. */
+  async recalcularTudo(diasMetricas: number, por: string) {
+    let pares = 0;
+    if (diasMetricas > 0) {
+      const lista = await metricas.paresParaReprocessar(this.db, diasMetricas, this.config.FUSO);
+      pares = lista.length;
+      for (let i = 0; i < lista.length; i += 500)
+        await this.filaMetricas.add(
+          'recalcular',
+          { pares: lista.slice(i, i + 500) },
+          {
+            removeOnComplete: 1000,
+            removeOnFail: 5000,
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 2000 },
+          },
+        );
+    }
+    // a saúde de todos (inclusive quem não tem métrica nova: atritos perdem peso com o tempo)
+    await this.filaSaude.add('recalcular-todos', {}, { removeOnComplete: 100, removeOnFail: 500 });
+    await logs.gravar(this.db, [
+      {
+        nivel: 'info',
+        origem: 'painel',
+        mensagem:
+          diasMetricas > 0
+            ? `Recálculo pedido: métricas de ${diasMetricas} dias (${pares} pares) e saúde de todos`
+            : 'Recálculo pedido: saúde de todos',
+        detalhes: { metricas_dias: diasMetricas, pares },
+        enviado_por: por,
+      },
+    ]);
+    return { pares, metricas_dias: diasMetricas, ...(await this.andamentoRecalculo()) };
+  }
+
+  async andamentoRecalculo() {
+    const [m, s] = await Promise.all([
+      this.filaMetricas.getJobCounts('waiting', 'active', 'delayed', 'failed'),
+      this.filaSaude.getJobCounts('waiting', 'active', 'delayed', 'failed'),
+    ]);
+    const faltam = (c: Record<string, number>) => (c.waiting ?? 0) + (c.active ?? 0) + (c.delayed ?? 0);
+    return {
+      metricas_pendentes: faltam(m),
+      saude_pendentes: faltam(s),
+      concluido: faltam(m) + faltam(s) === 0,
+    };
+  }
 
   async lookup(q: LookupQuery): Promise<RespostaLookup> {
     if (q.telefone) {

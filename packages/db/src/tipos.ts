@@ -25,6 +25,8 @@ export interface EmpresasTable {
   oculta: Generated<boolean>;
   oculta_em: Timestamp | null;
   oculta_por: string | null;
+  oculta_motivo: string | null;
+  interna: Generated<boolean>;
 }
 
 export interface UsuariosTable {
@@ -128,6 +130,7 @@ export interface ElogiosTable {
   origem: Generated<'manual' | 'grok'>;
   criado_por: string;
   criado_em: CriadoEm;
+  sugestao_id: string | null;
 }
 
 export interface TpvMensalTable {
@@ -293,7 +296,7 @@ export interface TicketEmpresasTable {
 export interface SugestoesTable {
   id: Generated<string>;
   chave: string;
-  tipo: 'atrito' | 'vinculo' | 'motivo';
+  tipo: 'atrito' | 'vinculo' | 'motivo' | 'elogio';
   status: Generated<'pendente' | 'aprovada' | 'rejeitada'>;
   empresa_id: string | null;
   confianca: number | null;

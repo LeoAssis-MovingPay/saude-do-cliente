@@ -94,3 +94,28 @@ export async function recalcularMetricasDiarias(db: Banco, pares: ParMetrica[], 
       atualizado_em = now()`.execute(db);
   return Number(r.numAffectedRows ?? 0);
 }
+
+/**
+ * Pares (empresa, usuário, dia) a refazer nos últimos N dias: os que têm mensagem ou SUP e também as linhas
+ * que já existem em metricas_diarias. Sem estas, uma linha que perdeu as mensagens (ex.: empresa +
+ * _sem_vinculo depois de um cadastro) não seria revisitada e ficaria com a contagem velha, em dobro.
+ * Usado pelo script reprocessar-metricas e pelo botão "Recalcular saúde".
+ */
+export async function paresParaReprocessar(db: Banco, dias: number, fuso: string): Promise<ParMetrica[]> {
+  // estatísticas em dia: depois de cargas grandes o planejador sem ANALYZE escolhe planos muito lentos
+  await sql`ANALYZE mensagens, atendimentos, tickets, metricas_diarias`.execute(db);
+  const r = await sql<ParMetrica>`
+    SELECT DISTINCT empresa_id, coalesce(usuario_id, ${SEM_VINCULO}) AS usuario_id,
+           (enviada_em AT TIME ZONE ${fuso})::date::text AS dia
+      FROM mensagens
+     WHERE lado = 'cliente' AND empresa_id IS NOT NULL AND enviada_em >= now() - make_interval(days => ${dias})
+    UNION
+    SELECT DISTINCT empresa_id, coalesce(usuario_id, ${SEM_VINCULO}), (criado_em AT TIME ZONE ${fuso})::date::text
+      FROM tickets
+     WHERE empresa_id IS NOT NULL AND area = 'suporte' AND criado_em >= now() - make_interval(days => ${dias})
+    UNION
+    SELECT empresa_id, usuario_id, dia::text
+      FROM metricas_diarias
+     WHERE dia >= (now() - make_interval(days => ${dias}))::date`.execute(db);
+  return r.rows;
+}
