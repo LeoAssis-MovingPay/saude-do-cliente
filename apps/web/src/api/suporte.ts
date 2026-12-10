@@ -1,0 +1,317 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from './cliente';
+
+export type StatusDemanda =
+  | 'triagem'
+  | 'sem_dono'
+  | 'em_andamento'
+  | 'aguardando_cliente'
+  | 'aguardando_dev'
+  | 'concluida'
+  | 'descartada';
+export type PrioridadeDemanda = 'critica' | 'alta' | 'media' | 'baixa';
+export type OrigemDemanda = 'manual' | 'slack' | 'whatsapp' | 'jira';
+
+export const ROTULO_STATUS: Record<StatusDemanda, string> = {
+  triagem: 'Triagem',
+  sem_dono: 'Sem dono',
+  em_andamento: 'Em andamento',
+  aguardando_cliente: 'Aguardando cliente',
+  aguardando_dev: 'Aguardando dev',
+  concluida: 'Concluída',
+  descartada: 'Descartada',
+};
+export const ROTULO_PRIORIDADE: Record<PrioridadeDemanda, string> = {
+  critica: 'Crítica',
+  alta: 'Alta',
+  media: 'Média',
+  baixa: 'Baixa',
+};
+export const ROTULO_ORIGEM: Record<OrigemDemanda, string> = {
+  manual: 'Painel',
+  slack: 'Slack',
+  whatsapp: 'WhatsApp',
+  jira: 'Jira',
+};
+
+export interface DemandaResumo {
+  id: string;
+  titulo: string;
+  origem: OrigemDemanda;
+  origem_link: string | null;
+  status: StatusDemanda;
+  prioridade: PrioridadeDemanda;
+  empresa_id: string | null;
+  empresa_nome: string | null;
+  solicitante: string | null;
+  dono_id: string | null;
+  dono_nome: string | null;
+  dono_foto: string | null;
+  ticket_chave: string | null;
+  prazo_em: string | null;
+  criado_em: string;
+  status_desde: string;
+  concluida_em: string | null;
+  bloqueada: boolean;
+}
+
+export interface EventoDemanda {
+  id: string;
+  tipo: 'criada' | 'status' | 'dono' | 'comentario' | 'campo' | 'impedimento';
+  texto: string;
+  autor: string | null;
+  criado_em: string;
+}
+
+export interface DemandaDetalhe extends DemandaResumo {
+  descricao: string | null;
+  origem_ref: string | null;
+  criado_por: string | null;
+  atualizado_em: string;
+  empresa_score: number | null;
+  empresa_faixa: 'risco' | 'atencao' | 'saudavel' | 'sem_dados' | null;
+  eventos: EventoDemanda[];
+  impedimentos: {
+    id: string;
+    titulo: string;
+    tipo: TipoImpedimento;
+    recurso: string | null;
+    status: StatusImpedimento;
+    criado_em: string;
+    resolvido_em: string | null;
+  }[];
+}
+
+export type TipoImpedimento =
+  | 'acesso'
+  | 'infraestrutura'
+  | 'ferramenta'
+  | 'dependencia'
+  | 'processo'
+  | 'outro';
+export type StatusImpedimento = 'aberto' | 'escalado' | 'resolvido';
+export const ROTULO_TIPO_IMPEDIMENTO: Record<TipoImpedimento, string> = {
+  acesso: 'Acesso',
+  infraestrutura: 'Infraestrutura',
+  ferramenta: 'Ferramenta',
+  dependencia: 'Dependência de time',
+  processo: 'Processo',
+  outro: 'Outro',
+};
+export const ROTULO_STATUS_IMPEDIMENTO: Record<StatusImpedimento, string> = {
+  aberto: 'Aberto',
+  escalado: 'Escalado',
+  resolvido: 'Resolvido',
+};
+
+export interface Impedimento {
+  id: string;
+  titulo: string;
+  descricao: string | null;
+  tipo: TipoImpedimento;
+  recurso: string | null;
+  alcance: 'pessoa' | 'time';
+  responsavel: string | null;
+  status: StatusImpedimento;
+  reportado_por: string | null;
+  origem: 'manual' | 'slack';
+  origem_link: string | null;
+  resolucao: string | null;
+  criado_em: string;
+  escalado_em: string | null;
+  resolvido_em: string | null;
+  horas_parado: number;
+  demandas: { id: string; titulo: string; status: StatusDemanda; empresa_nome: string | null }[];
+}
+
+export interface IndicadoresImpedimentos {
+  abertos: number;
+  escalados: number;
+  ultimos_30d: number;
+  horas_30d: number;
+  demandas_travadas: number;
+  empresas_afetadas: number;
+}
+export interface Recorrencia {
+  recurso: string;
+  tipo: TipoImpedimento;
+  vezes: number;
+  horas: number;
+  demandas: number;
+  ultimo: string;
+}
+
+export interface ResumoSuporte {
+  triagem: number;
+  sem_dono: number;
+  minhas: number;
+  bloqueadas: number;
+  impedimentos_abertos: number;
+}
+export interface MembroEquipe {
+  id: string;
+  nome: string;
+  foto: string | null;
+}
+
+export const useResumoSuporte = () =>
+  useQuery({
+    queryKey: ['suporte', 'resumo'],
+    queryFn: () => api<ResumoSuporte>('/suporte/resumo'),
+    refetchInterval: 60_000,
+  });
+
+export const useEquipe = () =>
+  useQuery({
+    queryKey: ['suporte', 'equipe'],
+    queryFn: () => api<MembroEquipe[]>('/suporte/equipe'),
+    staleTime: 5 * 60_000,
+  });
+
+export interface FiltroDemandas {
+  status?: StatusDemanda[];
+  dono?: string;
+  q?: string;
+}
+
+export const useDemandas = (f: FiltroDemandas) =>
+  useQuery({
+    queryKey: ['suporte', 'demandas', f],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (f.status?.length) p.set('status', f.status.join(','));
+      if (f.dono) p.set('dono', f.dono);
+      if (f.q) p.set('q', f.q);
+      return api<DemandaResumo[]>(`/suporte/demandas?${p}`);
+    },
+    placeholderData: (a) => a,
+    refetchInterval: 30_000,
+  });
+
+export const useDemanda = (id: string) =>
+  useQuery({
+    queryKey: ['suporte', 'demanda', id],
+    queryFn: () => api<DemandaDetalhe>(`/suporte/demandas/${encodeURIComponent(id)}`),
+  });
+
+/** Toda escrita do Suporte relê tudo do Suporte (fila, contadores, detalhe, impedimentos). */
+function useEscritaSuporte<V, R = unknown>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['suporte'] }),
+  });
+}
+
+export interface DadosDemanda {
+  titulo?: string;
+  descricao?: string | null;
+  status?: StatusDemanda;
+  prioridade?: PrioridadeDemanda;
+  empresa_id?: string | null;
+  dono_id?: string | null;
+  ticket_chave?: string | null;
+  prazo_em?: string | null;
+  solicitante?: string | null;
+  origem_link?: string | null;
+}
+
+export const useCriarDemanda = () =>
+  useEscritaSuporte((d: DadosDemanda & { titulo: string }) =>
+    api<DemandaResumo>('/suporte/demandas', { method: 'POST', body: JSON.stringify(d) }),
+  );
+
+export const useAtualizarDemanda = () =>
+  useEscritaSuporte(({ id, ...d }: DadosDemanda & { id: string }) =>
+    api<DemandaResumo>(`/suporte/demandas/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(d),
+    }),
+  );
+
+export const useComentar = () =>
+  useEscritaSuporte(({ id, texto }: { id: string; texto: string }) =>
+    api(`/suporte/demandas/${encodeURIComponent(id)}/comentarios`, {
+      method: 'POST',
+      body: JSON.stringify({ texto }),
+    }),
+  );
+
+export const useImpedimentos = (status: 'abertos' | 'resolvidos' | 'todos') =>
+  useQuery({
+    queryKey: ['suporte', 'impedimentos', status],
+    queryFn: () => api<Impedimento[]>(`/suporte/impedimentos?status=${status}`),
+    refetchInterval: 60_000,
+  });
+
+export const useIndicadoresImpedimentos = () =>
+  useQuery({
+    queryKey: ['suporte', 'impedimentos', 'indicadores'],
+    queryFn: () => api<IndicadoresImpedimentos>('/suporte/impedimentos/indicadores'),
+    refetchInterval: 60_000,
+  });
+
+export const useRecorrencia = () =>
+  useQuery({
+    queryKey: ['suporte', 'impedimentos', 'recorrencia'],
+    queryFn: () => api<Recorrencia[]>('/suporte/impedimentos/recorrencia'),
+  });
+
+export interface DadosImpedimento {
+  titulo: string;
+  descricao?: string | null;
+  tipo: TipoImpedimento;
+  recurso?: string | null;
+  alcance: 'pessoa' | 'time';
+  responsavel?: string | null;
+  demanda_ids?: string[];
+}
+
+export const useCriarImpedimento = () =>
+  useEscritaSuporte((d: DadosImpedimento) =>
+    api<Impedimento>('/suporte/impedimentos', { method: 'POST', body: JSON.stringify(d) }),
+  );
+
+export const useAtualizarImpedimento = () =>
+  useEscritaSuporte(
+    ({
+      id,
+      ...d
+    }: { id: string; status?: StatusImpedimento; resolucao?: string | null; responsavel?: string | null }) =>
+      api(`/suporte/impedimentos/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(d) }),
+  );
+
+export const useVincularImpedimento = () =>
+  useEscritaSuporte(({ id, demanda_id }: { id: string; demanda_id: string }) =>
+    api(`/suporte/impedimentos/${encodeURIComponent(id)}/demandas`, {
+      method: 'POST',
+      body: JSON.stringify({ demanda_id }),
+    }),
+  );
+
+export const useDesvincularImpedimento = () =>
+  useEscritaSuporte(({ id, demanda_id }: { id: string; demanda_id: string }) =>
+    api(`/suporte/impedimentos/${encodeURIComponent(id)}/demandas/${encodeURIComponent(demanda_id)}`, {
+      method: 'DELETE',
+    }),
+  );
+
+// ---------- envelhecimento ----------
+
+/** Quanto tempo desde a data, em texto curto ("3 h", "2 d"). */
+export function idade(iso: string, ate: Date = new Date()): string {
+  const min = Math.max(0, (ate.getTime() - new Date(iso).getTime()) / 60_000);
+  if (min < 60) return `${Math.round(min)} min`;
+  const h = min / 60;
+  if (h < 24) return `${Math.round(h)} h`;
+  return `${Math.floor(h / 24)} d`;
+}
+
+/**
+ * Cor da idade do card: até 1 dia ok, até 3 dias atenção, depois risco.
+ * (Primeira versão de SLA informal; quando houver prazos por tipo, sai daqui para as Regras.)
+ */
+export function tomIdade(iso: string): 'ok' | 'atencao' | 'risco' {
+  const h = (Date.now() - new Date(iso).getTime()) / 3_600_000;
+  return h <= 24 ? 'ok' : h <= 72 ? 'atencao' : 'risco';
+}

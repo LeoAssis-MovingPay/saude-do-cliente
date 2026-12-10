@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { EVENTO_SESSAO, ErroApi } from '../api/cliente';
 import { useVisaoGeral } from '../api/consultas';
 import { type Eu, useAdmin, useEu, useSair } from '../api/conta';
+import { useResumoSuporte } from '../api/suporte';
 import { DefinirSenha } from '../paginas/DefinirSenha';
 import { Login, TrocarSenhaObrigatoria } from '../paginas/Login';
 import { Avatar } from './Avatar';
@@ -114,8 +115,103 @@ function ContaNoMenu({ eu }: { eu: Eu }) {
   );
 }
 
-function Painel({ eu }: { eu: Eu }) {
+/** Saúde (como está cada cliente) ⇄ Suporte (o que o time precisa fazer agora). Mesma base, outra lente. */
+function TrocaModo({ suporte }: { suporte: boolean }) {
+  return (
+    <div className="troca-modo" role="group" aria-label="Modo do painel">
+      <Link to="/" aria-current={!suporte ? 'page' : undefined} className={!suporte ? 'ativo' : ''}>
+        <Icone nome="pulso" tamanho={16} />
+        Saúde
+      </Link>
+      <Link to="/suporte" aria-current={suporte ? 'page' : undefined} className={suporte ? 'ativo' : ''}>
+        <Icone nome="suporte" tamanho={16} />
+        Suporte
+      </Link>
+    </div>
+  );
+}
+
+function MenuSaude({ admin }: { admin: boolean }) {
   const { data } = useVisaoGeral();
+  return (
+    <>
+      <span className="nav-secao">Monitoramento</span>
+      <Item para="/" icone="inicio" fim>
+        Visão geral
+      </Item>
+      <Item para="/empresas" icone="empresas">
+        Empresas
+      </Item>
+      <Item para="/usuarios" icone="usuarios">
+        Usuários
+      </Item>
+      <Item para="/tickets" icone="ticket">
+        Tickets
+      </Item>
+      <span className="nav-secao">Entrada de dados</span>
+      <Item para="/sugestoes" icone="grok">
+        Sugestões do Grok
+        {!!data?.sugestoes_pendentes && <span className="contador">{data.sugestoes_pendentes}</span>}
+      </Item>
+      {admin && (
+        <Item para="/lancar" icone="lancar">
+          Lançar manualmente
+        </Item>
+      )}
+      <Item para="/entrada" icone="entrada">
+        Entrada de clientes
+        {!!data?.pendencias_entrada && <span className="contador">{data.pendencias_entrada}</span>}
+      </Item>
+      <Item para="/cadastro" icone="cadastro">
+        Cadastro
+      </Item>
+      <span className="nav-secao">Administração</span>
+      <Item para="/tpv" icone="tpv">
+        Níveis de TPV
+      </Item>
+      {admin && (
+        <Item para="/gerencia" icone="usuarios">
+          Contas do painel
+        </Item>
+      )}
+      <span className="nav-secao">Ajuda</span>
+      <Item para="/sobre" icone="ajuda">
+        Como o score funciona
+      </Item>
+    </>
+  );
+}
+
+function MenuSuporte() {
+  const { data } = useResumoSuporte();
+  return (
+    <>
+      <span className="nav-secao">Trabalho</span>
+      <Item para="/suporte" icone="fila" fim>
+        Fila
+        {!!data?.sem_dono && (
+          <span className="contador" title="Demandas sem dono">
+            {data.sem_dono}
+          </span>
+        )}
+      </Item>
+      <Item para="/suporte/triagem" icone="triagem">
+        Triagem
+        {!!data?.triagem && <span className="contador">{data.triagem}</span>}
+      </Item>
+      <Item para="/suporte/impedimentos" icone="impedimento">
+        Impedimentos
+        {!!data?.impedimentos_abertos && (
+          <span className="contador contador-risco">{data.impedimentos_abertos}</span>
+        )}
+      </Item>
+    </>
+  );
+}
+
+function Painel({ eu }: { eu: Eu }) {
+  const local = useLocation();
+  const suporte = local.pathname === '/suporte' || local.pathname.startsWith('/suporte/');
   const admin = eu.papel === 'admin';
   return (
     <div className="app">
@@ -127,49 +223,8 @@ function Painel({ eu }: { eu: Eu }) {
             <div style={{ fontSize: 12, color: '#98a2b3' }}>Suporte · MovingPay</div>
           </div>
         </div>
-        <span className="nav-secao">Monitoramento</span>
-        <Item para="/" icone="inicio" fim>
-          Visão geral
-        </Item>
-        <Item para="/empresas" icone="empresas">
-          Empresas
-        </Item>
-        <Item para="/usuarios" icone="usuarios">
-          Usuários
-        </Item>
-        <Item para="/tickets" icone="ticket">
-          Tickets
-        </Item>
-        <span className="nav-secao">Entrada de dados</span>
-        <Item para="/sugestoes" icone="grok">
-          Sugestões do Grok
-          {!!data?.sugestoes_pendentes && <span className="contador">{data.sugestoes_pendentes}</span>}
-        </Item>
-        {admin && (
-          <Item para="/lancar" icone="lancar">
-            Lançar manualmente
-          </Item>
-        )}
-        <Item para="/entrada" icone="entrada">
-          Entrada de clientes
-          {!!data?.pendencias_entrada && <span className="contador">{data.pendencias_entrada}</span>}
-        </Item>
-        <Item para="/cadastro" icone="cadastro">
-          Cadastro
-        </Item>
-        <span className="nav-secao">Administração</span>
-        <Item para="/tpv" icone="tpv">
-          Níveis de TPV
-        </Item>
-        {admin && (
-          <Item para="/gerencia" icone="usuarios">
-            Contas do painel
-          </Item>
-        )}
-        <span className="nav-secao">Ajuda</span>
-        <Item para="/sobre" icone="ajuda">
-          Como o score funciona
-        </Item>
+        <TrocaModo suporte={suporte} />
+        {suporte ? <MenuSuporte /> : <MenuSaude admin={admin} />}
         <div className="nav-rodape">
           <Integracoes />
         </div>

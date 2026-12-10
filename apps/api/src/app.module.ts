@@ -22,6 +22,8 @@ import { SaudeService } from './modulos/saude/saude.service';
 import { SistemaController } from './modulos/sistema/sistema.controller';
 import { SugestoesController } from './modulos/sugestoes/sugestoes.controller';
 import { SugestoesService } from './modulos/sugestoes/sugestoes.service';
+import { SuporteController } from './modulos/suporte/suporte.controller';
+import { SuporteService } from './modulos/suporte/suporte.service';
 import { SyncController } from './modulos/sync/sync.controller';
 import { TpvController } from './modulos/tpv/tpv.controller';
 import { TpvService } from './modulos/tpv/tpv.service';
@@ -48,6 +50,7 @@ import { TpvService } from './modulos/tpv/tpv.service';
     AuthController,
     ContasController,
     LogsController,
+    SuporteController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: GuardaTokens },
@@ -61,6 +64,7 @@ import { TpvService } from './modulos/tpv/tpv.service';
     TpvService,
     ContasService,
     EmailService,
+    SuporteService,
   ],
 })
 export class AppModule {}

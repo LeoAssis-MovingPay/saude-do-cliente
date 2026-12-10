@@ -2,10 +2,13 @@ import { createHash, randomBytes } from 'node:crypto';
 
 export const COOKIE_SESSAO = 'saude_sessao';
 
-/** O que cada papel pode fazer. 'usuario' só vê; 'admin' altera dados e gerencia contas. */
+/**
+ * O que cada papel pode fazer. 'usuario' só vê os dados da saúde; 'admin' altera dados e gerencia contas.
+ * suporte:write é de todo o time: no modo Suporte cada analista cria e move as próprias demandas.
+ */
 export const ESCOPOS_DO_PAPEL: Record<'usuario' | 'admin', string[]> = {
-  usuario: ['painel:read', 'saude:read'],
-  admin: ['painel:read', 'saude:read', 'painel:write', 'cadastro:write', 'contas:admin'],
+  usuario: ['painel:read', 'saude:read', 'suporte:write'],
+  admin: ['painel:read', 'saude:read', 'painel:write', 'cadastro:write', 'contas:admin', 'suporte:write'],
 };
 
 export const novoToken = () => randomBytes(32).toString('base64url');

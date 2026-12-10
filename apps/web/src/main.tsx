@@ -19,6 +19,10 @@ import { Tpv } from './paginas/Tpv';
 import { Usuario } from './paginas/Usuario';
 import { Usuarios } from './paginas/Usuarios';
 import { VisaoGeral } from './paginas/VisaoGeral';
+import { Demanda } from './paginas/suporte/Demanda';
+import { Fila } from './paginas/suporte/Fila';
+import { Impedimentos } from './paginas/suporte/Impedimentos';
+import { Triagem } from './paginas/suporte/Triagem';
 import './estilos/global.css';
 
 const consultas = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
@@ -79,6 +83,11 @@ const rotas = createBrowserRouter([
       { path: '/logs', element: <Logs /> },
       { path: '/logs/:fonte', element: <SaudeFonte /> },
       { path: '/sobre', element: <Sobre /> },
+      // modo Suporte (o menu troca quando a rota começa com /suporte)
+      { path: '/suporte', element: <Fila /> },
+      { path: '/suporte/triagem', element: <Triagem /> },
+      { path: '/suporte/demandas/:id', element: <Demanda /> },
+      { path: '/suporte/impedimentos', element: <Impedimentos /> },
       { path: '/conta', element: <MinhaConta /> },
       // o Layout mostra a tela de criar/trocar senha antes do login
       { path: '/definir-senha', element: null },

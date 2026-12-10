@@ -12,6 +12,7 @@ export * from './lancamentos';
 export * from './tpv';
 export * from './contas';
 export * from './logs';
+export * from './suporte';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {
@@ -39,5 +40,7 @@ export type Escopo =
   | 'cadastro:write'
   | 'painel:read'
   | 'painel:write'
+  /** Modo Suporte: criar e mexer em demandas e impedimentos (todo o time, não só admin). */
+  | 'suporte:write'
   /** Gerência de contas do painel (só admin). */
   | 'contas:admin';

@@ -416,6 +416,72 @@ export interface RelatoriosSemanaisTable {
   gerado_em: AtualizadoEm;
 }
 
+export type StatusDemanda =
+  | 'triagem'
+  | 'sem_dono'
+  | 'em_andamento'
+  | 'aguardando_cliente'
+  | 'aguardando_dev'
+  | 'concluida'
+  | 'descartada';
+export type PrioridadeDemanda = 'critica' | 'alta' | 'media' | 'baixa';
+
+export interface DemandasTable {
+  id: Generated<string>;
+  titulo: string;
+  descricao: string | null;
+  origem: Generated<'manual' | 'slack' | 'whatsapp' | 'jira'>;
+  origem_ref: string | null;
+  origem_link: string | null;
+  status: Generated<StatusDemanda>;
+  prioridade: Generated<PrioridadeDemanda>;
+  empresa_id: string | null;
+  solicitante: string | null;
+  dono_id: string | null;
+  ticket_chave: string | null;
+  prazo_em: Timestamp | null;
+  criado_por: string | null;
+  criado_em: CriadoEm;
+  atualizado_em: AtualizadoEm;
+  status_desde: ColumnType<Date, Date | string | undefined, Date | string>;
+  concluida_em: Timestamp | null;
+}
+
+export interface DemandaEventosTable {
+  id: Generated<string>;
+  demanda_id: string;
+  tipo: 'criada' | 'status' | 'dono' | 'comentario' | 'campo' | 'impedimento';
+  texto: string;
+  autor: string | null;
+  criado_em: CriadoEm;
+}
+
+export interface ImpedimentosTable {
+  id: Generated<string>;
+  titulo: string;
+  descricao: string | null;
+  tipo: Generated<'acesso' | 'infraestrutura' | 'ferramenta' | 'dependencia' | 'processo' | 'outro'>;
+  recurso: string | null;
+  alcance: Generated<'pessoa' | 'time'>;
+  responsavel: string | null;
+  status: Generated<'aberto' | 'escalado' | 'resolvido'>;
+  reportado_por: string | null;
+  origem: Generated<'manual' | 'slack'>;
+  origem_ref: string | null;
+  origem_link: string | null;
+  resolucao: string | null;
+  criado_em: CriadoEm;
+  escalado_em: Timestamp | null;
+  resolvido_em: Timestamp | null;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface DemandaImpedimentosTable {
+  demanda_id: string;
+  impedimento_id: string;
+  criado_em: CriadoEm;
+}
+
 export interface DB {
   empresas: EmpresasTable;
   usuarios: UsuariosTable;
@@ -452,6 +518,10 @@ export interface DB {
   saude_atual: SaudeAtualTable;
   acoes: AcoesTable;
   relatorios_semanais: RelatoriosSemanaisTable;
+  demandas: DemandasTable;
+  demanda_eventos: DemandaEventosTable;
+  impedimentos: ImpedimentosTable;
+  demanda_impedimentos: DemandaImpedimentosTable;
 }
 
 export type Empresa = Selectable<EmpresasTable>;

@@ -70,6 +70,28 @@ const CAMINHOS = {
   ),
   mensagem: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />,
   pulso: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+  fila: (
+    <>
+      <rect x="3" y="4" width="5" height="16" rx="1.5" />
+      <rect x="10" y="4" width="5" height="11" rx="1.5" />
+      <rect x="17" y="4" width="4" height="7" rx="1.5" />
+    </>
+  ),
+  triagem: <path d="M3 5h18l-7 8v6l-4 2v-8z" />,
+  impedimento: (
+    <>
+      <rect x="2" y="7" width="20" height="6" rx="1.5" />
+      <path d="M6 7l-3 6M11 7l-3 6M16 7l-3 6M21 7l-3 6M5 13v7M19 13v7" />
+    </>
+  ),
+  suporte: (
+    <>
+      <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+      <rect x="3" y="13" width="4" height="6" rx="1.5" />
+      <rect x="17" y="13" width="4" height="6" rx="1.5" />
+      <path d="M19 19a3 3 0 0 1-3 3h-3" />
+    </>
+  ),
 } as const;
 
 export type NomeIcone = keyof typeof CAMINHOS;
