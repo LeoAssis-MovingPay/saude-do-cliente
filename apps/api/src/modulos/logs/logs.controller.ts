@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
-import { EntradaLogs, LogsQuery } from '@saude/contracts';
+import { EntradaLogs, LogsQuery, ResumoLogsQuery } from '@saude/contracts';
 import { type Banco, logs } from '@saude/db';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
@@ -32,7 +32,7 @@ export class LogsController {
 
   @Get('resumo')
   @Escopos('painel:read')
-  resumo() {
-    return logs.resumo(this.db);
+  resumo(@Query(new ZodPipe(ResumoLogsQuery)) q: ResumoLogsQuery) {
+    return logs.resumo(this.db, q.painel);
   }
 }

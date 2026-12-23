@@ -6,6 +6,7 @@ import {
   faseDsmm,
   nivelMassa,
   normalizarAssunto,
+  painelDaOrigem,
   rascunhoDsmm,
 } from './index';
 
@@ -52,6 +53,13 @@ describe('DSMM', () => {
     expect(faseDsmm('Concluído', 'done')).toBe('concluida');
     expect(faseDsmm('Concluído', 'done', 'Não será feito')).toBe('encerrada');
   });
+});
+
+it('cada log vai para a tela do seu modo', () => {
+  expect(['grok.demandas', 'suporte.dsmm', 'Suporte'].map(painelDaOrigem)).toEqual(Array(3).fill('suporte'));
+  expect(['grok.whatsapp', 'grok.jira', 'grok', 'suportex'].map(painelDaOrigem)).toEqual(
+    Array(4).fill('saude'),
+  );
 });
 
 describe('assunto e problema em massa', () => {

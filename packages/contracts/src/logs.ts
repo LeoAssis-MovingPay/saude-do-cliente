@@ -26,7 +26,26 @@ export const EntradaLogs = z.preprocess(
 );
 export type EntradaLogs = z.infer<typeof EntradaLogs>;
 
+/** Cada modo do painel tem a sua tela de logs. */
+export const PainelLogs = z.enum(['saude', 'suporte']);
+export type PainelLogs = z.infer<typeof PainelLogs>;
+
+/**
+ * Origens das rotinas do modo Suporte ("grok.demandas" vale também para "grok.demandas.x").
+ * Todo o resto aparece nos logs da Saúde.
+ */
+export const ORIGENS_SUPORTE = ['grok.demandas', 'grok.suporte', 'suporte'] as const;
+export function painelDaOrigem(origem: string): PainelLogs {
+  const o = origem.trim().toLowerCase();
+  return ORIGENS_SUPORTE.some((p) => o === p || o.startsWith(`${p}.`)) ? 'suporte' : 'saude';
+}
+
+export const ResumoLogsQuery = z.object({ painel: PainelLogs.optional() });
+export type ResumoLogsQuery = z.infer<typeof ResumoLogsQuery>;
+
 export const LogsQuery = z.object({
+  /** sem ele, vem tudo */
+  painel: PainelLogs.optional(),
   nivel: NivelLog.optional(),
   origem: z.string().trim().max(40).optional(),
   q: z.string().trim().max(200).optional(),

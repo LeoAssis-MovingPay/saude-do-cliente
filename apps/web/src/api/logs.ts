@@ -27,28 +27,31 @@ export interface Integracao {
   ultimo: string | null;
 }
 
-export const useIntegracoes = () =>
+/** Cada modo tem os seus logs e as suas luzes: fontes de dados na Saúde, rotinas no Suporte. */
+export type PainelLogs = 'saude' | 'suporte';
+
+export const useIntegracoes = (painel: PainelLogs) =>
   useQuery({
-    queryKey: ['integracoes'],
-    queryFn: () => api<Integracao[]>('/painel/integracoes'),
-    refetchInterval: 5 * 60_000,
+    queryKey: ['integracoes', painel],
+    queryFn: () => api<Integracao[]>(painel === 'suporte' ? '/suporte/rotinas' : '/painel/integracoes'),
+    refetchInterval: painel === 'suporte' ? 60_000 : 5 * 60_000,
   });
 
-export const useResumoLogs = () =>
+export const useResumoLogs = (painel: PainelLogs) =>
   useQuery({
-    queryKey: ['logs', 'resumo'],
-    queryFn: () => api<ResumoLogs>('/logs/resumo'),
+    queryKey: ['logs', 'resumo', painel],
+    queryFn: () => api<ResumoLogs>(`/logs/resumo?painel=${painel}`),
     refetchInterval: 60_000,
   });
 
 const POR_PAGINA = 100;
 
-export function useLogs(f: { nivel?: string; origem?: string; q?: string }) {
+export function useLogs(f: { painel: PainelLogs; nivel?: string; origem?: string; q?: string }) {
   return useInfiniteQuery({
     queryKey: ['logs', 'lista', f],
     initialPageParam: '',
     queryFn: ({ pageParam }) => {
-      const p = new URLSearchParams({ limite: String(POR_PAGINA) });
+      const p = new URLSearchParams({ limite: String(POR_PAGINA), painel: f.painel });
       if (f.nivel) p.set('nivel', f.nivel);
       if (f.origem) p.set('origem', f.origem);
       if (f.q) p.set('q', f.q);

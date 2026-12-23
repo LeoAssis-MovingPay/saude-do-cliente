@@ -55,7 +55,7 @@ if ! docker build --quiet --target verifica -t saude-clientes-verifica . >/dev/n
 fi
 
 log "backup do banco..."
-"$DIR/infra/servidor/backup.sh"
+bash "$DIR/infra/servidor/backup.sh" # com bash: funciona mesmo se o commit perder a permissão de execução
 
 log "subindo imagens novas..."
 if ! "${COMPOSE[@]}" up -d --build --remove-orphans; then

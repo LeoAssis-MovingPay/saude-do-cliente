@@ -1,4 +1,5 @@
-import { sql } from 'kysely';
+import { ORIGENS_SUPORTE, type PainelLogs } from '@saude/contracts';
+import { type RawBuilder, sql } from 'kysely';
 import type { Banco } from '../conexao';
 
 export type NivelLog = 'info' | 'aviso' | 'erro';
@@ -41,7 +42,17 @@ export async function gravar(db: Banco, itens: LogNovo[]) {
   return itens.length;
 }
 
+/** Mesma regra de `painelDaOrigem`, em SQL. */
+function doPainel(painel: PainelLogs): RawBuilder<boolean> {
+  const suporte = sql<boolean>`(${sql.join(
+    ORIGENS_SUPORTE.map((o) => sql`origem = ${o} or starts_with(origem, ${`${o}.`})`),
+    sql` or `,
+  )})`;
+  return painel === 'suporte' ? suporte : sql<boolean>`not ${suporte}`;
+}
+
 export interface FiltroLogs {
+  painel?: PainelLogs;
   nivel?: NivelLog;
   origem?: string;
   q?: string;
@@ -54,6 +65,7 @@ export async function listar(db: Banco, f: FiltroLogs) {
   return db
     .selectFrom('logs')
     .select(['id', 'nivel', 'origem', 'mensagem', 'detalhes', 'enviado_por', 'ocorrido_em', 'recebido_em'])
+    .$if(!!f.painel, (q) => q.where(doPainel(f.painel as PainelLogs)))
     .$if(!!f.nivel, (q) => q.where('nivel', '=', f.nivel as NivelLog))
     .$if(!!f.origem, (q) => q.where('origem', '=', (f.origem as string).toLowerCase()))
     .$if(!!f.q, (q) =>
@@ -68,7 +80,7 @@ export async function listar(db: Banco, f: FiltroLogs) {
 }
 
 /** Resumo por origem (últimos 7 dias) para os filtros, e erros nas últimas 24 h para o contador do menu. */
-export async function resumo(db: Banco) {
+export async function resumo(db: Banco, painel?: PainelLogs) {
   const origens = await db
     .selectFrom('logs')
     .select([
@@ -78,6 +90,7 @@ export async function resumo(db: Banco) {
       sql<Date>`max(ocorrido_em)`.as('ultimo'),
     ])
     .where('ocorrido_em', '>', sql<Date>`now() - interval '7 days'`)
+    .$if(!!painel, (q) => q.where(doPainel(painel as PainelLogs)))
     .groupBy('origem')
     .orderBy('origem')
     .execute();
@@ -86,6 +99,18 @@ export async function resumo(db: Banco) {
     .select(sql<number>`count(*)::int`.as('n'))
     .where('nivel', '=', 'erro')
     .where('ocorrido_em', '>', sql<Date>`now() - interval '24 hours'`)
+    .$if(!!painel, (q) => q.where(doPainel(painel as PainelLogs)))
     .executeTakeFirstOrThrow();
   return { origens, erros_24h: r.n };
+}
+
+/** Último registro de uma origem: diz se a última rodada da rotina deu certo. */
+export async function ultimoDe(db: Banco, origem: string) {
+  return db
+    .selectFrom('logs')
+    .select(['nivel', 'mensagem', 'ocorrido_em'])
+    .where('origem', '=', origem)
+    .orderBy('id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
 }

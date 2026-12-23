@@ -2,7 +2,14 @@ import { Fragment, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAndamentoRecalculo, useRecalcularSaude } from '../api/consultas';
 import { useAdmin } from '../api/conta';
-import { type LinhaLog, type NivelLog, useIntegracoes, useLogs, useResumoLogs } from '../api/logs';
+import {
+  type LinhaLog,
+  type NivelLog,
+  type PainelLogs,
+  useIntegracoes,
+  useLogs,
+  useResumoLogs,
+} from '../api/logs';
 import { Carregando, Falha } from '../componentes/Estado';
 import { quandoCurto } from '../componentes/Integracoes';
 
@@ -25,10 +32,12 @@ const hora = (iso: string) =>
   });
 
 /**
- * Logs: o que roda em volta do painel (Grok, envios de WhatsApp/Jira/TPV, servidor) e o que deu erro.
+ * Logs: o que roda em volta do painel e o que deu erro. Cada modo tem a sua tela: a Saúde mostra os envios de
+ * WhatsApp/Jira/TPV e o servidor; o Suporte, só as rotinas dele (demandas e DSMM).
  * No topo, a situação de cada fonte (as mesmas luzes do rodapé, com o motivo por extenso).
  */
-export function Logs() {
+export function Logs({ painel }: { painel: PainelLogs }) {
+  const suporte = painel === 'suporte';
   const [params, setParams] = useSearchParams();
   const nivel = (params.get('nivel') ?? '') as '' | NivelLog;
   const origem = params.get('origem') ?? '';
@@ -51,9 +60,14 @@ export function Logs() {
     return () => clearTimeout(t);
   }, [busca]);
 
-  const integracoes = useIntegracoes();
-  const resumo = useResumoLogs();
-  const lista = useLogs({ nivel: nivel || undefined, origem: origem || undefined, q: qUrl || undefined });
+  const integracoes = useIntegracoes(painel);
+  const resumo = useResumoLogs(painel);
+  const lista = useLogs({
+    painel,
+    nivel: nivel || undefined,
+    origem: origem || undefined,
+    q: qUrl || undefined,
+  });
   const linhas: LinhaLog[] = lista.data?.pages.flat() ?? [];
 
   return (
@@ -61,12 +75,13 @@ export function Logs() {
       <header className="linha entre" style={{ alignItems: 'flex-end' }}>
         <div>
           <span className="suave" style={{ fontSize: 13 }}>
-            Atualiza sozinho a cada 30 s · guarda 90 dias
+            {suporte ? 'Suporte · atualiza' : 'Atualiza'} sozinho a cada 30 s · guarda 90 dias
           </span>
           <h1>Logs</h1>
           <p className="suave" style={{ margin: '4px 0 0', maxWidth: 760 }}>
-            O que o Grok e as rotinas em volta do painel rodaram, e o que deu erro. Cada lote de WhatsApp,
-            Jira e TPV que chega também aparece aqui.
+            {suporte
+              ? 'O que as rotinas do Suporte rodaram, e o que deu erro: a leitura do WhatsApp que alimenta Sem resposta e Triagem, e o status das DSMMs no Jira.'
+              : 'O que o Grok e as rotinas em volta do painel rodaram, e o que deu erro. Cada lote de WhatsApp, Jira e TPV que chega também aparece aqui.'}
           </p>
         </div>
         <button
@@ -82,7 +97,7 @@ export function Logs() {
         </button>
       </header>
 
-      <Recalcular />
+      {!suporte && <Recalcular />}
 
       {integracoes.data && (
         <section className="fontes-cartoes">
@@ -98,9 +113,11 @@ export function Logs() {
                 <span className="suave" style={{ fontSize: 12 }}>
                   Último: {quandoCurto(i.ultimo)}
                 </span>
-                <Link to={`/logs/${i.id}`} className="botao botao-pequeno">
-                  Ver saúde
-                </Link>
+                {!suporte && (
+                  <Link to={`/logs/${i.id}`} className="botao botao-pequeno">
+                    Ver saúde
+                  </Link>
+                )}
               </div>
             </div>
           ))}
@@ -162,8 +179,17 @@ export function Logs() {
           <div className="logs-vazio">
             <strong>Nenhum log {nivel || origem || qUrl ? 'com esse filtro' : 'ainda'}.</strong>
             <span className="suave">
-              O Grok e as rotinas mandam logs com <code>POST /api/v1/logs</code> (token de ingest). Veja{' '}
-              <code>docs/logs.md</code>.
+              {suporte ? (
+                <>
+                  A rotina <code>demandas</code> do grok-servidor registra aqui cada análise. Veja{' '}
+                  <code>infra/grok-servidor/LEIA-ME.md</code>.
+                </>
+              ) : (
+                <>
+                  O Grok e as rotinas mandam logs com <code>POST /api/v1/logs</code> (token de ingest). Veja{' '}
+                  <code>docs/logs.md</code>.
+                </>
+              )}
             </span>
           </div>
         ) : (

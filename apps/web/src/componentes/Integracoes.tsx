@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { type Luz, useIntegracoes, useResumoLogs } from '../api/logs';
+import { type Luz, type PainelLogs, useIntegracoes, useResumoLogs } from '../api/logs';
 
 export const ESTADO_LUZ: Record<Luz, string> = {
   verde: 'Funcionando normalmente',
@@ -9,7 +9,7 @@ export const ESTADO_LUZ: Record<Luz, string> = {
 };
 
 /** Nome curto para caber na linha do rodapé. */
-const CURTO: Record<string, string> = { sync: 'Sync' };
+const CURTO: Record<string, string> = { sync: 'Sync', dsmm: 'DSMM' };
 
 export const quandoCurto = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
@@ -18,14 +18,17 @@ export const quandoCurto = (iso: string | null) =>
  * Rodapé da barra lateral, em forma de tabelinha: uma célula por fonte de dados (luz + nome, o motivo ao
  * passar o mouse) e, embaixo, "Ver logs" com quantos erros houve nas últimas 24 h.
  */
-export function Integracoes() {
-  const { data } = useIntegracoes();
-  const { data: resumo } = useResumoLogs();
+export function Integracoes({ painel }: { painel: PainelLogs }) {
+  const { data } = useIntegracoes(painel);
+  const { data: resumo } = useResumoLogs(painel);
   const erros = resumo?.erros_24h ?? 0;
   return (
     <div className="saude-fontes">
       {data && (
-        <ul className="saude-fontes-linha" aria-label="Situação das fontes de dados">
+        <ul
+          className="saude-fontes-linha"
+          aria-label={painel === 'suporte' ? 'Situação das rotinas' : 'Situação das fontes de dados'}
+        >
           {data.map((i) => (
             // biome-ignore lint/a11y/noNoninteractiveTabindex: o foco pelo teclado abre a explicação, como o mouse
             <li key={i.id} tabIndex={0} className="saude-fonte">
@@ -43,7 +46,7 @@ export function Integracoes() {
           ))}
         </ul>
       )}
-      <Link to="/logs" className="saude-fontes-logs">
+      <Link to={painel === 'suporte' ? '/suporte/logs' : '/logs'} className="saude-fontes-logs">
         Ver logs
         {erros > 0 && (
           <span className="saude-fontes-erros" title="Erros nas últimas 24 horas">

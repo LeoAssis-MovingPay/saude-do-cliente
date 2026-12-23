@@ -21,11 +21,12 @@ import type {
   NovoImpedimento,
   StatusDemanda,
 } from '@saude/contracts';
-import { type Banco, suporte } from '@saude/db';
+import { type Banco, logs, suporte } from '@saude/db';
 import { ClienteJira, ErroJira, avaliarMassa } from '@saude/ingestao';
 import type { Chamador } from '../../comum/auth';
 import { CONFIG, type Config } from '../../config/config';
 import { BANCO } from '../../infra/infra.module';
+import { rotinasSuporte } from './rotinas';
 
 export const ROTULO_STATUS: Record<StatusDemanda, string> = {
   triagem: 'Triagem',
@@ -353,6 +354,23 @@ export class SuporteService {
           : []),
       ]);
       return { chave };
+    });
+  }
+
+  // ---------------- Rotinas ----------------
+
+  async rotinas() {
+    const [r, log] = await Promise.all([
+      suporte.estadoRotinas(this.db),
+      logs.ultimoDe(this.db, 'grok.demandas'),
+    ]);
+    return rotinasSuporte({
+      agora: new Date(),
+      foto: r.ultima_foto,
+      logDemandas: log ?? null,
+      jiraConfigurado: this.jira.configurado,
+      dsmmLidaEm: r.dsmm_lida_em,
+      dsmmErro: r.dsmm_erro,
     });
   }
 

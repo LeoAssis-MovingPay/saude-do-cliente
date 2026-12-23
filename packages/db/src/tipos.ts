@@ -514,6 +514,8 @@ export interface AvisosLidosTable {
 export interface SuporteRotinaTable {
   id: boolean;
   ultima_foto: Timestamp | null;
+  dsmm_lida_em: Timestamp | null;
+  dsmm_erro: string | null;
 }
 
 export interface DemandaEventosTable {

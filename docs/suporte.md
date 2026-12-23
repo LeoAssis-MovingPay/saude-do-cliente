@@ -15,6 +15,7 @@ O painel tem dois modos, trocados no topo do menu:
 | Detalhe | `/suporte/demandas/:id` | Linha do tempo (criação, mudanças, comentários, bloqueios), campos, saúde da empresa e impedimentos ligados. Botão "Estou bloqueado". |
 | Sem resposta | `/suporte/sem-resposta` | Conversas do WhatsApp em que o cliente falou por último, da maior espera para a menor. "Não precisa" tira até o cliente escrever de novo. |
 | Em massa | `/suporte/massa` | O mesmo assunto em muitos clientes. Dá para pegar todas, ligar uma DSMM em todas e concluir de uma vez. |
+| Logs | `/suporte/logs` | Só as rotinas deste modo: leitura do WhatsApp (`grok.demandas`) e status das DSMMs (`suporte.dsmm`), com a luz de cada uma. |
 | Impedimentos | `/suporte/impedimentos` | Problemas da própria MovingPay que travam o suporte: abertos, resolvidos, tempo parado em 30 dias e o que volta sempre (90 dias). |
 
 **Bloqueada (interno)** não é um status: é a demanda ligada a um impedimento que ainda não foi resolvido.
@@ -64,6 +65,7 @@ A rotina que lê o WhatsApp está em [`infra/grok-servidor`](../infra/grok-servi
 | POST | `/sem-resposta/:ref/dispensar` · `/sem-resposta/:ref/demanda` | suporte:write |
 | PATCH | `/massa/:id` (`status: resolvido`, `concluir_demandas`, `dono_id`, `dsmm_chave`) | suporte:write |
 | POST | `/avisos/ler` `{ ids }` | painel:read |
+| GET | `/rotinas` (luzes) | painel:read |
 | GET · POST | `/rotina` · `/conversas` (só a rotina do grok-servidor usa) | suporte:write |
 | GET | `/impedimentos?status=abertos\|resolvidos\|todos` | painel:read |
 | GET | `/impedimentos/indicadores` · `/impedimentos/recorrencia` | painel:read |
@@ -105,6 +107,7 @@ POST /api/v1/suporte/impedimentos
 
 - `0015_suporte`: `demandas`, `demanda_eventos` (linha do tempo), `impedimentos` e `demanda_impedimentos`.
 - `0016_suporte_contexto`: assunto, contexto e DSMM em `demandas`; `problemas_massa`, `conversas_espera`, `avisos`.
+- `0017_suporte_rotinas`: última leitura das DSMMs no Jira.
 
 ## Próximos passos (fora desta versão)
 

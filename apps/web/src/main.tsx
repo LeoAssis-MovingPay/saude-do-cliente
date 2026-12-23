@@ -83,7 +83,7 @@ const rotas = createBrowserRouter([
           </LeituraParaVisualizacao>
         ),
       },
-      { path: '/logs', element: <Logs /> },
+      { path: '/logs', element: <Logs key="saude" painel="saude" /> },
       { path: '/logs/:fonte', element: <SaudeFonte /> },
       { path: '/sobre', element: <Sobre /> },
       // modo Suporte (o menu troca quando a rota começa com /suporte)
@@ -93,6 +93,7 @@ const rotas = createBrowserRouter([
       { path: '/suporte/massa', element: <Massa /> },
       { path: '/suporte/triagem', element: <Triagem /> },
       { path: '/suporte/demandas/:id', element: <Demanda /> },
+      { path: '/suporte/logs', element: <Logs key="suporte" painel="suporte" /> },
       { path: '/suporte/impedimentos', element: <Impedimentos /> },
       { path: '/conta', element: <MinhaConta /> },
       // o Layout mostra a tela de criar/trocar senha antes do login

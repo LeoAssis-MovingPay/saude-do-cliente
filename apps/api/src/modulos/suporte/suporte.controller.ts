@@ -144,6 +144,13 @@ export class SuporteController {
     return this.service.conversaViraDemanda(ref, quem);
   }
 
+  // ---------- Rotinas (luzes do rodapé e da tela de Logs do Suporte) ----------
+  @Get('rotinas')
+  @Escopos('painel:read')
+  rotinas() {
+    return this.service.rotinas();
+  }
+
   // ---------- Rotina do grok-servidor ----------
   /** Antes de ler: telefones da equipe, assuntos já usados e o que já está aberto por conversa. */
   @Get('rotina')

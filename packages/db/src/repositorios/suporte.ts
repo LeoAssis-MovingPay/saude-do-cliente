@@ -753,3 +753,22 @@ export async function lerAvisos(db: Banco, contaId: string, ids: number[]) {
     .onConflict((oc) => oc.doNothing())
     .execute();
 }
+
+// ---------------- Rotinas ----------------
+
+export async function estadoRotinas(db: Banco) {
+  return db
+    .selectFrom('suporte_rotina')
+    .select(['ultima_foto', 'dsmm_lida_em', 'dsmm_erro'])
+    .executeTakeFirstOrThrow();
+}
+
+/** Fim de uma leitura de DSMM. Devolve o erro que estava antes, para só registrar no log quando muda. */
+export async function marcarLeituraDsmm(db: Banco, erro: string | null, respondeu: boolean) {
+  const antes = await estadoRotinas(db);
+  await db
+    .updateTable('suporte_rotina')
+    .set({ dsmm_erro: erro, ...(respondeu ? { dsmm_lida_em: new Date() } : {}) })
+    .execute();
+  return antes.dsmm_erro;
+}

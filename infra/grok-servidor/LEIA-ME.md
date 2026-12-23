@@ -12,7 +12,7 @@ O Grok só é chamado quando existe pedido de cliente parado há 30 min.
 ## Instalar (depois que a branch estiver na main e o servidor atualizar)
 
 1. **Dar permissão ao token.** No `.env` do painel, acrescente `"suporte:write"` aos `escopos` do token `grok-servidor` em
-   `API_TOKENS` e recrie a API: `docker compose up -d api`.
+   `API_TOKENS` (ele já precisa ter `ingest:write`, para os logs) e aplique com `bash infra/servidor/atualizar.sh --forcar`.
 2. **Copiar os arquivos** (como root):
 
    ```bash
@@ -54,5 +54,7 @@ O script aceita mais de um nome para o que já existe. Se faltar, ele diz qual.
 - Autor, trechos e link vêm da leitura do Chatwoot, não do texto do Grok. Cartão, CPF e senha são mascarados.
 - Repetir não duplica. Se o Grok falhar, tenta 3 vezes e depois espera mensagem nova.
 - Telefones em `SUPORTE_TELEFONES` (painel) contam como suporte, mesmo respondendo pelo grupo.
+
+O que a rotina fez e os erros dela aparecem em **Suporte > Logs** (origem `grok.demandas`), separados dos logs da Saúde.
 
 Testes: `python3 -m unittest infra/grok-servidor/test_demandas.py`

@@ -3,6 +3,7 @@
 
   demandas.py coletar <arquivo>   lê o Chatwoot, manda a foto "Sem resposta" e grava o que o Grok deve analisar
   demandas.py enviar <arquivo>    valida a resposta do Grok e cria as demandas na Triagem do painel
+  demandas.py log <nivel> <texto> registra em Suporte > Logs (origem grok.demandas)
   demandas.py falhou              conta a tentativa (depois de 3, a conversa espera mensagem nova)
 
 As decisões (quem está esperando, o que analisar) são funções puras, testadas em test_demandas.py.
@@ -404,8 +405,14 @@ def falhou():
     salvar(estado)
 
 
+def registrar(nivel, mensagem):
+    if os.environ.get("DEMANDAS_SIMULAR") == "1":
+        return
+    painel("/logs", {"nivel": nivel, "origem": "grok.demandas", "mensagem": mensagem[:2000]})
+
+
 if __name__ == "__main__":
-    passos = {"coletar": coletar, "enviar": enviar, "falhou": falhou}
+    passos = {"coletar": coletar, "enviar": enviar, "falhou": falhou, "log": registrar}
     if len(sys.argv) < 2 or sys.argv[1] not in passos:
         sys.exit(__doc__)
     try:

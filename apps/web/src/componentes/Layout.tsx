@@ -246,7 +246,7 @@ function Painel({ eu }: { eu: Eu }) {
         <TrocaModo suporte={suporte} />
         {suporte ? <MenuSuporte /> : <MenuSaude admin={admin} />}
         <div className="nav-rodape">
-          <Integracoes />
+          <Integracoes painel={suporte ? 'suporte' : 'saude'} />
         </div>
         <ContaNoMenu eu={eu} />
       </nav>

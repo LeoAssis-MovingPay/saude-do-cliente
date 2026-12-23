@@ -4,6 +4,10 @@ A tela **Logs** (`/logs`, link "Ver logs" no rodapé do menu) mostra o que roda 
 erro. O painel já registra sozinho cada lote de WhatsApp, Jira e TPV que chega. O Grok manda o resto: o que rodou,
 o que falhou, o que ficou para depois. Os logs ficam guardados por 90 dias.
 
+**Cada modo tem a sua tela.** Origens `grok.demandas`, `grok.suporte` e `suporte` (e o que começar com elas mais um ponto)
+aparecem só em **Suporte > Logs** (`/suporte/logs`); todo o resto fica nos logs da Saúde. A regra está em
+`ORIGENS_SUPORTE` (`packages/contracts/src/logs.ts`). `GET /logs` e `/logs/resumo` aceitam `painel=saude|suporte`.
+
 Endereço da API: `http://saude.movingpay.corp/api/v1` (ou `http://30.0.10.201:8080/api/v1`). A porta 3000 não fica
 aberta no servidor.
 

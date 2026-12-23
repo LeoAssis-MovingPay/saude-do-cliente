@@ -51,14 +51,17 @@ exec 9>"$DEMANDAS_ESTADO.lock"
 flock -n 9 || { log "demandas: a rodada anterior ainda está rodando"; exit 0; }
 
 PY="$(dirname "${BASH_SOURCE[0]}")/demandas.py"
+erros="$(mktemp)"
+# vai para Suporte > Logs do painel; se o painel não responder, a rotina segue
+registrar() { python3 "$PY" log "$1" "$2" || true; }
 entrada="$GS_AGENTE/entrada/demandas.json"
 saida="$GS_AGENTE/saida/demandas.json"
 bruto="$(mktemp)"
-trap 'rm -f "$bruto"' EXIT
+trap 'rm -f "$bruto" "$erros"' EXIT
 
-coleta="$(python3 "$PY" coletar "$bruto")" || {
-  enviar_log erro "" "demandas: falha ao ler o Chatwoot ou falar com o painel"
-  abortar "$E_COLETA" "coleta falhou (veja a mensagem acima)"
+coleta="$(python3 "$PY" coletar "$bruto" 2>"$erros")" || {
+  registrar erro "Falha ao ler as conversas: $(tail -c 500 "$erros")"
+  abortar "$E_COLETA" "coleta falhou: $(tail -c 500 "$erros")"
 }
 log "$coleta"
 n="$(jq '.conversas | length' "$bruto")"
@@ -70,20 +73,24 @@ fi
 
 # aqui tem conversa de cliente: se a máscara falhar, não segue
 python3 "$GS_PY/mascarar.py" <"$bruto" >"$entrada"
-jq -e '.conversas' "$entrada" >/dev/null || abortar "$E_COLETA" "mascarar.py devolveu JSON inválido"
+jq -e '.conversas' "$entrada" >/dev/null || {
+  registrar erro "A máscara de dados falhou; nada foi mandado para o Grok"
+  abortar "$E_COLETA" "mascarar.py devolveu JSON inválido"
+}
 
 rm -f "$saida"
 if ! rodar_grok "$GS_RAIZ/prompts/demandas.md" "${GROK_MAX_TURNOS_DEMANDAS:-8}" "${GROK_TIMEOUT_DEMANDAS_S:-300}" \
   >"$GS_LOGS/grok-demandas-ultimo.json" 2>>"$GS_LOGS/grok-demandas.err" || ! jq -e '.demandas' "$saida" >/dev/null 2>&1; then
   python3 "$PY" falhou
-  enviar_log aviso "" "demandas: grok sem saída válida ($n conversa(s)); tento de novo na próxima rodada"
+  registrar aviso "O Grok não devolveu resposta válida para $n conversa(s); tento de novo na próxima rodada"
   exit 1
 fi
 
-envio="$(python3 "$PY" enviar "$saida")" || {
-  enviar_log erro "" "demandas: falha ao mandar para o painel; tento de novo na próxima rodada"
+envio="$(python3 "$PY" enviar "$saida" 2>"$erros")" || {
+  registrar erro "Falha ao criar as demandas: $(tail -c 500 "$erros"). Tento de novo na próxima rodada"
   exit 1
 }
 log "$envio"
-enviar_log info "" "demandas: $n conversa(s) analisada(s), $envio"
+[[ $DEMANDAS_SIMULAR -eq 1 ]] && cat "$erros"
+registrar info "$n conversa(s) analisada(s): $envio"
 GS_RESUMO="$envio"
