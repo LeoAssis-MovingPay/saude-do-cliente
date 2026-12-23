@@ -1,10 +1,11 @@
-import { type LoteJira, type LoteWhatsapp, type ResumoIngestao } from '@saude/contracts';
+import { type LoteJira, type LoteWhatsapp, type ResumoIngestao, areaDoTicket } from '@saude/contracts';
 import { type Banco, ingestao, tickets as ticketsRepo, vinculos } from '@saude/db';
 import { calcularTemposAtendimento } from '@saude/score-engine';
 import { sql } from 'kysely';
 import { type ResultadoIngestao, efeitosVazios } from './efeitos';
 import { mapearJira, mapearWhatsapp, solicitanteDoTicket } from './mapeamento';
 import { registrarSugestoes } from './sugestoes';
+import { registrarStatusDsmm } from './suporte';
 
 export interface OpcoesIngestao {
   fuso: string;
@@ -138,6 +139,18 @@ export async function ingerirJira(db: Banco, lote: LoteJira, o: OpcoesIngestao) 
     return x;
   });
   await ticketsRepo.recalcularTicketEmpresas(db);
+  // modo Suporte: demandas que esperam uma DSMM deste lote
+  await registrarStatusDsmm(
+    db,
+    lote.tickets
+      .filter((t) => areaDoTicket(t.chave) === 'dev')
+      .map((t) => ({
+        chave: t.chave,
+        status: t.status,
+        categoria: t.status_categoria ?? null,
+        resolucao: t.resolucao ?? null,
+      })),
+  );
   await registrarSugestoes(db, lote.sugestoes, new Map());
 
   // SUP sem empresa: pendência na Entrada de clientes (idempotente por ref + motivo)

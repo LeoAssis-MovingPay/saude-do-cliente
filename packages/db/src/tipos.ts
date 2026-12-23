@@ -445,12 +445,81 @@ export interface DemandasTable {
   atualizado_em: AtualizadoEm;
   status_desde: ColumnType<Date, Date | string | undefined, Date | string>;
   concluida_em: Timestamp | null;
+  assunto: string | null;
+  assunto_rotulo: string | null;
+  conversa_ref: string | null;
+  contexto: Json | null;
+  problema_id: string | null;
+  dsmm_chave: string | null;
+  dsmm_status: string | null;
+  dsmm_fase: FaseDsmmTabela | null;
+}
+
+export type FaseDsmmTabela = 'dev' | 'validacao' | 'concluida' | 'encerrada';
+export type TipoEventoDemanda =
+  | 'criada'
+  | 'status'
+  | 'dono'
+  | 'comentario'
+  | 'campo'
+  | 'impedimento'
+  | 'dsmm'
+  | 'massa'
+  | 'cliente';
+
+export interface ProblemasMassaTable {
+  id: Generated<string>;
+  assunto: string;
+  rotulo: string;
+  nivel: 'possivel' | 'massa';
+  status: Generated<'aberto' | 'resolvido'>;
+  dsmm_chave: string | null;
+  criado_em: CriadoEm;
+  resolvido_em: Timestamp | null;
+  resolvido_por: string | null;
+}
+
+export interface ConversasEsperaTable {
+  conversa_ref: string;
+  nome: string | null;
+  empresa_id: string | null;
+  link: string | null;
+  ultima_msg_ref: string;
+  ultima_em: Timestamp;
+  esperando_desde: Timestamp | null;
+  autor: string | null;
+  trecho: string | null;
+  dispensada_msg: string | null;
+  dispensada_por: string | null;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface AvisosTable {
+  id: Generated<number>;
+  tipo: 'dsmm_concluida' | 'dsmm_encerrada' | 'dsmm_validacao' | 'massa' | 'massa_possivel';
+  titulo: string;
+  texto: string | null;
+  conta_id: string | null;
+  demanda_id: string | null;
+  problema_id: string | null;
+  criado_em: CriadoEm;
+}
+
+export interface AvisosLidosTable {
+  aviso_id: number;
+  conta_id: string;
+  lido_em: CriadoEm;
+}
+
+export interface SuporteRotinaTable {
+  id: boolean;
+  ultima_foto: Timestamp | null;
 }
 
 export interface DemandaEventosTable {
   id: Generated<string>;
   demanda_id: string;
-  tipo: 'criada' | 'status' | 'dono' | 'comentario' | 'campo' | 'impedimento';
+  tipo: TipoEventoDemanda;
   texto: string;
   autor: string | null;
   criado_em: CriadoEm;
@@ -522,6 +591,11 @@ export interface DB {
   demanda_eventos: DemandaEventosTable;
   impedimentos: ImpedimentosTable;
   demanda_impedimentos: DemandaImpedimentosTable;
+  problemas_massa: ProblemasMassaTable;
+  conversas_espera: ConversasEsperaTable;
+  avisos: AvisosTable;
+  avisos_lidos: AvisosLidosTable;
+  suporte_rotina: SuporteRotinaTable;
 }
 
 export type Empresa = Selectable<EmpresasTable>;

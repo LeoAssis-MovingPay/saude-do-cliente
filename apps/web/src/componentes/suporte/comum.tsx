@@ -11,6 +11,7 @@ import {
   ROTULO_TIPO_IMPEDIMENTO,
   type TipoImpedimento,
   idade,
+  linkJira,
   tomIdade,
   useCriarDemanda,
   useCriarImpedimento,
@@ -18,6 +19,7 @@ import {
   useResumoSuporte,
 } from '../../api/suporte';
 import { Avatar } from '../Avatar';
+import { BadgeFaixa } from '../Faixa';
 import { Icone } from '../Icone';
 import { Modal } from '../cadastro/Modal';
 
@@ -101,6 +103,31 @@ export function SeletorPrioridade({
   );
 }
 
+const TOM_FASE = { dev: 'tom-b', validacao: 'tom-roxo', concluida: 'tom-g', encerrada: 'tom-cinza' } as const;
+
+/** Chave da DSMM com o status do Jira ao lado. `comLink` só fora de outro link (o card já é um). */
+export function SeloDsmm({
+  d,
+  comLink,
+}: { d: Pick<DemandaResumo, 'dsmm_chave' | 'dsmm_status' | 'dsmm_fase'>; comLink?: boolean }) {
+  if (!d.dsmm_chave) return null;
+  const texto = `${d.dsmm_chave}${d.dsmm_status ? ` · ${d.dsmm_status}` : ''}`;
+  const classe = `etiqueta ${TOM_FASE[d.dsmm_fase ?? 'dev']}`;
+  return comLink ? (
+    <a className={classe} href={linkJira(d.dsmm_chave)} target="_blank" rel="noreferrer">
+      {texto} ↗
+    </a>
+  ) : (
+    <span className={classe}>{texto}</span>
+  );
+}
+
+/** Só aparece quando a saúde do cliente pede atenção. */
+export function SaudeRuim({ faixa }: { faixa: string | null }) {
+  if (faixa !== 'risco' && faixa !== 'atencao') return null;
+  return <BadgeFaixa faixa={faixa} />;
+}
+
 export function SeloOrigem({ origem }: { origem: OrigemDemanda }) {
   return <span className={`selo-origem ${origem}`}>{ROTULO_ORIGEM[origem]}</span>;
 }
@@ -148,7 +175,18 @@ export function CartaoDemanda({ d, arrastavel }: { d: DemandaResumo; arrastavel:
         </div>
       </div>
       <strong className="cartao-demanda-titulo">{d.titulo}</strong>
-      <span className="suave cartao-demanda-empresa">{d.empresa_nome ?? d.solicitante ?? 'Sem empresa'}</span>
+      <div className="linha entre" style={{ gap: 6, flexWrap: 'nowrap' }}>
+        <span className="suave cartao-demanda-empresa">
+          {d.empresa_nome ?? d.solicitante ?? 'Sem empresa'}
+        </span>
+        {!fechada && <SaudeRuim faixa={d.empresa_faixa} />}
+      </div>
+      {(d.dsmm_chave || (d.problema_id && !fechada)) && (
+        <div className="linha" style={{ gap: 6 }}>
+          <SeloDsmm d={d} />
+          {d.problema_id && !fechada && <span className="etiqueta tom-a">Em massa</span>}
+        </div>
+      )}
       <div className="linha entre" style={{ gap: 6 }}>
         <span className="suave" style={{ fontSize: 12 }}>
           {d.ticket_chave ?? ''}
@@ -267,7 +305,7 @@ export function ModalNovaDemanda({
             />
           </label>
           <label className="rotulo-campo">
-            Ticket (SUP/DSMM)
+            Ticket (SUP ou DSMM)
             <input
               className="campo"
               placeholder="SUP-1234"

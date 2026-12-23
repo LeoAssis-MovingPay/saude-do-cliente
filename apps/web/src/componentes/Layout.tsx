@@ -123,7 +123,11 @@ function TrocaModo({ suporte }: { suporte: boolean }) {
         <Icone nome="pulso" tamanho={16} />
         Saúde
       </Link>
-      <Link to="/suporte" aria-current={suporte ? 'page' : undefined} className={suporte ? 'ativo' : ''}>
+      <Link
+        to="/suporte/meu-dia"
+        aria-current={suporte ? 'page' : undefined}
+        className={suporte ? 'ativo' : ''}
+      >
         <Icone nome="suporte" tamanho={16} />
         Suporte
       </Link>
@@ -187,6 +191,14 @@ function MenuSuporte() {
   return (
     <>
       <span className="nav-secao">Trabalho</span>
+      <Item para="/suporte/meu-dia" icone="sol">
+        Meu dia
+        {!!data?.avisos && (
+          <span className="contador" title="Avisos não lidos">
+            {data.avisos}
+          </span>
+        )}
+      </Item>
       <Item para="/suporte" icone="fila" fim>
         Fila
         {!!data?.sem_dono && (
@@ -198,6 +210,14 @@ function MenuSuporte() {
       <Item para="/suporte/triagem" icone="triagem">
         Triagem
         {!!data?.triagem && <span className="contador">{data.triagem}</span>}
+      </Item>
+      <Item para="/suporte/sem-resposta" icone="mensagem">
+        Sem resposta
+        {!!data?.sem_resposta && <span className="contador">{data.sem_resposta}</span>}
+      </Item>
+      <Item para="/suporte/massa" icone="massa">
+        Em massa
+        {!!data?.massa_abertos && <span className="contador contador-risco">{data.massa_abertos}</span>}
       </Item>
       <Item para="/suporte/impedimentos" icone="impedimento">
         Impedimentos

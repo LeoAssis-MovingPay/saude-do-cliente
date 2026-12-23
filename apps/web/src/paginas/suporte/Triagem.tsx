@@ -96,7 +96,20 @@ function ItemTriagem({ d }: { d: DemandaResumo }) {
           <Link to={`/suporte/demandas/${d.id}`}>Detalhes</Link>
         </div>
       </div>
-      <h2>{d.titulo}</h2>
+      <div>
+        <h2>{d.titulo}</h2>
+        {d.resumo && <p className="descricao-demanda">{d.resumo}</p>}
+        {(d.assunto || d.problema_id) && (
+          <div className="linha" style={{ gap: 6, marginTop: 6 }}>
+            {d.assunto && <span className="etiqueta tom-cinza">{d.assunto_rotulo ?? d.assunto}</span>}
+            {d.problema_id && (
+              <Link to="/suporte/massa" className="etiqueta tom-a">
+                Em massa →
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
       <div className="grade" style={{ ['--min' as string]: '200px' }}>
         <Campo
           rotulo="Empresa"

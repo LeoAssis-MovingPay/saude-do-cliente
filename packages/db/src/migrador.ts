@@ -14,6 +14,7 @@ import * as m0012 from './migracoes/0012_tokens_conta';
 import * as m0013 from './migracoes/0013_logs';
 import * as m0014 from './migracoes/0014_interna_sugestoes';
 import * as m0015 from './migracoes/0015_suporte';
+import * as m0016 from './migracoes/0016_suporte_contexto';
 
 /**
  * Lista explícita de migrações (funciona igual em ts e no build). Nova migração:
@@ -35,6 +36,7 @@ const MIGRACOES: Record<string, Migration> = {
   '0013_logs': m0013,
   '0014_interna_sugestoes': m0014,
   '0015_suporte': m0015,
+  '0016_suporte_contexto': m0016,
 };
 
 class ProvedorEmCodigo implements MigrationProvider {

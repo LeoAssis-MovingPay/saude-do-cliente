@@ -34,9 +34,21 @@ export const ROTULO_ORIGEM: Record<OrigemDemanda, string> = {
   jira: 'Jira',
 };
 
+export type FaseDsmm = 'dev' | 'validacao' | 'concluida' | 'encerrada';
+export type FaixaEmpresa = 'risco' | 'atencao' | 'saudavel' | 'sem_dados';
+
 export interface DemandaResumo {
   id: string;
   titulo: string;
+  assunto: string | null;
+  assunto_rotulo: string | null;
+  problema_id: string | null;
+  dsmm_chave: string | null;
+  dsmm_status: string | null;
+  dsmm_fase: FaseDsmm | null;
+  empresa_faixa: FaixaEmpresa | null;
+  /** Resumo da conversa escrito pelo Grok. */
+  resumo?: string | null;
   origem: OrigemDemanda;
   origem_link: string | null;
   status: StatusDemanda;
@@ -57,19 +69,29 @@ export interface DemandaResumo {
 
 export interface EventoDemanda {
   id: string;
-  tipo: 'criada' | 'status' | 'dono' | 'comentario' | 'campo' | 'impedimento';
+  tipo: 'criada' | 'status' | 'dono' | 'comentario' | 'campo' | 'impedimento' | 'dsmm' | 'massa' | 'cliente';
   texto: string;
   autor: string | null;
   criado_em: string;
 }
 
+export interface ContextoDemanda {
+  resumo: string | null;
+  problema: string | null;
+  como_replicar: string | null;
+  evidencias: string | null;
+  observacoes: string | null;
+  tipo_sugerido: 'bug' | 'melhoria' | null;
+  trechos: { quando: string; autor: string | null; lado: 'cliente' | 'suporte'; texto: string }[];
+}
+
 export interface DemandaDetalhe extends DemandaResumo {
+  contexto: ContextoDemanda | null;
   descricao: string | null;
   origem_ref: string | null;
   criado_por: string | null;
   atualizado_em: string;
   empresa_score: number | null;
-  empresa_faixa: 'risco' | 'atencao' | 'saudavel' | 'sem_dados' | null;
   eventos: EventoDemanda[];
   impedimentos: {
     id: string;
@@ -147,6 +169,9 @@ export interface ResumoSuporte {
   minhas: number;
   bloqueadas: number;
   impedimentos_abertos: number;
+  massa_abertos: number;
+  sem_resposta: number;
+  avisos: number;
 }
 export interface MembroEquipe {
   id: string;
@@ -211,6 +236,8 @@ export interface DadosDemanda {
   empresa_id?: string | null;
   dono_id?: string | null;
   ticket_chave?: string | null;
+  dsmm_chave?: string | null;
+  assunto?: string | null;
   prazo_em?: string | null;
   solicitante?: string | null;
   origem_link?: string | null;
@@ -294,6 +321,143 @@ export const useDesvincularImpedimento = () =>
     api(`/suporte/impedimentos/${encodeURIComponent(id)}/demandas/${encodeURIComponent(demanda_id)}`, {
       method: 'DELETE',
     }),
+  );
+
+// ---------- DSMM ----------
+
+export interface NovaDsmm {
+  tipo: 'bug' | 'melhoria';
+  prioridade: PrioridadeDemanda;
+  titulo: string;
+  contexto: string;
+  problema: string;
+  como_replicar: string;
+  evidencias: string;
+  observacoes: string;
+}
+export interface PreparoDsmm {
+  jira_configurado: boolean;
+  rascunho: NovaDsmm;
+  parecidas: { chave: string; resumo: string; status_jira: string | null; status: string }[];
+  tickets: {
+    chave: string;
+    resumo: string | null;
+    area: 'suporte' | 'dev';
+    status_jira: string | null;
+    prioridade: PrioridadeDemanda;
+  }[];
+}
+
+export const usePreparoDsmm = (id: string) =>
+  useQuery({
+    queryKey: ['suporte', 'dsmm', id],
+    queryFn: () => api<PreparoDsmm>(`/suporte/demandas/${encodeURIComponent(id)}/dsmm`),
+  });
+
+export const useAbrirDsmm = () =>
+  useEscritaSuporte(({ id, ...d }: NovaDsmm & { id: string }) =>
+    api<{ chave: string }>(`/suporte/demandas/${encodeURIComponent(id)}/dsmm`, {
+      method: 'POST',
+      body: JSON.stringify(d),
+    }),
+  );
+
+const JIRA = 'https://movingpay.atlassian.net';
+export const linkJira = (chave: string) => `${JIRA}/browse/${encodeURIComponent(chave)}`;
+
+// ---------- sem resposta ----------
+
+export interface ConversaSemResposta {
+  conversa_ref: string;
+  nome: string | null;
+  empresa_id: string | null;
+  empresa_nome: string | null;
+  empresa_faixa: FaixaEmpresa | null;
+  link: string | null;
+  esperando_desde: string;
+  autor: string | null;
+  trecho: string | null;
+  demanda_id: string | null;
+}
+export const useSemResposta = () =>
+  useQuery({
+    queryKey: ['suporte', 'sem-resposta'],
+    queryFn: () =>
+      api<{ atualizado_em: string | null; conversas: ConversaSemResposta[] }>('/suporte/sem-resposta'),
+    refetchInterval: 60_000,
+  });
+export const useDispensarConversa = () =>
+  useEscritaSuporte((ref: string) =>
+    api(`/suporte/sem-resposta/${encodeURIComponent(ref)}/dispensar`, { method: 'POST', body: '{}' }),
+  );
+export const useConversaViraDemanda = () =>
+  useEscritaSuporte((ref: string) =>
+    api<{ id: string }>(`/suporte/sem-resposta/${encodeURIComponent(ref)}/demanda`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  );
+
+// ---------- problema em massa ----------
+
+export interface ProblemaMassa {
+  id: string;
+  assunto: string;
+  rotulo: string;
+  nivel: 'possivel' | 'massa';
+  status: 'aberto' | 'resolvido';
+  dsmm_chave: string | null;
+  criado_em: string;
+  resolvido_em: string | null;
+  resolvido_por: string | null;
+  demandas: {
+    id: string;
+    titulo: string;
+    status: StatusDemanda;
+    empresa_nome: string | null;
+    dono_nome: string | null;
+  }[];
+}
+export const useMassa = () =>
+  useQuery({
+    queryKey: ['suporte', 'massa'],
+    queryFn: () => api<ProblemaMassa[]>('/suporte/massa'),
+    refetchInterval: 60_000,
+  });
+export const useAtualizarMassa = () =>
+  useEscritaSuporte(
+    ({
+      id,
+      ...m
+    }: {
+      id: string;
+      status?: 'resolvido';
+      concluir_demandas?: boolean;
+      dono_id?: string;
+      dsmm_chave?: string | null;
+    }) => api(`/suporte/massa/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(m) }),
+  );
+
+// ---------- avisos ----------
+
+export interface Aviso {
+  id: number;
+  tipo: 'dsmm_concluida' | 'dsmm_encerrada' | 'dsmm_validacao' | 'massa' | 'massa_possivel';
+  titulo: string;
+  texto: string | null;
+  demanda_id: string | null;
+  problema_id: string | null;
+  criado_em: string;
+}
+export const useAvisos = () =>
+  useQuery({
+    queryKey: ['suporte', 'avisos'],
+    queryFn: () => api<Aviso[]>('/suporte/avisos'),
+    refetchInterval: 60_000,
+  });
+export const useLerAvisos = () =>
+  useEscritaSuporte((ids: number[]) =>
+    api('/suporte/avisos/ler', { method: 'POST', body: JSON.stringify({ ids }) }),
   );
 
 // ---------- envelhecimento ----------

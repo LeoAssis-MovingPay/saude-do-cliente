@@ -1,4 +1,4 @@
-import { ConfigSync } from '@saude/contracts';
+import { ConfigJira, ConfigSync } from '@saude/contracts';
 import { z } from 'zod';
 
 const TokenServico = z.object({
@@ -7,15 +7,13 @@ const TokenServico = z.object({
   escopos: z.array(z.string()).min(1),
 });
 
-const Env = ConfigSync.extend({
+const Env = ConfigSync.merge(ConfigJira).extend({
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
   PORT: z.coerce.number().int().default(3000),
   PAINEL_URL: z.string().url().default('http://localhost:5173'),
   FUSO: z.string().default('America/Sao_Paulo'),
   DB_MAX_CONEXOES: z.coerce.number().int().default(10),
-  /** Base do Jira, para os links dos tickets na tela. */
-  JIRA_URL: z.string().url().default('https://movingpay.atlassian.net'),
   /** E-mail (convite e redefinição de senha). Sem SMTP_HOST, o painel mostra a senha provisória na tela. */
   SMTP_HOST: z.string().default(''),
   SMTP_PORT: z.coerce.number().int().default(465),

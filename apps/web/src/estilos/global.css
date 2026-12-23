@@ -1995,3 +1995,134 @@ a.pilula {
     transition: none;
   }
 }
+
+/* Listas do Suporte (Meu dia, Sem resposta) */
+.meu-dia {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.lista-simples {
+  display: flex;
+  flex-direction: column;
+}
+.lista-simples .vazio {
+  margin: 10px 0 0;
+}
+.linha-simples {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--borda);
+}
+.linha-simples:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.linha-simples-texto {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.linha-simples-texto > a {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.linha-simples-texto p {
+  margin: 0;
+  color: var(--texto-2);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.linha-simples-acoes {
+  gap: 8px;
+  flex: none;
+  font-size: 13px;
+}
+
+/* Contexto e DSMM */
+.contexto-demanda {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+}
+.contexto-demanda h3,
+.dsmm-existente h3 {
+  font-size: 13px;
+  margin: 0 0 2px;
+}
+.contexto-demanda p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.contexto-demanda summary,
+.cartao-massa summary {
+  cursor: pointer;
+  color: var(--primaria);
+  font-size: 13px;
+}
+.trechos {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trechos li {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f2f4f7;
+  max-width: 85%;
+}
+.trechos li.suporte {
+  align-self: flex-end;
+  background: #e6edfb;
+}
+.trechos .suave {
+  font-size: 12px;
+}
+.dsmm-existente {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #f9fafb;
+  font-size: 14px;
+}
+.dsmm-parecida {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+.dsmm-parecida .botao {
+  flex: none;
+}
+
+/* Problema em massa */
+.cartao-massa {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.demandas-massa {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}

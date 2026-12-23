@@ -22,6 +22,9 @@ import { VisaoGeral } from './paginas/VisaoGeral';
 import { Demanda } from './paginas/suporte/Demanda';
 import { Fila } from './paginas/suporte/Fila';
 import { Impedimentos } from './paginas/suporte/Impedimentos';
+import { Massa } from './paginas/suporte/Massa';
+import { MeuDia } from './paginas/suporte/MeuDia';
+import { SemResposta } from './paginas/suporte/SemResposta';
 import { Triagem } from './paginas/suporte/Triagem';
 import './estilos/global.css';
 
@@ -85,6 +88,9 @@ const rotas = createBrowserRouter([
       { path: '/sobre', element: <Sobre /> },
       // modo Suporte (o menu troca quando a rota começa com /suporte)
       { path: '/suporte', element: <Fila /> },
+      { path: '/suporte/meu-dia', element: <MeuDia /> },
+      { path: '/suporte/sem-resposta', element: <SemResposta /> },
+      { path: '/suporte/massa', element: <Massa /> },
       { path: '/suporte/triagem', element: <Triagem /> },
       { path: '/suporte/demandas/:id', element: <Demanda /> },
       { path: '/suporte/impedimentos', element: <Impedimentos /> },

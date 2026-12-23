@@ -13,6 +13,7 @@ export * from './tpv';
 export * from './contas';
 export * from './logs';
 export * from './suporte';
+export * from './dsmm';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {
@@ -20,6 +21,7 @@ export const FILAS = {
   saude: 'saude',
   manutencao: 'manutencao',
   sync: 'sync',
+  suporte: 'suporte',
 } as const;
 
 export interface JobRecalcularMetricas {

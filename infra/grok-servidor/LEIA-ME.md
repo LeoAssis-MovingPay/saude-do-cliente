@@ -1,0 +1,58 @@
+# Rotina `demandas` do grok-servidor
+
+Lê o WhatsApp (Chatwoot) a cada 10 min e alimenta o modo Suporte: **Sem resposta** (sem IA) e **Triagem** (com o Grok).
+Segue o padrão das outras rotinas: script coleta → Grok só lê `entrada/` e escreve `saida/` → script valida e envia.
+O Grok só é chamado quando existe pedido de cliente parado há 30 min.
+
+| Arquivo | Destino |
+| --- | --- |
+| `run-demandas.sh`, `demandas.py` | `/opt/grok-servidor/scripts/` |
+| `demandas.md` | `/opt/grok-servidor/prompts/` |
+
+## Instalar (depois que a branch estiver na main e o servidor atualizar)
+
+1. **Dar permissão ao token.** No `.env` do painel, acrescente `"suporte:write"` aos `escopos` do token `grok-servidor` em
+   `API_TOKENS` e recrie a API: `docker compose up -d api`.
+2. **Copiar os arquivos** (como root):
+
+   ```bash
+   cd /home/administrador/docker/saude-do-cliente/infra/grok-servidor
+   install -m 755 -o root -g grokbot run-demandas.sh demandas.py /opt/grok-servidor/scripts/
+   install -m 640 -o root -g grokbot demandas.md /opt/grok-servidor/prompts/
+   install -d -m 750 -o grokbot -g grokbot /opt/grok-servidor/estado
+   ```
+3. **Liberar o arquivo no `agente/AGENTS.md`:** `saida/demandas.json (só na rotina demandas)`.
+4. **Testar**, do mais seguro para o completo:
+
+   ```bash
+   sudo -u grokbot /opt/grok-servidor/scripts/run-demandas.sh --simular   # não grava nada no painel
+   sudo -u grokbot /opt/grok-servidor/scripts/run-demandas.sh --sem-ia    # só a tela "Sem resposta"
+   sudo -u grokbot /opt/grok-servidor/scripts/run-demandas.sh             # tudo
+   ```
+5. **Agendar** no `/opt/grok-servidor/crontab.txt` e reinstalar o crontab do `grokbot`:
+
+   ```
+   */10 * * * *  /opt/grok-servidor/scripts/run-demandas.sh >/dev/null 2>&1
+   ```
+
+## Variáveis do `.env` do grok-servidor
+
+O script aceita mais de um nome para o que já existe. Se faltar, ele diz qual.
+
+| O quê | Nomes aceitos |
+| --- | --- |
+| Chatwoot | `CHATWOOT_URL` ou `CHATWOOT_BASE_URL` |
+| Token do Chatwoot | `CHATWOOT_TOKEN`, `CHATWOOT_API_TOKEN`, `CHATWOOT_ACCESS_TOKEN` ou `CHATWOOT_API_ACCESS_TOKEN` |
+| Conta (padrão 1) e inbox (vazio = todas) | `CHATWOOT_ACCOUNT_ID` · `CHATWOOT_INBOX_ID` |
+| Painel | `PAINEL_URL`, `PAINEL_API_PREFIXO` e `PAINEL_TOKEN` (ou `PAINEL_API_TOKEN`, `PAINEL_TOKEN_GROK`) |
+| Ajustes opcionais | `DEMANDAS_ESPERA_MIN=30` · `DEMANDAS_JANELA_H=48` · `GROK_MAX_TURNOS_DEMANDAS=8` · `GROK_TIMEOUT_DEMANDAS_S=300` |
+
+## Garantias
+
+- No Chatwoot só faz leitura (GET).
+- Tudo que ele cria cai na Triagem; nada vai para a Fila ou para o Jira sozinho.
+- Autor, trechos e link vêm da leitura do Chatwoot, não do texto do Grok. Cartão, CPF e senha são mascarados.
+- Repetir não duplica. Se o Grok falhar, tenta 3 vezes e depois espera mensagem nova.
+- Telefones em `SUPORTE_TELEFONES` (painel) contam como suporte, mesmo respondendo pelo grupo.
+
+Testes: `python3 -m unittest infra/grok-servidor/test_demandas.py`

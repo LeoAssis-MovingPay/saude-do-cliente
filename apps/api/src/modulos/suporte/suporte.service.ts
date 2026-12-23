@@ -1,4 +1,19 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  type AtualizacaoMassa,
+  type ContextoDemanda,
+  type NovaDsmm,
+  areaDoTicket,
+  rascunhoDsmm,
+} from '@saude/contracts';
 import type {
   AtualizacaoDemanda,
   AtualizacaoImpedimento,
@@ -7,7 +22,9 @@ import type {
   StatusDemanda,
 } from '@saude/contracts';
 import { type Banco, suporte } from '@saude/db';
+import { ClienteJira, ErroJira, avaliarMassa } from '@saude/ingestao';
 import type { Chamador } from '../../comum/auth';
+import { CONFIG, type Config } from '../../config/config';
 import { BANCO } from '../../infra/infra.module';
 
 export const ROTULO_STATUS: Record<StatusDemanda, string> = {
@@ -27,6 +44,12 @@ const ROTULO_ORIGEM = {
   jira: 'pelo Jira',
 };
 
+/** Quem digita uma DSMM no campo do ticket quer dizer a DSMM: cada chave vai para o seu campo. */
+function separarChaves(chave: string | null | undefined): { ticket: string | null; dsmm: string | null } {
+  const c = chave?.trim().toUpperCase() || null;
+  return c && areaDoTicket(c) === 'dev' ? { ticket: null, dsmm: c } : { ticket: c, dsmm: null };
+}
+
 type Evento = Parameters<typeof suporte.registrarEventos>[1][number];
 
 /**
@@ -34,11 +57,20 @@ type Evento = Parameters<typeof suporte.registrarEventos>[1][number];
  * - o que chega por token (Grok, Slack) entra em 'triagem'; o que uma pessoa cria no painel já vai para a fila;
  * - dar dono a uma demanda sem dono (ou em triagem) coloca em andamento; voltar para "Sem dono" tira o dono;
  * - toda mudança vira um evento na linha do tempo da demanda;
+ * - ligar uma DSMM põe a demanda em 'aguardando_dev'; quando ela fecha, @saude/ingestao traz de volta e avisa;
+ * - o mesmo assunto na mesma conversa não vira outra demanda: entra na que já está aberta;
  * - impedimento resolvido avisa na linha do tempo de cada demanda que ele travava.
  */
 @Injectable()
 export class SuporteService {
-  constructor(@Inject(BANCO) private readonly db: Banco) {}
+  private readonly jira: ClienteJira;
+
+  constructor(
+    @Inject(BANCO) private readonly db: Banco,
+    @Inject(CONFIG) config: Config,
+  ) {
+    this.jira = new ClienteJira(config);
+  }
 
   async criarDemanda(d: NovaDemanda, quem: Chamador) {
     if (d.empresa_id && !(await suporte.nomeEmpresa(this.db, d.empresa_id)))
@@ -47,8 +79,25 @@ export class SuporteService {
       throw new BadRequestException({ erro: 'dono_inexistente' });
 
     const pessoa = !!quem.conta;
-    const status: StatusDemanda = !pessoa ? 'triagem' : d.dono_id ? 'em_andamento' : 'sem_dono';
+    const { ticket, dsmm } = separarChaves(d.ticket_chave);
+    const status: StatusDemanda = !pessoa
+      ? 'triagem'
+      : dsmm
+        ? 'aguardando_dev'
+        : d.dono_id
+          ? 'em_andamento'
+          : 'sem_dono';
     return this.db.transaction().execute(async (trx) => {
+      if (d.origem_ref) {
+        const existente = await suporte.porOrigem(trx, d.origem, d.origem_ref);
+        if (existente) return { ...existente, duplicada: true };
+      }
+      const conversa = d.conversa_ref ? await suporte.conversa(trx, d.conversa_ref) : undefined;
+      if (d.conversa_ref && d.assunto) {
+        await suporte.travarAssunto(trx, d.assunto);
+        const aberta = await suporte.abertaNaConversa(trx, d.conversa_ref, d.assunto);
+        if (aberta) return this.juntarNaAberta(trx, aberta, d, quem);
+      }
       const criada = await suporte.inserirDemanda(trx, {
         titulo: d.titulo,
         descricao: d.descricao,
@@ -57,12 +106,17 @@ export class SuporteService {
         origem_link: d.origem_link ?? null,
         status,
         prioridade: d.prioridade,
-        empresa_id: d.empresa_id,
+        empresa_id: d.empresa_id ?? conversa?.empresa_id ?? null,
         solicitante: d.solicitante,
         dono_id: d.dono_id,
-        ticket_chave: d.ticket_chave?.toUpperCase() ?? null,
+        ticket_chave: ticket,
+        dsmm_chave: dsmm,
         prazo_em: d.prazo_em,
         criado_por: quem.nome,
+        assunto: d.assunto,
+        assunto_rotulo: d.assunto ? d.assunto_rotulo : null,
+        conversa_ref: d.conversa_ref,
+        contexto: d.contexto ? JSON.stringify(d.contexto) : null,
       });
       if (!criada) {
         // a mesma mensagem já virou demanda: devolve a que existe
@@ -77,13 +131,51 @@ export class SuporteService {
           autor: quem.nome,
         },
       ]);
+      if (d.assunto) await avaliarMassa(trx, d.assunto);
       return { ...criada, duplicada: false };
     });
   }
 
+  /** O cliente voltou ao mesmo assunto na mesma conversa: soma os trechos novos na demanda aberta. */
+  private async juntarNaAberta(
+    trx: Banco,
+    aberta: NonNullable<Awaited<ReturnType<typeof suporte.abertaNaConversa>>>,
+    d: NovaDemanda,
+    quem: Chamador,
+  ) {
+    const antes = (aberta.contexto ?? null) as ContextoDemanda | null;
+    const vistos = new Set(antes?.trechos.map((t) => `${t.quando}|${t.texto}`));
+    const novos = (d.contexto?.trechos ?? []).filter((t) => !vistos.has(`${t.quando}|${t.texto}`));
+    // a mesma leitura mandada de novo não vira "cliente falou de novo"
+    if (!novos.length) return { ...aberta, duplicada: true };
+    const contexto = d.contexto && {
+      ...d.contexto,
+      ...Object.fromEntries(Object.entries(antes ?? {}).filter(([, v]) => v !== null)),
+      resumo: d.contexto.resumo ?? antes?.resumo ?? null,
+      trechos: [...(antes?.trechos ?? []), ...novos].slice(-20),
+    };
+    const nova = await suporte.atualizarDemanda(trx, aberta.id, {
+      ...(contexto ? { contexto: JSON.stringify(contexto) } : {}),
+      // cliente respondeu: a bola volta para o suporte
+      ...(aberta.status === 'aguardando_cliente'
+        ? { status: 'em_andamento' as const, status_desde: new Date() }
+        : {}),
+      ...(!aberta.prazo_em && d.prazo_em ? { prazo_em: d.prazo_em } : {}),
+    });
+    await suporte.registrarEventos(trx, [
+      {
+        demanda_id: aberta.id,
+        tipo: 'cliente',
+        texto: `Cliente falou de novo sobre isso: ${d.titulo}`,
+        autor: quem.nome,
+      },
+    ]);
+    return { ...nova, duplicada: true, juntada: true };
+  }
+
   async atualizarDemanda(id: string, m: AtualizacaoDemanda, quem: Chamador) {
     return this.db.transaction().execute(async (trx) => {
-      const atual = await suporte.demandaCrua(trx, id);
+      const atual = await suporte.travarDemanda(trx, id);
       if (!atual) throw new NotFoundException({ erro: 'demanda_inexistente' });
 
       const campos: Parameters<typeof suporte.atualizarDemanda>[2] = {};
@@ -97,6 +189,20 @@ export class SuporteService {
       if (m.status === 'sem_dono' && m.dono_id === undefined) dono = null;
       if (m.status === undefined && dono && !atual.dono_id && ['triagem', 'sem_dono'].includes(atual.status))
         status = 'em_andamento';
+
+      // DSMM digitada no campo do ticket vai para o campo dela
+      const doTicket = m.ticket_chave !== undefined ? separarChaves(m.ticket_chave) : null;
+      const dsmm = m.dsmm_chave !== undefined ? m.dsmm_chave : doTicket?.dsmm ? doTicket.dsmm : undefined;
+      const mudouDsmm = dsmm !== undefined && dsmm !== atual.dsmm_chave;
+      if (mudouDsmm) {
+        campos.dsmm_chave = dsmm;
+        campos.dsmm_status = null;
+        campos.dsmm_fase = null;
+        ev('dsmm', dsmm ? `DSMM ligada: ${dsmm}` : `DSMM desligada: ${atual.dsmm_chave}`);
+        // ligar a DSMM já põe para aguardar; na triagem, só depois que alguém aceitar
+        if (dsmm && m.status === undefined && ['sem_dono', 'em_andamento'].includes(status))
+          status = 'aguardando_dev';
+      }
 
       if (dono !== atual.dono_id) {
         const nome = dono ? await suporte.nomeConta(trx, dono) : null;
@@ -123,8 +229,8 @@ export class SuporteService {
         campos.empresa_id = m.empresa_id;
         ev('campo', nome ? `Empresa: ${nome}` : 'Empresa removida');
       }
-      if (m.ticket_chave !== undefined) {
-        const chave = m.ticket_chave?.toUpperCase() ?? null;
+      if (doTicket && !doTicket.dsmm) {
+        const chave = doTicket.ticket;
         if (chave !== atual.ticket_chave) {
           campos.ticket_chave = chave;
           ev('campo', chave ? `Ticket vinculado: ${chave}` : 'Ticket desvinculado');
@@ -151,9 +257,19 @@ export class SuporteService {
         ev('campo', 'Descrição alterada');
       }
 
+      const mudouAssunto = m.assunto !== undefined && m.assunto !== atual.assunto;
+      if (mudouAssunto) {
+        campos.assunto = m.assunto;
+        campos.assunto_rotulo = null;
+        campos.problema_id = null;
+        ev('campo', m.assunto ? `Assunto: ${m.assunto}` : 'Assunto removido');
+      }
+
       if (!Object.keys(campos).length) return atual;
       const nova = await suporte.atualizarDemanda(trx, id, campos);
       await suporte.registrarEventos(trx, eventos);
+      if (m.assunto && (mudouAssunto || campos.empresa_id)) await avaliarMassa(trx, m.assunto);
+      else if (campos.empresa_id && atual.assunto) await avaliarMassa(trx, atual.assunto);
       return nova;
     });
   }
@@ -166,6 +282,150 @@ export class SuporteService {
       await suporte.atualizarDemanda(trx, id, {});
     });
     return { ok: true };
+  }
+
+  // ---------------- DSMM ----------------
+
+  async rascunhoDsmm(id: string) {
+    const d = await suporte.obterDemanda(this.db, id);
+    if (!d) throw new NotFoundException({ erro: 'demanda_inexistente' });
+    const contexto = d.contexto as ContextoDemanda | null;
+    const [parecidas, tickets] = await Promise.all([
+      suporte.dsmmsParecidas(this.db, `${d.titulo} ${d.assunto_rotulo ?? ''}`),
+      d.empresa_id ? suporte.ticketsDaEmpresa(this.db, d.empresa_id) : [],
+    ]);
+    return {
+      jira_configurado: this.jira.configurado,
+      rascunho: rascunhoDsmm({ ...d, customer_id: d.empresa_customer_id, contexto }),
+      parecidas: parecidas.filter((p) => p.chave !== d.dsmm_chave),
+      tickets,
+    };
+  }
+
+  /** Cria no Jira e liga à demanda. A linha fica travada até o Jira responder: clique duplo não abre duas. */
+  async abrirDsmm(id: string, dados: NovaDsmm, quem: Chamador) {
+    if (!quem.conta) throw new BadRequestException({ erro: 'so_pessoa_abre_dsmm' });
+    if (!this.jira.configurado) throw new ServiceUnavailableException({ erro: 'jira_nao_configurado' });
+    return this.db.transaction().execute(async (trx) => {
+      const d = await suporte.travarDemanda(trx, id);
+      if (!d) throw new NotFoundException({ erro: 'demanda_inexistente' });
+      if (d.dsmm_chave) throw new ConflictException({ erro: `demanda_ja_ligada_a_${d.dsmm_chave}` });
+      const customer = d.empresa_id
+        ? ((await suporte.obterDemanda(trx, id))?.empresa_customer_id ?? null)
+        : null;
+
+      let chave: string;
+      try {
+        chave = await this.jira.criarDsmm(dados, quem.nome, customer);
+      } catch (e) {
+        if (e instanceof ErroJira) throw new BadGatewayException({ erro: `Jira: ${e.message}` });
+        throw e;
+      }
+      // a DSMM já existe: daqui em diante nada pode desfazer a ligação dela com a demanda
+      let vinculo = '';
+      if (d.ticket_chave) {
+        try {
+          await this.jira.ligar(chave, d.ticket_chave);
+          vinculo = ` e ligada a ${d.ticket_chave}`;
+        } catch {
+          vinculo = `, mas não consegui ligar a ${d.ticket_chave}: ligue pelo Jira`;
+        }
+      }
+      const espera = ['sem_dono', 'em_andamento', 'triagem'].includes(d.status);
+      await suporte.atualizarDemanda(trx, id, {
+        dsmm_chave: chave,
+        dsmm_status: null,
+        dsmm_fase: null,
+        dono_id: d.dono_id ?? quem.conta?.id ?? null,
+        ...(espera ? { status: 'aguardando_dev' as const, status_desde: new Date() } : {}),
+      });
+      await suporte.registrarEventos(trx, [
+        { demanda_id: id, tipo: 'dsmm', texto: `${chave} aberta no Jira${vinculo}`, autor: quem.nome },
+        ...(espera
+          ? [
+              {
+                demanda_id: id,
+                tipo: 'status' as const,
+                texto: `${ROTULO_STATUS[d.status]} → ${ROTULO_STATUS.aguardando_dev}`,
+                autor: quem.nome,
+              },
+            ]
+          : []),
+      ]);
+      return { chave };
+    });
+  }
+
+  // ---------------- Sem resposta ----------------
+
+  async dispensarConversa(ref: string, quem: Chamador) {
+    if (!(await suporte.dispensarConversa(this.db, ref, quem.nome)))
+      throw new NotFoundException({ erro: 'conversa_inexistente' });
+    return { ok: true };
+  }
+
+  /** "Virar demanda": já nasce com quem clicou como dono. */
+  async conversaViraDemanda(ref: string, quem: Chamador) {
+    const c = await suporte.conversa(this.db, ref);
+    if (!c) throw new NotFoundException({ erro: 'conversa_inexistente' });
+    const texto = c.trecho?.trim() || `Conversa sem resposta: ${c.nome ?? ref}`;
+    const quando = new Date(c.esperando_desde ?? c.ultima_em).toISOString();
+    return this.criarDemanda(
+      {
+        titulo: texto.replace(/\s+/g, ' ').slice(0, 120),
+        descricao: null,
+        origem: 'whatsapp',
+        origem_ref: `chatwoot:${ref}:${c.ultima_msg_ref}`,
+        origem_link: c.link,
+        prioridade: 'media',
+        empresa_id: c.empresa_id,
+        solicitante: c.autor,
+        dono_id: quem.conta?.id ?? null,
+        ticket_chave: null,
+        prazo_em: null,
+        assunto: null,
+        assunto_rotulo: null,
+        conversa_ref: ref,
+        contexto: {
+          resumo: null,
+          problema: null,
+          como_replicar: null,
+          evidencias: null,
+          observacoes: null,
+          tipo_sugerido: null,
+          trechos: c.trecho ? [{ quando, autor: c.autor, lado: 'cliente', texto: c.trecho }] : [],
+        },
+      },
+      quem,
+    );
+  }
+
+  // ---------------- Problema em massa ----------------
+
+  /** Mexe no problema e em todas as demandas abertas dele de uma vez. */
+  async atualizarMassa(id: string, m: AtualizacaoMassa, quem: Chamador) {
+    const p = await this.db.transaction().execute(async (trx) => {
+      const atual = await suporte.massaCrua(trx, id);
+      if (!atual) throw new NotFoundException({ erro: 'problema_inexistente' });
+      const fechar = m.status === 'resolvido' && atual.status === 'aberto';
+      const campos = {
+        ...(m.dsmm_chave !== undefined ? { dsmm_chave: m.dsmm_chave } : {}),
+        ...(fechar
+          ? { status: 'resolvido' as const, resolvido_em: new Date(), resolvido_por: quem.nome }
+          : {}),
+      };
+      return Object.keys(campos).length ? await suporte.atualizarMassa(trx, id, campos) : atual;
+    });
+    for (const d of await suporte.demandasDaMassa(this.db, id)) {
+      const mudanca: AtualizacaoDemanda = {
+        // "assumir todas" não tira de quem já pegou
+        ...(m.dono_id && !d.dono_id ? { dono_id: m.dono_id } : {}),
+        ...(m.dsmm_chave !== undefined ? { dsmm_chave: m.dsmm_chave } : {}),
+        ...(m.concluir_demandas ? { status: 'concluida' as const } : {}),
+      };
+      if (Object.keys(mudanca).length) await this.atualizarDemanda(d.id, mudanca, quem);
+    }
+    return p;
   }
 
   // ---------------- Impedimentos ----------------

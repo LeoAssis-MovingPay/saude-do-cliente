@@ -1,9 +1,11 @@
 import { FILAS, type JobRecalcularMetricas, type JobRecalcularSaude } from '@saude/contracts';
 import { sync } from '@saude/db';
 import { carregarEnvLocal, criarBanco } from '@saude/db';
+import { ClienteJira } from '@saude/ingestao';
 import { FlowProducer, Queue, Worker } from 'bullmq';
 import { carregarConfig } from './config';
 import { type Contexto, processarManutencao, processarMetricas, processarSaude } from './jobs/processadores';
+import { processarDsmm } from './jobs/suporte';
 import { type ContextoSync, processarSync } from './sync/ciclo';
 
 function conexaoRedis(url: string) {
@@ -56,6 +58,16 @@ async function main() {
     { pattern: '*/10 * * * *', tz: cfg.FUSO },
     { name: 'vigia' },
   );
+  // Modo Suporte: status das DSMMs que alguma demanda espera. Sem token do Jira, só chega pelo lote do Grok.
+  const jira = new ClienteJira(cfg);
+  const filaSuporte = new Queue(FILAS.suporte, { connection });
+  if (jira.configurado)
+    await filaSuporte.upsertJobScheduler(
+      'dsmm-status',
+      { pattern: cfg.DSMM_CRON, tz: cfg.FUSO },
+      { name: 'dsmm', opts: { removeOnComplete: 100, removeOnFail: 500 } },
+    );
+  else await filaSuporte.removeJobScheduler('dsmm-status');
   await sync.garantirEquipeInterna(db, cfg.SUPORTE_TELEFONES);
   console.log(
     `sync: ${cfg.SYNC_ATIVO ? `ativo (${cfg.SYNC_CRON}, ${cfg.SYNC_SIMULAR ? 'simulação' : 'gravando'})` : 'desligado'}; fontes ${cfg.SYNC_FONTES.join(', ')}`,
@@ -80,6 +92,7 @@ async function main() {
       concurrency: cfg.CONCORRENCIA_SAUDE,
     }),
     new Worker(FILAS.manutencao, () => processarManutencao(ctx), { connection, concurrency: 1 }),
+    new Worker(FILAS.suporte, () => processarDsmm(db, jira), { connection, concurrency: 1 }),
     // uma coisa por vez: as fontes do ciclo rodam em sequência
     new Worker(FILAS.sync, (job) => processarSync(ctxSync, job), { connection, concurrency: 1 }),
   ];
@@ -96,6 +109,7 @@ async function main() {
       filaManutencao.close(),
       filaMetricas.close(),
       filaSync.close(),
+      filaSuporte.close(),
       fluxo.close(),
     ]);
     await db.destroy();

@@ -5,3 +5,5 @@ export * from './vinculos';
 export * from './sugestoes';
 export * from './nomes';
 export * from './mapeamento';
+export * from './jira-cliente';
+export * from './suporte';

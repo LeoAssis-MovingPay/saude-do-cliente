@@ -14,10 +14,14 @@ import {
 import {
   AtualizacaoDemanda,
   AtualizacaoImpedimento,
+  AtualizacaoMassa,
   ComentarioDemanda,
   DemandasQuery,
+  FotoConversas,
   ImpedimentosQuery,
+  LeituraAvisos,
   NovaDemanda,
+  NovaDsmm,
   NovoImpedimento,
   StatusDemanda,
   VinculoImpedimento,
@@ -98,6 +102,94 @@ export class SuporteController {
     @ChamadorAtual() quem: Chamador,
   ) {
     return this.service.comentar(id, c.texto, quem);
+  }
+
+  // ---------- DSMM ----------
+  /** Contexto de quem vai abrir a DSMM: rascunho preenchido, parecidas e tickets abertos da empresa. */
+  @Get('demandas/:id/dsmm')
+  @Escopos('painel:read')
+  rascunho(@Param('id') id: string) {
+    return this.service.rascunhoDsmm(id);
+  }
+
+  @Post('demandas/:id/dsmm')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  abrirDsmm(
+    @Param('id') id: string,
+    @Body(new ZodPipe(NovaDsmm)) d: NovaDsmm,
+    @ChamadorAtual() quem: Chamador,
+  ) {
+    return this.service.abrirDsmm(id, d, quem);
+  }
+
+  // ---------- Sem resposta ----------
+  @Get('sem-resposta')
+  @Escopos('painel:read')
+  semResposta() {
+    return suporte.semResposta(this.db);
+  }
+
+  @Post('sem-resposta/:ref/dispensar')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  dispensar(@Param('ref') ref: string, @ChamadorAtual() quem: Chamador) {
+    return this.service.dispensarConversa(ref, quem);
+  }
+
+  @Post('sem-resposta/:ref/demanda')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  virarDemanda(@Param('ref') ref: string, @ChamadorAtual() quem: Chamador) {
+    return this.service.conversaViraDemanda(ref, quem);
+  }
+
+  // ---------- Rotina do grok-servidor ----------
+  /** Antes de ler: telefones da equipe, assuntos já usados e o que já está aberto por conversa. */
+  @Get('rotina')
+  @Escopos('suporte:write')
+  rotina() {
+    return suporte.entradaDaRotina(this.db);
+  }
+
+  @Post('conversas')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  async foto(@Body(new ZodPipe(FotoConversas)) f: FotoConversas) {
+    await suporte.gravarFoto(this.db, f.conversas);
+    return { ok: true, conversas: f.conversas.length };
+  }
+
+  // ---------- Problema em massa ----------
+  @Get('massa')
+  @Escopos('painel:read')
+  massa() {
+    return suporte.listarMassa(this.db);
+  }
+
+  @Patch('massa/:id')
+  @Escopos('suporte:write')
+  atualizarMassa(
+    @Param('id') id: string,
+    @Body(new ZodPipe(AtualizacaoMassa)) m: AtualizacaoMassa,
+    @ChamadorAtual() quem: Chamador,
+  ) {
+    return this.service.atualizarMassa(id, m, quem);
+  }
+
+  // ---------- Avisos ----------
+  @Get('avisos')
+  @Escopos('painel:read')
+  avisos(@ChamadorAtual() quem: Chamador) {
+    return quem.conta ? suporte.avisosDaConta(this.db, quem.conta.id) : [];
+  }
+
+  @Post('avisos/ler')
+  @HttpCode(200)
+  @Escopos('painel:read')
+  async ler(@Body(new ZodPipe(LeituraAvisos)) l: LeituraAvisos, @ChamadorAtual() quem: Chamador) {
+    if (quem.conta) await suporte.lerAvisos(this.db, quem.conta.id, l.ids);
+    return { ok: true };
   }
 
   // ---------- Impedimentos ----------

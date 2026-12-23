@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  type ContextoDemanda,
   type DadosDemanda,
   type DemandaDetalhe,
   type EventoDemanda,
@@ -18,6 +19,7 @@ import {
 import { Avatar } from '../../componentes/Avatar';
 import { Carregando, Falha } from '../../componentes/Estado';
 import { BadgeFaixa } from '../../componentes/Faixa';
+import { ModalDsmm } from '../../componentes/suporte/ModalDsmm';
 import {
   Campo,
   Idade,
@@ -25,6 +27,7 @@ import {
   SeletorDono,
   SeletorEmpresa,
   SeletorPrioridade,
+  SeloDsmm,
   SeloOrigem,
   mensagemErro,
 } from '../../componentes/suporte/comum';
@@ -62,6 +65,9 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
   const [titulo, setTitulo] = useState(d.titulo);
   const [descricao, setDescricao] = useState(d.descricao ?? '');
   const [ticket, setTicket] = useState(d.ticket_chave ?? '');
+  const [assunto, setAssunto] = useState(d.assunto ?? '');
+  useEffect(() => setAssunto(d.assunto ?? ''), [d.assunto]);
+  const [dsmm, setDsmm] = useState(false);
   const [bloqueio, setBloqueio] = useState(false);
   useEffect(() => setTicket(d.ticket_chave ?? ''), [d.ticket_chave]);
 
@@ -133,7 +139,10 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
       </header>
 
       <div className="detalhe-demanda">
-        <LinhaDoTempo d={d} />
+        <div className="detalhe-lateral">
+          {d.contexto && <Contexto c={d.contexto} />}
+          <LinhaDoTempo d={d} />
+        </div>
 
         <aside className="detalhe-lateral">
           <section className="cartao campos-demanda">
@@ -186,8 +195,28 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
                 <Link to={`/empresas/${d.empresa_id}`}>Ver empresa →</Link>
               </div>
             )}
+            <div className="rotulo-campo">
+              DSMM
+              {d.dsmm_chave ? (
+                <div className="linha entre" style={{ gap: 8 }}>
+                  <SeloDsmm d={d} comLink />
+                  <button
+                    type="button"
+                    className="botao-link"
+                    onClick={() => salvar({ dsmm_chave: null })}
+                    title="Esta demanda não depende mais desta DSMM"
+                  >
+                    Desligar
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="botao" disabled={fechada} onClick={() => setDsmm(true)}>
+                  Abrir ou ligar DSMM
+                </button>
+              )}
+            </div>
             <label className="rotulo-campo">
-              Ticket (SUP/DSMM)
+              Ticket (SUP)
               <input
                 className="campo"
                 placeholder="SUP-1234"
@@ -199,6 +228,25 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
                 }
               />
             </label>
+            <label className="rotulo-campo">
+              Assunto
+              <input
+                className="campo"
+                placeholder="repasse-atrasado"
+                title="Demandas do mesmo assunto no mesmo dia viram problema em massa"
+                maxLength={60}
+                value={assunto}
+                onChange={(e) => setAssunto(e.target.value)}
+                onBlur={() =>
+                  assunto.trim() !== (d.assunto ?? '') && salvar({ assunto: assunto.trim() || null })
+                }
+              />
+            </label>
+            {d.problema_id && (
+              <Link to="/suporte/massa" className="etiqueta tom-a">
+                Faz parte de um problema em massa →
+              </Link>
+            )}
             <label className="rotulo-campo">
               Prazo
               <input
@@ -226,6 +274,7 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
         </aside>
       </div>
 
+      {dsmm && <ModalDsmm demandaId={d.id} aoFechar={() => setDsmm(false)} />}
       {bloqueio && <ModalNovoImpedimento demandaId={d.id} aoFechar={() => setBloqueio(false)} />}
     </>
   );
@@ -238,7 +287,50 @@ const ICONE_EVENTO: Record<EventoDemanda['tipo'], string> = {
   comentario: '💬',
   campo: '✎',
   impedimento: '🚧',
+  dsmm: '⚙',
+  massa: '⚠',
+  cliente: '💬',
 };
+
+/** O que o Grok já separou da conversa, para ninguém precisar reler tudo no Chatwoot. */
+function Contexto({ c }: { c: ContextoDemanda }) {
+  const secoes = [
+    ['Problema', c.problema],
+    ['Como replicar', c.como_replicar],
+    ['Evidências', c.evidencias],
+    ['Observações', c.observacoes],
+  ] as const;
+  return (
+    <section className="cartao contexto-demanda">
+      <h2>Contexto</h2>
+      {c.resumo && <p>{c.resumo}</p>}
+      {secoes.map(
+        ([t, v]) =>
+          v && (
+            <div key={t}>
+              <h3>{t}</h3>
+              <p>{v}</p>
+            </div>
+          ),
+      )}
+      {!!c.trechos.length && (
+        <details open={!c.resumo}>
+          <summary>Trechos da conversa ({c.trechos.length})</summary>
+          <ol className="trechos">
+            {c.trechos.map((t) => (
+              <li key={`${t.quando}${t.texto}`} className={t.lado}>
+                <span className="suave">
+                  {t.autor ?? (t.lado === 'cliente' ? 'Cliente' : 'Suporte')} · {quando(t.quando)}
+                </span>
+                <p>{t.texto}</p>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </section>
+  );
+}
 
 function LinhaDoTempo({ d }: { d: DemandaDetalhe }) {
   const comentar = useComentar();

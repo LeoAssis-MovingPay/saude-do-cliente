@@ -35,6 +35,58 @@ const dataHora = z
   .nullish()
   .transform((v) => v ?? null);
 
+/**
+ * Assunto da demanda ("repasse-atrasado"): o que junta pedidos iguais de clientes diferentes.
+ * Sem acento, minúsculas, com hífen; quem manda pode escrever de qualquer jeito.
+ */
+export function normalizarAssunto(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 60)
+    .replace(/^-+|-+$/g, '');
+}
+const assunto = z
+  .string()
+  .trim()
+  .max(120)
+  .nullish()
+  .transform((v) => (v ? normalizarAssunto(v) || null : null));
+
+const chaveDsmm = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^(DSMM|DSM)-\d+$/, 'use a chave da DSMM, ex.: DSMM-123')
+  .nullable();
+
+/** O que a demanda já traz pronto: resumo da conversa, trechos e as seções que viram a DSMM. */
+export const ContextoDemanda = z.object({
+  resumo: opcional(2000),
+  problema: opcional(4000),
+  como_replicar: opcional(4000),
+  evidencias: opcional(4000),
+  observacoes: opcional(4000),
+  tipo_sugerido: z
+    .enum(['bug', 'melhoria'])
+    .nullish()
+    .transform((v) => v ?? null),
+  trechos: z
+    .array(
+      z.object({
+        quando: z.string().datetime({ offset: true }),
+        autor: opcional(120),
+        lado: z.enum(['cliente', 'suporte']),
+        texto: textoCurto(1000),
+      }),
+    )
+    .max(20)
+    .default([]),
+});
+export type ContextoDemanda = z.infer<typeof ContextoDemanda>;
+
 export const NovaDemanda = z.object({
   titulo: textoCurto(200),
   descricao: opcional(5000),
@@ -48,6 +100,12 @@ export const NovaDemanda = z.object({
   dono_id: opcional(80),
   ticket_chave: opcional(40),
   prazo_em: dataHora,
+  assunto,
+  /** Como o assunto aparece na tela: "Repasse atrasado". */
+  assunto_rotulo: opcional(120),
+  /** Id da conversa no Chatwoot: o mesmo assunto na mesma conversa não vira outra demanda. */
+  conversa_ref: opcional(80),
+  contexto: ContextoDemanda.nullish().transform((v) => v ?? null),
 });
 export type NovaDemanda = z.infer<typeof NovaDemanda>;
 
@@ -61,6 +119,8 @@ export const AtualizacaoDemanda = z
     dono_id: opcional(80),
     ticket_chave: opcional(40),
     prazo_em: dataHora,
+    assunto,
+    dsmm_chave: chaveDsmm,
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'envie pelo menos um campo');
@@ -132,3 +192,52 @@ export const ImpedimentosQuery = z.object({
   limite: z.coerce.number().int().min(1).max(500).default(200),
 });
 export type ImpedimentosQuery = z.infer<typeof ImpedimentosQuery>;
+
+// ---------------- Sem resposta ----------------
+
+/** Foto das conversas, mandada pela rotina do grok-servidor (sem IA). `esperando_desde: null` = respondida. */
+export const FotoConversas = z.object({
+  conversas: z
+    .array(
+      z.object({
+        conversa_ref: textoCurto(80),
+        nome: opcional(200),
+        /** JID do grupo ou telefone: o painel acha a empresa por ele. */
+        jid: opcional(128),
+        link: z.string().trim().url().max(1000).nullish(),
+        ultima_msg_ref: textoCurto(128),
+        ultima_em: z.string().datetime({ offset: true }),
+        esperando_desde: dataHora,
+        autor: opcional(120),
+        trecho: opcional(400),
+      }),
+    )
+    .max(1000),
+});
+export type FotoConversas = z.infer<typeof FotoConversas>;
+
+// ---------------- Problema em massa ----------------
+
+/** Mais de 10 iguais no dia = em massa. 3 empresas diferentes já é um aviso de "possível". */
+export const LIMITES_MASSA = { empresas_possivel: 3, demandas_massa: 10 } as const;
+export type NivelMassa = 'possivel' | 'massa';
+export function nivelMassa(demandas: number, empresas: number): NivelMassa | null {
+  if (demandas > LIMITES_MASSA.demandas_massa) return 'massa';
+  if (empresas >= LIMITES_MASSA.empresas_possivel) return 'possivel';
+  return null;
+}
+
+export const AtualizacaoMassa = z
+  .object({
+    /** resolvido encerra o problema; com concluir_demandas, fecha as demandas ligadas também. */
+    status: z.literal('resolvido'),
+    concluir_demandas: z.boolean(),
+    dono_id: textoCurto(80),
+    dsmm_chave: chaveDsmm,
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'envie pelo menos um campo');
+export type AtualizacaoMassa = z.infer<typeof AtualizacaoMassa>;
+
+export const LeituraAvisos = z.object({ ids: z.array(z.coerce.number().int().positive()).min(1).max(500) });
+export type LeituraAvisos = z.infer<typeof LeituraAvisos>;
