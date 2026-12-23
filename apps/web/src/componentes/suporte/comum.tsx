@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ErroApi } from '../../api/cliente';
 import { useEmpresasCadastro } from '../../api/consultas';
@@ -119,6 +119,55 @@ export function SeloDsmm({
     </a>
   ) : (
     <span className={classe}>{texto}</span>
+  );
+}
+
+/** Em http o navegador não libera a área de transferência moderna: usa o jeito antigo. */
+async function copiar(texto: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+  } catch {
+    // sem permissão: tenta o jeito antigo
+  }
+  const t = document.createElement('textarea');
+  t.value = texto;
+  t.style.position = 'fixed';
+  t.style.opacity = '0';
+  document.body.append(t);
+  t.select();
+  const ok = document.execCommand('copy');
+  t.remove();
+  return ok;
+}
+
+/** Abrir a conversa original e copiar o link dela, num botão só. */
+export function BotaoConversa({ link, rotulo = 'Abrir conversa' }: { link: string; rotulo?: string }) {
+  const [estado, setEstado] = useState<'' | 'ok' | 'falhou'>('');
+  useEffect(() => {
+    if (!estado) return;
+    const t = setTimeout(() => setEstado(''), 2000);
+    return () => clearTimeout(t);
+  }, [estado]);
+  const dica = estado === 'ok' ? 'Copiado' : estado === 'falhou' ? 'Não copiou' : 'Copiar link';
+  return (
+    <span className="botao-conversa">
+      <a className="botao botao-pequeno" href={link} target="_blank" rel="noreferrer">
+        <Icone nome="externo" tamanho={14} />
+        {rotulo}
+      </a>
+      <button
+        type="button"
+        className={`botao botao-pequeno ${estado}`}
+        title="Copiar link da conversa"
+        onClick={async () => setEstado((await copiar(link)) ? 'ok' : 'falhou')}
+      >
+        <Icone nome={estado === 'ok' ? 'check' : 'copiar'} tamanho={14} />
+        <span aria-live="polite">{dica}</span>
+      </button>
+    </span>
   );
 }
 

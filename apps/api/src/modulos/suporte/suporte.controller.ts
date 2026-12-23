@@ -64,13 +64,13 @@ export class SuporteController {
   // ---------- Demandas ----------
   @Get('demandas')
   @Escopos('painel:read')
-  demandas(@Query(new ZodPipe(DemandasQuery)) q: DemandasQuery, @ChamadorAtual() quem: Chamador) {
+  async demandas(@Query(new ZodPipe(DemandasQuery)) q: DemandasQuery, @ChamadorAtual() quem: Chamador) {
     const status = q.status
       ?.split(',')
       .map((s) => s.trim())
       .filter((s): s is StatusDemanda => StatusDemanda.safeParse(s).success);
     const dono = q.dono === 'eu' ? (quem.conta?.id ?? '_ninguem') : q.dono;
-    return suporte.listarDemandas(this.db, { ...q, status, dono });
+    return this.service.comLinks(await suporte.listarDemandas(this.db, { ...q, status, dono }));
   }
 
   @Get('demandas/:id')
@@ -78,7 +78,7 @@ export class SuporteController {
   async demanda(@Param('id') id: string) {
     const d = await suporte.obterDemanda(this.db, id);
     if (!d) throw new NotFoundException({ erro: 'demanda_inexistente' });
-    return d;
+    return (await this.service.comLinks([d]))[0];
   }
 
   @Post('demandas')

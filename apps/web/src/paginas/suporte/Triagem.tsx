@@ -9,6 +9,7 @@ import {
 import { Carregando, Falha } from '../../componentes/Estado';
 import {
   AvisoImpedimentos,
+  BotaoConversa,
   Campo,
   Idade,
   SeletorDono,
@@ -88,12 +89,10 @@ function ItemTriagem({ d }: { d: DemandaResumo }) {
           {d.solicitante && <span className="suave">pedido por {d.solicitante}</span>}
         </div>
         <div className="linha" style={{ gap: 8 }}>
-          {d.origem_link && (
-            <a href={d.origem_link} target="_blank" rel="noreferrer">
-              Abrir conversa ↗
-            </a>
-          )}
-          <Link to={`/suporte/demandas/${d.id}`}>Detalhes</Link>
+          <Link className="botao botao-pequeno" to={`/suporte/demandas/${d.id}`}>
+            Detalhes
+          </Link>
+          {d.origem_link && <BotaoConversa link={d.origem_link} />}
         </div>
       </div>
       <div>

@@ -8,6 +8,23 @@ import { Telefone } from './comum';
 const instrucao = z.string().trim().max(3000).default('');
 export const INTERVALOS_ROTINA = [5, 10, 15, 30, 60, 120] as const;
 
+/** Onde o time entra no Chatwoot. Trocar aqui só muda o padrão; o valor de verdade fica na tela Regras. */
+export const CHATWOOT_PADRAO = 'https://chatwoot.movingpay.corp';
+
+/** Só a origem ("https://chat.empresa.com"): quem cola o link de uma conversa inteira também acerta. */
+const enderecoChatwoot = z
+  .string()
+  .trim()
+  .max(1000)
+  .default('')
+  .transform((v, ctx) => {
+    if (!v) return CHATWOOT_PADRAO;
+    const m = /^(https?:\/\/)?([a-z0-9][a-z0-9.-]*(?::\d{1,5})?)(?:[/?#].*)?$/i.exec(v);
+    if (m) return `${(m[1] ?? 'https://').toLowerCase()}${(m[2] ?? '').toLowerCase()}`;
+    ctx.addIssue({ code: 'custom', message: 'endereço inválido; ex.: https://chatwoot.movingpay.corp' });
+    return z.NEVER;
+  });
+
 export const RegrasSuporte = z.object({
   demanda: z
     .object({
@@ -41,6 +58,12 @@ export const RegrasSuporte = z.object({
     })
     .refine((r) => r.inicio_h < r.fim_h, { message: 'o início tem que ser antes do fim', path: ['fim_h'] })
     .default({}),
+  links: z
+    .object({
+      /** Endereço que o time usa para entrar no Chatwoot. Vazio volta ao padrão. */
+      chatwoot: enderecoChatwoot,
+    })
+    .default({}),
   massa: z
     .object({
       /** Mais que isso no dia = em massa. */
@@ -52,6 +75,18 @@ export const RegrasSuporte = z.object({
 });
 export type RegrasSuporte = z.infer<typeof RegrasSuporte>;
 export const REGRAS_PADRAO: RegrasSuporte = RegrasSuporte.parse({});
+
+/**
+ * Troca o endereço do link da conversa pelo que o time usa. O navegador guarda o login por endereço: com o IP do
+ * servidor, o Chatwoot pede login mesmo para quem já entrou pelo nome. Link que não é de conversa fica igual.
+ */
+export function linkDaConversa(link: string, chatwoot: string): string;
+export function linkDaConversa(link: string | null, chatwoot: string): string | null;
+export function linkDaConversa(link: string | null, chatwoot: string): string | null {
+  const caminho =
+    link && /^https?:\/\/[^/]+(\/app\/accounts\/\d+\/(?:[\w-]+\/)*conversations\/\d+.*)$/.exec(link)?.[1];
+  return caminho && chatwoot ? `${chatwoot}${caminho}` : link;
+}
 
 /** O que está no banco pode ser de uma versão antiga: se não servir mais, vale o padrão. */
 export function lerRegras(v: unknown): RegrasSuporte {

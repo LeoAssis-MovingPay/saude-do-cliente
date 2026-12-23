@@ -248,6 +248,7 @@ function Formulario({ d, admin }: { d: TelaRegras; admin: boolean }) {
   const rotina = (x: Partial<RegrasSuporte['rotina']>) =>
     setR((a) => ({ ...a, rotina: { ...a.rotina, ...x } }));
   const massa = (x: Partial<RegrasSuporte['massa']>) => setR((a) => ({ ...a, massa: { ...a.massa, ...x } }));
+  const links = (x: Partial<RegrasSuporte['links']>) => setR((a) => ({ ...a, links: { ...a.links, ...x } }));
   const horarioRuim = r.rotina.inicio_h >= r.rotina.fim_h;
   const problema = horarioRuim
     ? 'O início tem que ser antes do fim.'
@@ -415,6 +416,25 @@ function Formulario({ d, admin }: { d: TelaRegras; admin: boolean }) {
               onChange={(e) => massa({ empresas: e.target.valueAsNumber })}
             />
             empresas diferentes
+          </label>
+        </section>
+
+        <section className="cartao regras-secao">
+          <div>
+            <h2>Link das conversas</h2>
+            <p className="suave">
+              Tem que ser o mesmo endereço em que o time entra no Chatwoot. Com outro, ele pede login de novo.
+            </p>
+          </div>
+          <label className="rotulo-campo">
+            Endereço do Chatwoot
+            <input
+              className="campo"
+              placeholder="https://chatwoot.movingpay.corp"
+              maxLength={1000}
+              value={r.links.chatwoot}
+              onChange={(e) => links({ chatwoot: e.target.value })}
+            />
           </label>
         </section>
       </fieldset>

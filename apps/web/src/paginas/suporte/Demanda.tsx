@@ -21,6 +21,7 @@ import { Carregando, Falha } from '../../componentes/Estado';
 import { BadgeFaixa } from '../../componentes/Faixa';
 import { ModalDsmm } from '../../componentes/suporte/ModalDsmm';
 import {
+  BotaoConversa,
   Campo,
   Idade,
   ModalNovoImpedimento,
@@ -86,11 +87,7 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
             {d.bloqueada && !fechada ? 'Bloqueada (interno)' : ROTULO_STATUS[d.status]}
           </span>
           {!fechada && <Idade desde={d.criado_em} rotulo="Aberta em" />}
-          {d.origem_link && (
-            <a href={d.origem_link} target="_blank" rel="noreferrer">
-              Abrir conversa original ↗
-            </a>
-          )}
+          {d.origem_link && <BotaoConversa link={d.origem_link} />}
         </div>
         {editando ? (
           <form

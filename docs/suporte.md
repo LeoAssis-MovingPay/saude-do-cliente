@@ -33,6 +33,8 @@ A idade do card fica verde até 1 dia, amarela até 3 e vermelha depois (SLA inf
   "Aguardando cliente", volta para "Em andamento".
 - **Problema em massa:** padrão de mais de 10 demandas do mesmo assunto no dia; com 3 empresas diferentes já avisa
   "possível". Os limites ficam na tela Regras.
+- **Link das conversas:** sai com o endereço do Chatwoot definido em Regras. O navegador guarda o login por endereço; com o
+  IP do servidor, o Chatwoot pede login mesmo para quem já entrou pelo nome.
 - **Regras da tela** são o schema `RegrasSuporte` (`packages/contracts/src/regras-suporte.ts`). A rotina pergunta ao painel
   a cada 5 min se deve rodar e recebe as regras junto. Mudança de regra ou equipe fica em Suporte > Logs (`suporte.regras`).
 - **DSMM:** abrir pelo painel é opcionalmente ligado a um SUP. Vai com o modelo das DSMMs (Contexto, Problema, Como replicar,

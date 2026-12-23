@@ -2046,7 +2046,8 @@ a.pilula {
 }
 .linha-simples-acoes {
   gap: 8px;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   font-size: 13px;
 }
 
@@ -2232,4 +2233,48 @@ a.pilula {
 }
 .regras-secao .campo {
   font-weight: 400;
+}
+
+/* Botões que são links, e o par "abrir conversa | copiar link" */
+a.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.botao-conversa {
+  display: inline-flex;
+}
+.botao-conversa .botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.botao-conversa .botao:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.botao-conversa .botao:last-child {
+  border-radius: 0 8px 8px 0;
+  margin-left: -1px;
+  min-width: 104px;
+}
+.botao-conversa .botao.ok {
+  color: #067647;
+}
+.botao-conversa .botao.falhou {
+  color: var(--risco);
+}
+.item-triagem .botao-pequeno,
+.botao-conversa .botao-pequeno {
+  min-height: 32px;
+  font-size: 13px;
+}
+a.botao:not(.primario):hover,
+.botao-conversa .botao:hover {
+  background: #f9fafb;
+  border-color: var(--texto-3);
+  position: relative;
 }

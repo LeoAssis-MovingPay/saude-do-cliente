@@ -16,6 +16,7 @@ import {
   type NovoMembroEquipe,
   type RegrasSuporte,
   areaDoTicket,
+  linkDaConversa,
   motivoParaPular,
   normalizarTelefone,
   rascunhoDsmm,
@@ -81,6 +82,12 @@ export class SuporteService {
     @Inject(CONFIG) config: Config,
   ) {
     this.jira = new ClienteJira(config);
+  }
+
+  /** Links do Chatwoot saem com o endereço definido em Regras; no banco fica o que a rotina mandou. */
+  async comLinks<T extends { origem_link: string | null }>(itens: T[]): Promise<T[]> {
+    const { chatwoot } = (await regrasSuporte.regras(this.db)).links;
+    return itens.map((i) => ({ ...i, origem_link: linkDaConversa(i.origem_link, chatwoot) }));
   }
 
   async criarDemanda(d: NovaDemanda, quem: Chamador) {
@@ -348,8 +355,9 @@ export class SuporteService {
   // ---------------- DSMM ----------------
 
   async rascunhoDsmm(id: string) {
-    const d = await suporte.obterDemanda(this.db, id);
-    if (!d) throw new NotFoundException({ erro: 'demanda_inexistente' });
+    const crua = await suporte.obterDemanda(this.db, id);
+    if (!crua) throw new NotFoundException({ erro: 'demanda_inexistente' });
+    const d = (await this.comLinks([crua]))[0] ?? crua;
     const contexto = d.contexto as ContextoDemanda | null;
     const [parecidas, tickets] = await Promise.all([
       suporte.dsmmsParecidas(this.db, `${d.titulo} ${d.assunto_rotulo ?? ''}`),
@@ -538,6 +546,7 @@ export class SuporteService {
     const [r, regras] = await Promise.all([suporte.semResposta(this.db), regrasSuporte.regras(this.db)]);
     return {
       ...r,
+      conversas: r.conversas.map((c) => ({ ...c, link: linkDaConversa(c.link, regras.links.chatwoot) })),
       rotina_parada: rotinaParada(regras.rotina, new Date(), r.atualizado_em),
       rotina_pausada: !regras.rotina.ativa,
     };

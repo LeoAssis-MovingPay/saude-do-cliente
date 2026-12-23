@@ -7,7 +7,7 @@ import {
   useSemResposta,
 } from '../../api/suporte';
 import { Carregando, Falha } from '../../componentes/Estado';
-import { Idade, SaudeRuim, mensagemErro } from '../../componentes/suporte/comum';
+import { BotaoConversa, Idade, SaudeRuim, mensagemErro } from '../../componentes/suporte/comum';
 
 /** A foto fica velha quando a rotina do grok-servidor para: melhor avisar do que mostrar espera errada. */
 export function AvisoFoto({
@@ -92,11 +92,7 @@ export function LinhaConversa({ c }: { c: ConversaSemResposta }) {
         {erro && <p className="erro">{mensagemErro(erro)}</p>}
       </div>
       <div className="linha linha-simples-acoes">
-        {c.link && (
-          <a href={c.link} target="_blank" rel="noreferrer">
-            Responder ↗
-          </a>
-        )}
+        {c.link && <BotaoConversa link={c.link} rotulo="Responder" />}
         <button
           type="button"
           className="botao botao-pequeno"

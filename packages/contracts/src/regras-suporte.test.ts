@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { REGRAS_PADRAO, RegrasSuporte, lerRegras, motivoParaPular, rotinaParada } from './index';
+import {
+  REGRAS_PADRAO,
+  RegrasSuporte,
+  lerRegras,
+  linkDaConversa,
+  motivoParaPular,
+  rotinaParada,
+} from './index';
 
 // quarta, 23/12/2026, 09:00 em Brasília
 const agora = new Date('2026-12-23T12:00:00Z');
@@ -17,6 +24,25 @@ describe('regras do Suporte', () => {
     });
     expect(lerRegras({ rotina: { intervalo_min: 7 } })).toEqual(REGRAS_PADRAO);
     expect(RegrasSuporte.safeParse({ rotina: { inicio_h: 18, fim_h: 8 } }).success).toBe(false);
+  });
+
+  it('link da conversa no endereço que o time usa', () => {
+    const l = 'http://30.0.10.200:3000/app/accounts/1/conversations/124';
+    const de = (v: string) => RegrasSuporte.parse({ links: { chatwoot: v } }).links.chatwoot;
+    expect(linkDaConversa(l, de('https://chat.x.corp/app/accounts/1/dashboard'))).toBe(
+      'https://chat.x.corp/app/accounts/1/conversations/124',
+    );
+    expect(de('chat.x.corp')).toBe('https://chat.x.corp');
+    expect(linkDaConversa(l, REGRAS_PADRAO.links.chatwoot)).toBe(
+      'https://chatwoot.movingpay.corp/app/accounts/1/conversations/124',
+    );
+    expect(lerRegras({ massa: { demandas: 5 } }).links.chatwoot).toContain('chatwoot.movingpay.corp');
+    expect(linkDaConversa(l, '')).toBe(l);
+    expect(
+      linkDaConversa('http://30.0.10.200:3000/app/accounts/1/custom_view/1/conversations/120', 'https://c.x'),
+    ).toBe('https://c.x/app/accounts/1/custom_view/1/conversations/120');
+    expect(linkDaConversa('https://x.slack.com/archives/1', de('chat.x.corp'))).toContain('slack');
+    expect(RegrasSuporte.safeParse({ links: { chatwoot: 'http://' } }).success).toBe(false);
   });
 
   it('intervalo com folga para o cron', () => {
