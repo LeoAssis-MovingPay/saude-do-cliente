@@ -64,7 +64,9 @@ const chaveDsmm = z
 
 /** O que a demanda já traz pronto: resumo da conversa, trechos e as seções que viram a DSMM. */
 export const ContextoDemanda = z.object({
-  resumo: opcional(2000),
+  /** A história da conversa: o que pediram, o que já foi dito e o que falta. */
+  resumo: opcional(3000),
+  proximo_passo: opcional(500),
   problema: opcional(4000),
   como_replicar: opcional(4000),
   evidencias: opcional(4000),
@@ -192,6 +194,18 @@ export const ImpedimentosQuery = z.object({
   limite: z.coerce.number().int().min(1).max(500).default(200),
 });
 export type ImpedimentosQuery = z.infer<typeof ImpedimentosQuery>;
+
+/** Contexto que o Grok montou para uma demanda que já existe, ou o aviso de que não conseguiu. */
+export const ContextoPronto = z.union([
+  z.object({ falhou: z.literal(true) }),
+  z.object({
+    titulo: opcional(200),
+    assunto,
+    assunto_rotulo: opcional(120),
+    contexto: ContextoDemanda.refine((c) => !!c.resumo, 'contexto sem resumo'),
+  }),
+]);
+export type ContextoPronto = z.infer<typeof ContextoPronto>;
 
 // ---------------- Sem resposta ----------------
 

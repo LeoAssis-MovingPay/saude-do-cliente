@@ -17,6 +17,7 @@ import {
   AtualizacaoImpedimento,
   AtualizacaoMassa,
   ComentarioDemanda,
+  ContextoPronto,
   DemandasQuery,
   FotoConversas,
   ImpedimentosQuery,
@@ -106,6 +107,26 @@ export class SuporteController {
     @ChamadorAtual() quem: Chamador,
   ) {
     return this.service.comentar(id, c.texto, quem);
+  }
+
+  // ---------- Contexto pelo Grok ----------
+  @Post('demandas/:id/contexto/pedir')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  pedirContexto(@Param('id') id: string, @ChamadorAtual() quem: Chamador) {
+    return this.service.pedirContexto(id, quem);
+  }
+
+  /** Só a rotina do grok-servidor usa. */
+  @Post('demandas/:id/contexto')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  contexto(
+    @Param('id') id: string,
+    @Body(new ZodPipe(ContextoPronto)) c: ContextoPronto,
+    @ChamadorAtual() quem: Chamador,
+  ) {
+    return this.service.gravarContexto(id, c, quem);
   }
 
   // ---------- DSMM ----------

@@ -70,6 +70,21 @@ class Gente(unittest.TestCase):
         self.assertEqual(p, [{"conversa_ref": "7", "telefone": "+5541999990000", "nome": "Ana L"}])
 
 
+class Historia(unittest.TestCase):
+    def test_cabe_o_mais_recente(self):
+        ms = ler(*[cw(i, i, "x" * 100) for i in range(1, 11)])
+        self.assertEqual([m["id"] for m in d.caber(ms, 500)], [8, 9, 10])
+        self.assertEqual(len(d.caber(ms, 1)), 1)
+
+    def test_contexto_de_demanda_que_ja_existe(self):
+        pedido = {"id": "dem_1", "mensagens": Resposta.lote["c1"]["mensagens"]}
+        r = d.montar_pedido({"resumo": "Ana pediu…", "proximo_passo": "Responder", "mensagens": ["m2", "m1", "m9"]}, pedido)
+        self.assertEqual([t["lado"] for t in r["contexto"]["trechos"]], ["cliente", "suporte"])
+        self.assertEqual(r["contexto"]["proximo_passo"], "Responder")
+        self.assertIsNone(d.montar_pedido({"mensagens": ["m1"]}, pedido))
+        self.assertIsNone(d.montar_pedido(None, pedido))
+
+
 class Resposta(unittest.TestCase):
     lote = {"c1": {"ref": "77", "link": "https://x/77", "ultima": 9, "mensagens": {
         "m1": {"id": 8, "em": 0, "lado": "cliente", "autor": "Ana", "texto": "sem repasse"},

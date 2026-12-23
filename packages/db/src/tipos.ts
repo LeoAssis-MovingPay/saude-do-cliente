@@ -453,6 +453,7 @@ export interface DemandasTable {
   dsmm_chave: string | null;
   dsmm_status: string | null;
   dsmm_fase: FaseDsmmTabela | null;
+  contexto_pedido_em: Timestamp | null;
 }
 
 export type FaseDsmmTabela = 'dev' | 'validacao' | 'concluida' | 'encerrada';

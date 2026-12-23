@@ -48,7 +48,7 @@ O script aceita mais de um nome para o que já existe. Se faltar, ele diz qual.
 | Token do Chatwoot | `CHATWOOT_TOKEN`, `CHATWOOT_API_TOKEN`, `CHATWOOT_ACCESS_TOKEN` ou `CHATWOOT_API_ACCESS_TOKEN` |
 | Conta (padrão 1) e inbox (vazio = todas) | `CHATWOOT_ACCOUNT_ID` · `CHATWOOT_INBOX_ID` |
 | Painel | `PAINEL_URL`, `PAINEL_API_PREFIXO` e `PAINEL_TOKEN` (ou `PAINEL_API_TOKEN`, `PAINEL_TOKEN_GROK`) |
-| Ajustes opcionais | `DEMANDAS_JANELA_H=48` · `GROK_MAX_TURNOS_DEMANDAS=8` · `GROK_TIMEOUT_DEMANDAS_S=300` |
+| Ajustes opcionais | `DEMANDAS_JANELA_H=48` · `GROK_MAX_TURNOS_DEMANDAS=8` · `GROK_TIMEOUT_DEMANDAS_S=420` |
 
 ## Garantias
 

@@ -18,7 +18,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-MAX_CONVERSAS = 15
+MAX_CONVERSAS = 10
+HISTORICO_DIAS = 30
+HISTORICO_LETRAS = 14000  # por conversa, para caber no Grok
 MAX_TENTATIVAS = 3
 BRASILIA = timezone(timedelta(hours=-3))
 
@@ -121,6 +123,32 @@ def precisa_analisar(msgs, analisada, agora, espera_min, promessas=True):
     return promessas and msgs[-1]["em"] <= limite
 
 
+def caber(msgs, letras):
+    """As mensagens mais recentes que cabem no limite (sempre pelo menos uma)."""
+    fim = []
+    for m in reversed(msgs):
+        letras -= len(m["texto"]) + 60
+        if letras < 0 and fim:
+            break
+        fim.append(m)
+    return fim[::-1]
+
+
+def para_ler(apelidos, analisada=0):
+    """Mensagens no formato que o Grok recebe."""
+    return [
+        {
+            "id": k,
+            "quando": iso(m["em"])[:16],
+            "lado": m["lado"],
+            "autor": m["autor"],
+            "texto": m["texto"],
+            "ja_analisada": m["id"] <= analisada,
+        }
+        for k, m in apelidos.items()
+    ]
+
+
 def participantes(ref, brutas):
     """Quem falou no grupo (telefone e nome): a tela Regras usa para sugerir colegas."""
     vistos = {}
@@ -199,6 +227,29 @@ def mensagens(conv, desde):
     return [todas[i] for i in sorted(todas)]
 
 
+def historico_ou_nada(conv, equipe, agora):
+    """Conversa apagada ou com erro no Chatwoot não pode parar a rotina das outras."""
+    try:
+        return historico(conv, equipe, agora)
+    except RuntimeError as erro:
+        print(f"conversa {conv}: {erro}", file=sys.stderr)
+        return []
+
+
+def historico(conv, equipe, agora):
+    """A conversa para o Grok entender a história: até 100 mensagens dos últimos 30 dias, não só as novas."""
+    desde, todas, antes = agora - HISTORICO_DIAS * 86400, {}, None
+    for _ in range(5):
+        lote = chatwoot(f"/conversations/{conv}/messages" + (f"?before={antes}" if antes else ""))["payload"]
+        novas = [m for m in lote if m["id"] not in todas]
+        todas.update((m["id"], m) for m in novas)
+        if not novas or min(m["created_at"] for m in lote) < desde:
+            break
+        antes = min(m["id"] for m in lote)
+    lidas = [ler_mensagem(todas[i], equipe) for i in sorted(todas)]
+    return caber([m for m in lidas if m and m["em"] >= desde], HISTORICO_LETRAS)
+
+
 # ---------------- estado ----------------
 
 
@@ -228,7 +279,7 @@ def coletar(destino):
     regras = rotina["regras"]
     if rotina["pular"] and os.environ.get("DEMANDAS_FORCAR") != "1":
         with open(destino, "w", encoding="utf-8") as f:
-            json.dump({"conversas": [], "ia": False, "pular": rotina["pular"]}, f)
+            json.dump({"conversas": [], "contextos": [], "pular": rotina["pular"]}, f)
         print("não rodou: " + rotina["pular"])
         return
     espera, promessas = regras["demanda"]["espera_min"], regras["demanda"]["promessas"]
@@ -244,14 +295,18 @@ def coletar(destino):
     releitura = estado.get("equipe") != versao
     estado["equipe"] = versao
     ativas = conversas_ativas(min(inicio, agora - 7 * 86400) if releitura else inicio)
-    foto, analisar, gente = [], [], []
+    foto, analisar, gente, falhas = [], [], [], []
     for c in ativas:
         ref = str(c["id"])
         e = conhecidas.setdefault(ref, {"atividade": 0, "analisada": 0, "tentativas": 0, "pendente": False})
         # sem mensagem nova e sem análise esperando os 30 min: nada mudou desde a última rodada
         if e["atividade"] == c["last_activity_at"] and not e["pendente"] and not releitura:
             continue
-        brutas = mensagens(c["id"], inicio)
+        try:
+            brutas = mensagens(c["id"], inicio)
+        except RuntimeError as erro:  # tenta de novo na próxima rodada, sem parar as outras
+            falhas.append(f"conversa {ref}: {erro}")
+            continue
         gente += participantes(ref, brutas)
         msgs = [x for x in (ler_mensagem(m, equipe) for m in brutas) if x]
         e["atividade"] = c["last_activity_at"]
@@ -278,6 +333,9 @@ def coletar(destino):
         if novas and precisa_analisar(msgs, e["analisada"], agora, espera, promessas):
             analisar.append((ini["em"] if ini else msgs[-1]["em"], ref, quem.get("name"), link, msgs, e["analisada"]))
 
+    if falhas and len(falhas) == len(ativas):
+        raise RuntimeError(f"nenhuma conversa lida; {falhas[0]}")
+
     # sai do estado quem saiu da janela
     vivas = {str(c["id"]) for c in ativas}
     estado["conversas"] = {k: v for k, v in conhecidas.items() if k in vivas}
@@ -290,26 +348,34 @@ def coletar(destino):
     analisar.sort(key=lambda x: x[0])
     lote, para_grok = {}, []
     for i, (_, ref, nome, link, msgs, analisada) in enumerate(analisar[:MAX_CONVERSAS], 1):
-        corte = msgs[-40:]
-        apelidos = {f"m{j}": m for j, m in enumerate(corte, 1)}
+        apelidos = {f"m{j}": m for j, m in enumerate(historico_ou_nada(ref, equipe, agora) or msgs[-40:], 1)}
         lote[f"c{i}"] = {"ref": ref, "link": link, "ultima": msgs[-1]["id"], "analisada": analisada, "mensagens": apelidos}
         para_grok.append({
             "conversa": f"c{i}",
             "grupo": nome,
             "demandas_abertas": abertas.get(ref, []),
-            "mensagens": [
-                {
-                    "id": k,
-                    "quando": iso(m["em"])[:16],
-                    "lado": m["lado"],
-                    "autor": m["autor"],
-                    "texto": m["texto"],
-                    "ja_analisada": m["id"] <= analisada,
-                }
-                for k, m in apelidos.items()
-            ],
+            "mensagens": para_ler(apelidos, analisada),
         })
-    estado["lote"] = lote
+    if not regras["rotina"]["ia"]:
+        lote, para_grok = {}, []  # IA desligada em Regras: não cria demanda; pedido de contexto continua valendo
+
+    # demandas que já existem e esperam contexto ("Virar demanda" ou "Atualizar contexto")
+    pedidos, contextos = {}, []
+    for i, d in enumerate(rotina.get("contextos_pedidos", []), 1):
+        apelidos = {f"m{j}": m for j, m in enumerate(historico_ou_nada(d["conversa_ref"], equipe, agora), 1)}
+        if not apelidos:  # nada nos últimos 30 dias, ou não deu para ler: conta como falha
+            if not simular:
+                contexto_falhou(estado, d["id"])
+            continue
+        pedidos[f"p{i}"] = {"id": d["id"], "mensagens": apelidos}
+        contextos.append({
+            "pedido": f"p{i}",
+            "titulo_atual": d["titulo"],
+            "assunto_atual": d["assunto"],
+            "partiu_de": [t["texto"] for t in (d["trechos"] or [])][:20],
+            "mensagens": para_ler(apelidos),
+        })
+    estado["lote"], estado["pedidos"] = lote, pedidos
     if not simular:
         painel("/suporte/conversas", {"conversas": foto, "participantes": gente})
         salvar(estado)
@@ -320,20 +386,22 @@ def coletar(destino):
         json.dump(
             {
                 "agora": iso(agora)[:16],
-                "ia": regras["rotina"]["ia"],
                 "regras_do_time": {
                     k: regras["demanda"][k]
                     for k in ("espera_min", "promessas", "considerar", "nao_considerar", "prioridades")
                 },
                 "assuntos_ja_usados": rotina["assuntos"],
                 "conversas": para_grok,
+                "contextos": contextos,
             },
             f,
             ensure_ascii=False,
             indent=1,
         )
     esperam = sum(1 for x in foto if x["esperando_desde"])
-    print(f"lidas={len(foto)} sem_resposta={esperam} analisar={len(para_grok)}")
+    if falhas and not simular:
+        registrar("aviso", f"{len(falhas)} conversa(s) não lida(s); {falhas[0]}")
+    print(f"lidas={len(foto)} sem_resposta={esperam} analisar={len(para_grok)} contextos={len(contextos)}")
 
 
 def texto(v, maximo):
@@ -355,6 +423,22 @@ def prazo(v):
     return d.isoformat() if agora - timedelta(days=1) < d < agora + timedelta(days=60) else None
 
 
+def montar_contexto(d, citadas):
+    tipo = d.get("tipo_sugerido")
+    return {
+        "resumo": texto(d.get("resumo"), 3000),
+        "proximo_passo": texto(d.get("proximo_passo"), 500),
+        "problema": texto(d.get("problema"), 4000),
+        "como_replicar": texto(d.get("como_replicar"), 4000),
+        "evidencias": texto(d.get("evidencias"), 4000),
+        "observacoes": texto(d.get("observacoes"), 4000),
+        "tipo_sugerido": tipo if tipo in ("bug", "melhoria") else None,
+        "trechos": [
+            {"quando": iso(m["em"]), "autor": m["autor"], "lado": m["lado"], "texto": m["texto"]} for m in citadas[-20:]
+        ],
+    }
+
+
 def montar(d, lote):
     """Item do Grok → corpo do POST /suporte/demandas, ou None se não bate com o que foi enviado a ele.
     Trechos, autor e link vêm do que foi lido no Chatwoot, nunca do texto do Grok."""
@@ -369,7 +453,6 @@ def montar(d, lote):
     # a referência é a primeira mensagem NOVA: citar também a antiga não pode parecer repetição da demanda anterior
     novas = [m for m in do_cliente if m["id"] > c.get("analisada", 0)] or do_cliente
     prio = d.get("prioridade")
-    tipo = d.get("tipo_sugerido")
     return {
         "titulo": titulo,
         "origem": "whatsapp",
@@ -381,18 +464,22 @@ def montar(d, lote):
         "assunto_rotulo": texto(d.get("assunto_rotulo"), 120),
         "prioridade": prio if prio in ("critica", "alta", "media", "baixa") else "media",
         "prazo_em": prazo(d.get("prometido_para")),
-        "contexto": {
-            "resumo": texto(d.get("resumo"), 2000),
-            "problema": texto(d.get("problema"), 4000),
-            "como_replicar": texto(d.get("como_replicar"), 4000),
-            "evidencias": texto(d.get("evidencias"), 4000),
-            "observacoes": texto(d.get("observacoes"), 4000),
-            "tipo_sugerido": tipo if tipo in ("bug", "melhoria") else None,
-            "trechos": [
-                {"quando": iso(m["em"]), "autor": m["autor"], "lado": m["lado"], "texto": m["texto"]}
-                for m in citadas[-20:]
-            ],
-        },
+        "contexto": montar_contexto(d, citadas),
+    }
+
+
+def montar_pedido(d, pedido):
+    """Contexto do Grok para uma demanda que já existe, ou None se veio sem resumo."""
+    if not isinstance(d, dict) or not texto(d.get("resumo"), 3000):
+        return None
+    ids = d.get("mensagens")
+    citadas = [pedido["mensagens"][k] for k in ids if k in pedido["mensagens"]] if isinstance(ids, list) else []
+    citadas.sort(key=lambda m: m["id"])
+    return {
+        "titulo": texto(d.get("titulo"), 200),
+        "assunto": texto(d.get("assunto"), 60),
+        "assunto_rotulo": texto(d.get("assunto_rotulo"), 120),
+        "contexto": montar_contexto(d, citadas),
     }
 
 
@@ -402,7 +489,8 @@ def enviar(origem):
         os.environ["DEMANDAS_ESTADO"] += ".simulacao"
     estado = carregar()
     with open(origem, encoding="utf-8") as f:
-        itens = json.load(f)["demandas"]
+        resposta = json.load(f)
+    itens = resposta.get("demandas")
     criadas = juntadas = ignoradas = 0
     for d in itens if isinstance(itens, list) else []:
         corpo = montar(d, estado["lote"])
@@ -418,6 +506,20 @@ def enviar(origem):
             juntadas += 1
         else:
             criadas += 1
+    prontos = resposta.get("contextos")
+    prontos = {c.get("pedido"): c for c in prontos if isinstance(c, dict)} if isinstance(prontos, list) else {}
+    feitos = 0
+    for k, pedido in estado.get("pedidos", {}).items():
+        corpo = montar_pedido(prontos.get(k), pedido)
+        if simular:
+            print(json.dumps({"demanda": pedido["id"], **(corpo or {"falhou": True})}, ensure_ascii=False, indent=1), file=sys.stderr)
+        elif corpo:
+            painel(f"/suporte/demandas/{pedido['id']}/contexto", corpo)
+            estado.get("falhas_contexto", {}).pop(pedido["id"], None)
+        else:
+            contexto_falhou(estado, pedido["id"])
+        feitos += bool(corpo)
+    estado["pedidos"] = {}
     # só agora a conversa conta como analisada: se o envio falhar no meio, repetir não duplica (origem_ref)
     for c in estado["lote"].values():
         e = estado["conversas"].get(c["ref"])
@@ -425,7 +527,16 @@ def enviar(origem):
             e.update(analisada=c["ultima"], tentativas=0, pendente=False)
     estado["lote"] = {}
     salvar(estado)
-    print(f"criadas={criadas} juntadas={juntadas} ignoradas={ignoradas}")
+    print(f"criadas={criadas} juntadas={juntadas} ignoradas={ignoradas} contextos={feitos}")
+
+
+def contexto_falhou(estado, demanda):
+    """Tenta 3 rodadas; depois avisa o painel, para a tela não ficar esperando para sempre."""
+    falhas = estado.setdefault("falhas_contexto", {})
+    falhas[demanda] = falhas.get(demanda, 0) + 1
+    if falhas[demanda] >= MAX_TENTATIVAS:
+        painel(f"/suporte/demandas/{demanda}/contexto", {"falhou": True})
+        del falhas[demanda]
 
 
 def falhou():
@@ -439,7 +550,9 @@ def falhou():
         e["tentativas"] += 1
         if e["tentativas"] >= MAX_TENTATIVAS:
             e.update(analisada=c["ultima"], tentativas=0, pendente=False)
-    estado["lote"] = {}
+    for pedido in estado.get("pedidos", {}).values():
+        contexto_falhou(estado, pedido["id"])
+    estado["lote"], estado["pedidos"] = {}, {}
     salvar(estado)
 
 

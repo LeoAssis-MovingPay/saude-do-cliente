@@ -585,7 +585,7 @@ export async function dispensarConversa(db: Banco, ref: string, por: string) {
 
 /** O que a rotina do grok-servidor precisa saber antes de ler as conversas. */
 export async function entradaDaRotina(db: Banco) {
-  const [equipe, assuntos, abertas] = await Promise.all([
+  const [equipe, assuntos, abertas, contextos] = await Promise.all([
     db.selectFrom('equipe_interna').select('telefone').execute(),
     db
       .selectFrom('demandas')
@@ -608,8 +608,23 @@ export async function entradaDaRotina(db: Banco) {
       .orderBy('criado_em', 'desc')
       .limit(500)
       .execute(),
+    // o painel espera o contexto destas; poucas por rodada para não estourar o tempo do Grok
+    db
+      .selectFrom('demandas')
+      .select(['id', 'conversa_ref', 'titulo', 'assunto', sql<unknown>`contexto->'trechos'`.as('trechos')])
+      .where('contexto_pedido_em', 'is not', null)
+      .where('conversa_ref', 'is not', null)
+      .where('status', 'not in', FECHADAS)
+      .orderBy('contexto_pedido_em', 'asc')
+      .limit(5)
+      .execute(),
   ]);
-  return { equipe_telefones: equipe.map((e) => e.telefone), assuntos, demandas_abertas: abertas };
+  return {
+    equipe_telefones: equipe.map((e) => e.telefone),
+    assuntos,
+    demandas_abertas: abertas,
+    contextos_pedidos: contextos,
+  };
 }
 
 // ---------------- Problema em massa ----------------

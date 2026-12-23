@@ -78,6 +78,7 @@ export interface EventoDemanda {
 
 export interface ContextoDemanda {
   resumo: string | null;
+  proximo_passo?: string | null;
   problema: string | null;
   como_replicar: string | null;
   evidencias: string | null;
@@ -88,6 +89,9 @@ export interface ContextoDemanda {
 
 export interface DemandaDetalhe extends DemandaResumo {
   contexto: ContextoDemanda | null;
+  conversa_ref: string | null;
+  /** Preenchido enquanto o Grok não devolve o contexto. */
+  contexto_pedido_em: string | null;
   descricao: string | null;
   origem_ref: string | null;
   criado_por: string | null;
@@ -218,6 +222,7 @@ export const useDemanda = (id: string) =>
   useQuery({
     queryKey: ['suporte', 'demanda', id],
     queryFn: () => api<DemandaDetalhe>(`/suporte/demandas/${encodeURIComponent(id)}`),
+    refetchInterval: (q) => (q.state.data?.contexto_pedido_em ? 20_000 : false),
   });
 
 /** Toda escrita do Suporte relê tudo do Suporte (fila, contadores, detalhe, impedimentos). */
@@ -322,6 +327,11 @@ export const useDesvincularImpedimento = () =>
     api(`/suporte/impedimentos/${encodeURIComponent(id)}/demandas/${encodeURIComponent(demanda_id)}`, {
       method: 'DELETE',
     }),
+  );
+
+export const usePedirContexto = () =>
+  useEscritaSuporte((id: string) =>
+    api(`/suporte/demandas/${encodeURIComponent(id)}/contexto/pedir`, { method: 'POST', body: '{}' }),
   );
 
 // ---------- DSMM ----------

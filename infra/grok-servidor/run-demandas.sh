@@ -3,7 +3,8 @@
 #   0) pergunta ao painel se é hora: intervalo, horário, pausa e "Rodar agora" ficam na tela Suporte > Regras
 #   1) demandas.py coletar: lê o Chatwoot (só GET), manda ao painel quem está sem resposta e separa as conversas
 #      em que o cliente pediu algo e nada andou no tempo definido em Regras (sem resposta, ou só com promessa)
-#   2) nenhuma conversa separada: registra e sai (o grok não é chamado)
+#      e as demandas que esperam contexto ("Virar demanda", "Atualizar contexto")
+#   2) nada separado: registra e sai (o grok não é chamado)
 #   3) o Grok lê agente/entrada/demandas.json (mascarado) e escreve agente/saida/demandas.json
 #   4) demandas.py enviar: valida e manda POST /suporte/demandas. Tudo cai na TRIAGEM; uma pessoa aceita ou descarta.
 # Opções: --agora (ignora intervalo, horário e pausa) · --sem-ia (só atualiza "Sem resposta")
@@ -71,10 +72,10 @@ if jq -e '.pular' "$bruto" >/dev/null; then
   exit 0
 fi
 log "$coleta"
-n="$(jq '.conversas | length' "$bruto")"
+n="$(jq '(.conversas | length) + (.contextos | length)' "$bruto")"
 GS_RESUMO="$coleta"
 GS_RESUMO_JSON="\"analisar\":$n"
-if [[ $n -eq 0 || $SEM_IA -eq 1 || "$(jq -r '.ia' "$bruto")" != true ]]; then
+if [[ $n -eq 0 || $SEM_IA -eq 1 ]]; then
   exit 0
 fi
 
@@ -86,10 +87,10 @@ jq -e '.conversas' "$entrada" >/dev/null || {
 }
 
 rm -f "$saida"
-if ! rodar_grok "$GS_RAIZ/prompts/demandas.md" "${GROK_MAX_TURNOS_DEMANDAS:-8}" "${GROK_TIMEOUT_DEMANDAS_S:-300}" \
-  >"$GS_LOGS/grok-demandas-ultimo.json" 2>>"$GS_LOGS/grok-demandas.err" || ! jq -e '.demandas' "$saida" >/dev/null 2>&1; then
+if ! rodar_grok "$GS_RAIZ/prompts/demandas.md" "${GROK_MAX_TURNOS_DEMANDAS:-8}" "${GROK_TIMEOUT_DEMANDAS_S:-420}" \
+  >"$GS_LOGS/grok-demandas-ultimo.json" 2>>"$GS_LOGS/grok-demandas.err" || ! jq -e '.demandas // .contextos' "$saida" >/dev/null 2>&1; then
   python3 "$PY" falhou
-  registrar aviso "O Grok não devolveu resposta válida para $n conversa(s); tento de novo na próxima rodada"
+  registrar aviso "O Grok não devolveu resposta válida para $n item(ns); tento de novo na próxima rodada"
   exit 1
 fi
 
@@ -99,5 +100,5 @@ envio="$(python3 "$PY" enviar "$saida" 2>"$erros")" || {
 }
 log "$envio"
 [[ $DEMANDAS_SIMULAR -eq 1 ]] && cat "$erros"
-registrar info "$n conversa(s) analisada(s): $envio"
+registrar info "$n item(ns) analisado(s): $envio"
 GS_RESUMO="$envio"

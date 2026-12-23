@@ -1,7 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  type ContextoDemanda,
   type DadosDemanda,
   type DemandaDetalhe,
   type EventoDemanda,
@@ -14,6 +13,7 @@ import {
   useDemanda,
   useDesvincularImpedimento,
   useImpedimentos,
+  usePedirContexto,
   useVincularImpedimento,
 } from '../../api/suporte';
 import { Avatar } from '../../componentes/Avatar';
@@ -140,7 +140,7 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
 
       <div className="detalhe-demanda">
         <div className="detalhe-lateral">
-          {d.contexto && <Contexto c={d.contexto} />}
+          {(d.contexto || d.conversa_ref) && <Contexto d={d} />}
           <LinhaDoTempo d={d} />
         </div>
 
@@ -293,17 +293,39 @@ const ICONE_EVENTO: Record<EventoDemanda['tipo'], string> = {
 };
 
 /** O que o Grok já separou da conversa, para ninguém precisar reler tudo no Chatwoot. */
-function Contexto({ c }: { c: ContextoDemanda }) {
+function Contexto({ d }: { d: DemandaDetalhe }) {
+  const pedir = usePedirContexto();
+  const c = d.contexto;
+  const esperando = !!d.contexto_pedido_em;
   const secoes = [
-    ['Problema', c.problema],
-    ['Como replicar', c.como_replicar],
-    ['Evidências', c.evidencias],
-    ['Observações', c.observacoes],
+    ['Próximo passo', c?.proximo_passo],
+    ['Problema', c?.problema],
+    ['Como replicar', c?.como_replicar],
+    ['Evidências', c?.evidencias],
+    ['Observações', c?.observacoes],
   ] as const;
   return (
     <section className="cartao contexto-demanda">
-      <h2>Contexto</h2>
-      {c.resumo && <p>{c.resumo}</p>}
+      <div className="linha entre">
+        <h2>Contexto</h2>
+        {d.conversa_ref && !esperando && (
+          <button
+            type="button"
+            className="botao botao-pequeno"
+            disabled={pedir.isPending}
+            onClick={() => pedir.mutate(d.id)}
+          >
+            {c?.resumo ? 'Atualizar contexto' : 'Escrever contexto com o Grok'}
+          </button>
+        )}
+      </div>
+      {esperando && (
+        <p className="suave" role="status">
+          O Grok está lendo a conversa. O resumo aparece aqui em alguns minutos.
+        </p>
+      )}
+      {pedir.error && <p className="erro">{mensagemErro(pedir.error)}</p>}
+      {c?.resumo && <p>{c.resumo}</p>}
       {secoes.map(
         ([t, v]) =>
           v && (
@@ -313,7 +335,7 @@ function Contexto({ c }: { c: ContextoDemanda }) {
             </div>
           ),
       )}
-      {!!c.trechos.length && (
+      {!!c?.trechos.length && (
         <details open={!c.resumo}>
           <summary>Trechos da conversa ({c.trechos.length})</summary>
           <ol className="trechos">
@@ -340,7 +362,7 @@ function LinhaDoTempo({ d }: { d: DemandaDetalhe }) {
       <h2>Linha do tempo</h2>
       <ol>
         {d.eventos.map((e) => (
-          <li key={e.id} className={`evento ${e.tipo}`}>
+          <li key={e.id} className={`evento ${e.tipo === 'campo' ? '' : e.tipo}`}>
             <span className="evento-icone" aria-hidden="true">
               {ICONE_EVENTO[e.tipo]}
             </span>

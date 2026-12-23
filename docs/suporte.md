@@ -26,7 +26,9 @@ A idade do card fica verde até 1 dia, amarela até 3 e vermelha depois (SLA inf
 
 ## Regras
 
-- **Contexto pronto:** o Grok manda resumo, problema, evidências e os trechos da conversa junto com a demanda.
+- **Contexto pronto:** o Grok lê até 30 dias da conversa e manda a história, o próximo passo, problema, evidências e os
+  trechos. Demanda criada por "Virar demanda" entra na fila do contexto sozinha; nas outras do WhatsApp, use "Atualizar
+  contexto". Vale mesmo com "Criar demandas com o Grok" desligado. Depois de 3 falhas, a tela avisa.
 - **Mesmo assunto, mesma conversa:** o cliente cobrando de novo soma na demanda aberta, não cria outra. Se ela estava em
   "Aguardando cliente", volta para "Em andamento".
 - **Problema em massa:** padrão de mais de 10 demandas do mesmo assunto no dia; com 3 empresas diferentes já avisa
@@ -63,6 +65,7 @@ A rotina que lê o WhatsApp está em [`infra/grok-servidor`](../infra/grok-servi
 | POST | `/demandas` | suporte:write |
 | PATCH | `/demandas/:id` | suporte:write |
 | POST | `/demandas/:id/comentarios` `{ texto }` | suporte:write |
+| POST | `/demandas/:id/contexto/pedir` · `/demandas/:id/contexto` (a rotina devolve) | suporte:write |
 | GET · POST | `/demandas/:id/dsmm` (rascunho e parecidas · cria no Jira) | painel:read · suporte:write |
 | GET | `/sem-resposta` · `/massa` · `/avisos` | painel:read |
 | POST | `/sem-resposta/:ref/dispensar` · `/sem-resposta/:ref/demanda` | suporte:write |
@@ -115,6 +118,7 @@ POST /api/v1/suporte/impedimentos
 - `0016_suporte_contexto`: assunto, contexto e DSMM em `demandas`; `problemas_massa`, `conversas_espera`, `avisos`.
 - `0017_suporte_rotinas`: última leitura das DSMMs no Jira.
 - `0018_suporte_regras`: regras, participantes dos grupos e sugestões de equipe.
+- `0019_contexto_pedido`: fila de contexto.
 
 ## Próximos passos (fora desta versão)
 

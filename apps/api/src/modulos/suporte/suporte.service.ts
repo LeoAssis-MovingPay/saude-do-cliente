@@ -10,6 +10,7 @@ import {
 import {
   type AtualizacaoMassa,
   type ContextoDemanda,
+  type ContextoPronto,
   type FotoConversas,
   type NovaDsmm,
   type NovoMembroEquipe,
@@ -56,6 +57,9 @@ function separarChaves(chave: string | null | undefined): { ticket: string | nul
   const c = chave?.trim().toUpperCase() || null;
   return c && areaDoTicket(c) === 'dev' ? { ticket: null, dsmm: c } : { ticket: c, dsmm: null };
 }
+
+/** Título provisório de quem veio de "Virar demanda"; o Grok troca por um de verdade. */
+const tituloDoTrecho = (texto: string) => texto.replace(/\s+/g, ' ').trim().slice(0, 120);
 
 type Evento = Parameters<typeof suporte.registrarEventos>[1][number];
 
@@ -155,10 +159,10 @@ export class SuporteService {
     const novos = (d.contexto?.trechos ?? []).filter((t) => !vistos.has(`${t.quando}|${t.texto}`));
     // a mesma leitura mandada de novo não vira "cliente falou de novo"
     if (!novos.length) return { ...aberta, duplicada: true };
+    // o Grok leu a conversa inteira de novo: o que ele diz agora vale mais; o que ele não disse, fica o de antes
     const contexto = d.contexto && {
-      ...d.contexto,
-      ...Object.fromEntries(Object.entries(antes ?? {}).filter(([, v]) => v !== null)),
-      resumo: d.contexto.resumo ?? antes?.resumo ?? null,
+      ...antes,
+      ...Object.fromEntries(Object.entries(d.contexto).filter(([, v]) => v !== null)),
       trechos: [...(antes?.trechos ?? []), ...novos].slice(-20),
     };
     const nova = await suporte.atualizarDemanda(trx, aberta.id, {
@@ -289,6 +293,56 @@ export class SuporteService {
       await suporte.atualizarDemanda(trx, id, {});
     });
     return { ok: true };
+  }
+
+  // ---------------- Contexto pelo Grok ----------------
+
+  private async enfileirarContexto(id: string) {
+    await suporte.atualizarDemanda(this.db, id, { contexto_pedido_em: new Date() });
+    await regrasSuporte.pedirRodada(this.db);
+  }
+
+  async pedirContexto(id: string, quem: Chamador) {
+    const d = await suporte.demandaCrua(this.db, id);
+    if (!d) throw new NotFoundException({ erro: 'demanda_inexistente' });
+    if (!d.conversa_ref) throw new BadRequestException({ erro: 'demanda_sem_conversa_do_whatsapp' });
+    if (!d.contexto_pedido_em) {
+      await this.enfileirarContexto(id);
+      await suporte.registrarEventos(this.db, [
+        { demanda_id: id, tipo: 'campo', texto: 'Contexto pedido ao Grok', autor: quem.nome },
+      ]);
+    }
+    return { ok: true };
+  }
+
+  /** Não mexe em situação, dono nem prioridade. Assunto e título só entram onde ninguém escolheu ainda. */
+  async gravarContexto(id: string, c: ContextoPronto, quem: Chamador) {
+    return this.db.transaction().execute(async (trx) => {
+      const d = await suporte.travarDemanda(trx, id);
+      if (!d) throw new NotFoundException({ erro: 'demanda_inexistente' });
+      const ev = (texto: string) =>
+        suporte.registrarEventos(trx, [{ demanda_id: id, tipo: 'campo', texto, autor: quem.nome }]);
+      if ('falhou' in c) {
+        await suporte.atualizarDemanda(trx, id, { contexto_pedido_em: null });
+        await ev('O Grok não conseguiu montar o contexto');
+        return { ok: true };
+      }
+      const antes = d.contexto as ContextoDemanda | null;
+      const provisorio = !antes?.resumo && antes?.trechos.some((t) => tituloDoTrecho(t.texto) === d.titulo);
+      const assunto = !d.assunto && c.assunto ? c.assunto : null;
+      await suporte.atualizarDemanda(trx, id, {
+        contexto_pedido_em: null,
+        contexto: JSON.stringify({
+          ...c.contexto,
+          trechos: c.contexto.trechos.length ? c.contexto.trechos : (antes?.trechos ?? []),
+        }),
+        ...(provisorio && c.titulo ? { titulo: c.titulo } : {}),
+        ...(assunto ? { assunto, assunto_rotulo: c.assunto_rotulo } : {}),
+      });
+      await ev(antes?.resumo ? 'Contexto atualizado pelo Grok' : 'Contexto escrito pelo Grok');
+      if (assunto) await avaliarMassa(trx, assunto);
+      return { ok: true };
+    });
   }
 
   // ---------------- DSMM ----------------
@@ -501,9 +555,9 @@ export class SuporteService {
     if (!c) throw new NotFoundException({ erro: 'conversa_inexistente' });
     const texto = c.trecho?.trim() || `Conversa sem resposta: ${c.nome ?? ref}`;
     const quando = new Date(c.esperando_desde ?? c.ultima_em).toISOString();
-    return this.criarDemanda(
+    const criada = await this.criarDemanda(
       {
-        titulo: texto.replace(/\s+/g, ' ').slice(0, 120),
+        titulo: tituloDoTrecho(texto),
         descricao: null,
         origem: 'whatsapp',
         origem_ref: `chatwoot:${ref}:${c.ultima_msg_ref}`,
@@ -519,6 +573,7 @@ export class SuporteService {
         conversa_ref: ref,
         contexto: {
           resumo: null,
+          proximo_passo: null,
           problema: null,
           como_replicar: null,
           evidencias: null,
@@ -529,6 +584,9 @@ export class SuporteService {
       },
       quem,
     );
+    // por enquanto só tem uma mensagem: o Grok lê a conversa e escreve o contexto
+    if (criada.id && !criada.duplicada) await this.enfileirarContexto(criada.id);
+    return criada;
   }
 
   // ---------------- Problema em massa ----------------
