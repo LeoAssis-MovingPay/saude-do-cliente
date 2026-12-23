@@ -95,7 +95,7 @@ export function MeuDia() {
             <h2>Sem resposta ({espera.data.conversas.length})</h2>
             {espera.data.conversas.length > 5 && <Link to="/suporte/sem-resposta">Ver todas →</Link>}
           </div>
-          <AvisoFoto em={espera.data.atualizado_em} />
+          <AvisoFoto d={espera.data} />
           {espera.data.conversas.slice(0, 5).map((c) => (
             <LinhaConversa key={c.conversa_ref} c={c} />
           ))}

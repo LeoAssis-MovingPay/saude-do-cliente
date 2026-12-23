@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# Demandas do WhatsApp para o modo Suporte do painel (cron a cada 10 min). Custo de IA ZERO quando não há pedido parado:
+# Demandas do WhatsApp para o modo Suporte do painel (cron a cada 5 min). Custo de IA ZERO quando não há pedido parado:
+#   0) pergunta ao painel se é hora: intervalo, horário, pausa e "Rodar agora" ficam na tela Suporte > Regras
 #   1) demandas.py coletar: lê o Chatwoot (só GET), manda ao painel quem está sem resposta e separa as conversas
-#      em que o cliente pediu algo e nada andou há 30 min (sem resposta, ou só com promessa)
+#      em que o cliente pediu algo e nada andou no tempo definido em Regras (sem resposta, ou só com promessa)
 #   2) nenhuma conversa separada: registra e sai (o grok não é chamado)
 #   3) o Grok lê agente/entrada/demandas.json (mascarado) e escreve agente/saida/demandas.json
 #   4) demandas.py enviar: valida e manda POST /suporte/demandas. Tudo cai na TRIAGEM; uma pessoa aceita ou descarta.
-# Opções: --sem-ia (só atualiza "Sem resposta") · --simular (não grava nada no painel, mostra o que mandaria)
+# Opções: --agora (ignora intervalo, horário e pausa) · --sem-ia (só atualiza "Sem resposta")
+#         --simular (não grava nada no painel, mostra o que mandaria)
 set -Eeuo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 iniciar demandas
 SEM_IA=0
-export DEMANDAS_SIMULAR=0
+export DEMANDAS_SIMULAR=0 DEMANDAS_FORCAR=0
 for a in "$@"; do
   case "$a" in
     --sem-ia) SEM_IA=1 ;;
-    --simular) DEMANDAS_SIMULAR=1 ;;
+    --agora) DEMANDAS_FORCAR=1 ;;
+    --simular) DEMANDAS_SIMULAR=1 DEMANDAS_FORCAR=1 ;;
   esac
 done
 
@@ -45,7 +48,7 @@ DEMANDAS_PAINEL_URL="${PAINEL_URL:-http://127.0.0.1:8080}"
 DEMANDAS_PAINEL_URL="${DEMANDAS_PAINEL_URL%/}/$(p="${PAINEL_API_PREFIXO:-/api/v1}"; printf '%s' "${p#/}")"
 DEMANDAS_ESTADO="$GS_RAIZ/estado/demandas.json"
 export DEMANDAS_CW_CONTA DEMANDAS_CW_INBOX DEMANDAS_PAINEL_URL DEMANDAS_ESTADO
-export DEMANDAS_ESPERA_MIN="${DEMANDAS_ESPERA_MIN:-30}" DEMANDAS_JANELA_H="${DEMANDAS_JANELA_H:-48}"
+export DEMANDAS_JANELA_H="${DEMANDAS_JANELA_H:-48}"
 mkdir -p "$(dirname "$DEMANDAS_ESTADO")"
 exec 9>"$DEMANDAS_ESTADO.lock"
 flock -n 9 || { log "demandas: a rodada anterior ainda está rodando"; exit 0; }
@@ -63,11 +66,15 @@ coleta="$(python3 "$PY" coletar "$bruto" 2>"$erros")" || {
   registrar erro "Falha ao ler as conversas: $(tail -c 500 "$erros")"
   abortar "$E_COLETA" "coleta falhou: $(tail -c 500 "$erros")"
 }
+if jq -e '.pular' "$bruto" >/dev/null; then
+  GS_RESUMO="$coleta"
+  exit 0
+fi
 log "$coleta"
 n="$(jq '.conversas | length' "$bruto")"
 GS_RESUMO="$coleta"
 GS_RESUMO_JSON="\"analisar\":$n"
-if [[ $n -eq 0 || $SEM_IA -eq 1 ]]; then
+if [[ $n -eq 0 || $SEM_IA -eq 1 || "$(jq -r '.ia' "$bruto")" != true ]]; then
   exit 0
 fi
 

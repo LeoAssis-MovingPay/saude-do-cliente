@@ -10,9 +10,15 @@ import {
 import {
   type AtualizacaoMassa,
   type ContextoDemanda,
+  type FotoConversas,
   type NovaDsmm,
+  type NovoMembroEquipe,
+  type RegrasSuporte,
   areaDoTicket,
+  motivoParaPular,
+  normalizarTelefone,
   rascunhoDsmm,
+  rotinaParada,
 } from '@saude/contracts';
 import type {
   AtualizacaoDemanda,
@@ -21,7 +27,7 @@ import type {
   NovoImpedimento,
   StatusDemanda,
 } from '@saude/contracts';
-import { type Banco, logs, suporte } from '@saude/db';
+import { type Banco, logs, regrasSuporte, suporte } from '@saude/db';
 import { ClienteJira, ErroJira, avaliarMassa } from '@saude/ingestao';
 import type { Chamador } from '../../comum/auth';
 import { CONFIG, type Config } from '../../config/config';
@@ -360,12 +366,14 @@ export class SuporteService {
   // ---------------- Rotinas ----------------
 
   async rotinas() {
-    const [r, log] = await Promise.all([
+    const [r, log, regras] = await Promise.all([
       suporte.estadoRotinas(this.db),
       logs.ultimoDe(this.db, 'grok.demandas'),
+      regrasSuporte.regras(this.db),
     ]);
     return rotinasSuporte({
       agora: new Date(),
+      regras: regras.rotina,
       foto: r.ultima_foto,
       logDemandas: log ?? null,
       jiraConfigurado: this.jira.configurado,
@@ -374,7 +382,112 @@ export class SuporteService {
     });
   }
 
+  // ---------------- Regras ----------------
+
+  async regras() {
+    const [regras, autor, equipe, candidatos, estado] = await Promise.all([
+      regrasSuporte.regras(this.db),
+      regrasSuporte.autoria(this.db),
+      regrasSuporte.equipe(this.db),
+      regrasSuporte.candidatos(this.db),
+      suporte.estadoRotinas(this.db),
+    ]);
+    const { ultima_foto: ultima, pedido_em: pedido } = estado;
+    return {
+      regras,
+      atualizado_por: autor?.atualizado_por ?? null,
+      atualizado_em: autor?.atualizado_em ?? null,
+      equipe,
+      candidatos,
+      ultima_rodada: ultima,
+      rodada_pedida: !!pedido && (!ultima || pedido > ultima),
+    };
+  }
+
+  async salvarRegras(r: RegrasSuporte, quem: Chamador) {
+    const antes = await regrasSuporte.regras(this.db);
+    const mudou = (Object.keys(r) as (keyof RegrasSuporte)[]).flatMap((secao) =>
+      Object.entries(r[secao])
+        .filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(antes[secao][k as never]))
+        .map(([k]) => `${secao}.${k}`),
+    );
+    if (!mudou.length) return { ok: true };
+    await regrasSuporte.salvarRegras(this.db, r, quem.nome);
+    await this.anotar(`Regras alteradas por ${quem.nome}: ${mudou.join(', ')}`, { antes, depois: r });
+    return { ok: true };
+  }
+
+  async rodarAgora(quem: Chamador) {
+    await regrasSuporte.pedirRodada(this.db);
+    await this.anotar(`Rodada pedida por ${quem.nome}`);
+    return { ok: true };
+  }
+
+  /** Mudou a equipe: pede uma rodada, que relê as conversas e corrige quem está esperando. */
+  async incluirNaEquipe(m: NovoMembroEquipe, quem: Chamador) {
+    await regrasSuporte.incluirNaEquipe(this.db, m.telefone, m.nome);
+    await regrasSuporte.pedirRodada(this.db);
+    await this.anotar(`${quem.nome} incluiu ${m.nome} na equipe do suporte`);
+    return { ok: true };
+  }
+
+  async tirarDaEquipe(telefone: string, quem: Chamador) {
+    if (!(await regrasSuporte.tirarDaEquipe(this.db, telefone)))
+      throw new BadRequestException({ erro: 'telefone_vem_do_env_ou_nao_esta_na_equipe' });
+    await regrasSuporte.pedirRodada(this.db);
+    await this.anotar(`${quem.nome} tirou um telefone da equipe do suporte`);
+    return { ok: true };
+  }
+
+  private anotar(mensagem: string, detalhes?: unknown) {
+    return logs.gravar(this.db, [
+      { nivel: 'info', origem: 'suporte.regras', mensagem, detalhes, enviado_por: 'painel' },
+    ]);
+  }
+
+  // ---------------- Rotina do grok-servidor ----------------
+
+  /** Tudo que a rotina precisa: se deve rodar agora, as regras, a equipe e o que já existe. */
+  async entradaDaRotina() {
+    const [entrada, regras, estado] = await Promise.all([
+      suporte.entradaDaRotina(this.db),
+      regrasSuporte.regras(this.db),
+      suporte.estadoRotinas(this.db),
+    ]);
+    return {
+      ...entrada,
+      regras,
+      pular: motivoParaPular(regras.rotina, {
+        agora: new Date(),
+        ultima: estado.ultima_foto,
+        pedido: estado.pedido_em,
+      }),
+    };
+  }
+
+  async gravarFoto(f: FotoConversas) {
+    await this.db.transaction().execute(async (trx) => {
+      await suporte.gravarFoto(trx, f.conversas);
+      await regrasSuporte.gravarParticipantes(
+        trx,
+        f.participantes.flatMap((p) => {
+          const telefone = normalizarTelefone(p.telefone);
+          return telefone ? [{ telefone, conversa_ref: p.conversa_ref, nome: p.nome }] : [];
+        }),
+      );
+    });
+  }
+
   // ---------------- Sem resposta ----------------
+
+  async semResposta() {
+    const [r, regras] = await Promise.all([suporte.semResposta(this.db), regrasSuporte.regras(this.db)]);
+    return {
+      ...r,
+      rotina_parada: rotinaParada(regras.rotina, new Date(), r.atualizado_em),
+      rotina_pausada: !regras.rotina.ativa,
+    };
+  }
 
   async dispensarConversa(ref: string, quem: Chamador) {
     if (!(await suporte.dispensarConversa(this.db, ref, quem.nome)))

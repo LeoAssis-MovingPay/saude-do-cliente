@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   type ConversaSemResposta,
   idade,
@@ -10,14 +10,20 @@ import { Carregando, Falha } from '../../componentes/Estado';
 import { Idade, SaudeRuim, mensagemErro } from '../../componentes/suporte/comum';
 
 /** A foto fica velha quando a rotina do grok-servidor para: melhor avisar do que mostrar espera errada. */
-export function AvisoFoto({ em }: { em: string | null }) {
-  const parada = !em || Date.now() - new Date(em).getTime() > 30 * 60_000;
-  if (!parada) return null;
+export function AvisoFoto({
+  d,
+}: { d: { atualizado_em: string | null; rotina_parada: boolean; rotina_pausada: boolean } }) {
+  const texto = !d.atualizado_em
+    ? 'A rotina de demandas do grok-servidor ainda não mandou nenhuma conversa.'
+    : d.rotina_pausada
+      ? `A rotina está pausada em Regras. A lista é de ${idade(d.atualizado_em)} atrás.`
+      : d.rotina_parada
+        ? `A rotina de demandas do grok-servidor não manda conversas há ${idade(d.atualizado_em)}. A lista pode estar desatualizada.`
+        : null;
+  if (!texto) return null;
   return (
     <p className="aviso-leitura" role="note">
-      {em
-        ? `A rotina de demandas do grok-servidor não manda conversas há ${idade(em)}. A lista abaixo pode estar desatualizada.`
-        : 'A rotina de demandas do grok-servidor ainda não mandou nenhuma conversa. Veja docs/suporte.md para ligar.'}
+      {texto} <Link to="/suporte/regras">Ver regras</Link>
     </p>
   );
 }
@@ -43,7 +49,7 @@ export function SemResposta() {
         <Falha erro={q.error} />
       ) : (
         <>
-          <AvisoFoto em={q.data.atualizado_em} />
+          <AvisoFoto d={q.data} />
           {q.data.conversas.length ? (
             <section className="cartao lista-simples">
               {q.data.conversas.map((c) => (

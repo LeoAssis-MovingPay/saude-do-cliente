@@ -1,5 +1,5 @@
 import { type FaseDsmm, faseDsmm, nivelMassa } from '@saude/contracts';
-import { type Banco, type StatusDemanda, suporte } from '@saude/db';
+import { type Banco, type StatusDemanda, regrasSuporte, suporte } from '@saude/db';
 import type { StatusDsmmLido } from './jira-cliente';
 
 type Aviso = Parameters<typeof suporte.criarAvisos>[1][number];
@@ -79,8 +79,8 @@ export async function registrarStatusDsmm(db: Banco, lidos: StatusDsmmLido[]) {
 }
 
 /**
- * Conta as demandas de hoje com o mesmo assunto. Mais de 10 vira problema em massa; 3 empresas diferentes já
- * avisa que pode ser. Enquanto o problema estiver aberto, demanda nova do assunto entra nele (mesmo em outro dia).
+ * Conta as demandas de hoje com o mesmo assunto. Passou do limite (tela Regras; padrão: mais de 10) vira problema
+ * em massa; com várias empresas diferentes (padrão: 3) já avisa que pode ser. Enquanto o problema estiver aberto, demanda nova do assunto entra nele (mesmo em outro dia).
  * Chamar dentro da transação que gravou a demanda.
  */
 export async function avaliarMassa(trx: Banco, assunto: string): Promise<string | null> {
@@ -91,7 +91,7 @@ export async function avaliarMassa(trx: Banco, assunto: string): Promise<string 
     (d) => !d.problema_id || d.problema_id === aberta?.id,
   );
   const empresas = new Set(hoje.map((d) => d.empresa_id).filter(Boolean)).size;
-  const nivel = nivelMassa(hoje.length, empresas);
+  const nivel = nivelMassa(hoje.length, empresas, (await regrasSuporte.regras(trx)).massa);
   if (!aberta && !nivel) return null;
 
   const rotulo = hoje.find((d) => d.assunto_rotulo)?.assunto_rotulo ?? assunto.replace(/-/g, ' ');

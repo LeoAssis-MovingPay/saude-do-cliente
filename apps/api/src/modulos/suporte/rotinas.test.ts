@@ -1,3 +1,4 @@
+import { REGRAS_PADRAO } from '@saude/contracts';
 import { describe, expect, it } from 'vitest';
 import { type EntradaRotinas, rotinasSuporte } from './rotinas';
 
@@ -5,6 +6,7 @@ const agora = new Date('2026-12-23T12:00:00Z');
 const ha = (min: number) => new Date(agora.getTime() - min * 60_000);
 const base: EntradaRotinas = {
   agora,
+  regras: REGRAS_PADRAO.rotina,
   foto: ha(5),
   logDemandas: { nivel: 'info', mensagem: 'ok', ocorrido_em: ha(5) },
   jiraConfigurado: true,
@@ -25,6 +27,8 @@ describe('luzes das rotinas do Suporte', () => {
     ));
   it('falha antiga já superada não segura o amarelo', () =>
     expect(luzes({ logDemandas: { nivel: 'erro', mensagem: 'x', ocorrido_em: ha(20) } })[0]).toBe('verde'));
+  it('pausada em Regras não é parada', () =>
+    expect(luzes({ foto: ha(900), regras: { ...REGRAS_PADRAO.rotina, ativa: false } })[0]).toBe('cinza'));
   it('Jira fora é vermelho; uma chave com problema é amarelo', () => {
     expect(luzes({ dsmmErro: 'Jira respondeu 401', dsmmLidaEm: ha(90) })[1]).toBe('vermelho');
     expect(luzes({ dsmmErro: '1 de 5 sem leitura' })[1]).toBe('amarelo');

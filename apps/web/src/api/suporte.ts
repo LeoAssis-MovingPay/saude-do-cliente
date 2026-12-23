@@ -1,3 +1,4 @@
+import type { RegrasSuporte } from '@saude/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './cliente';
 
@@ -383,7 +384,12 @@ export const useSemResposta = () =>
   useQuery({
     queryKey: ['suporte', 'sem-resposta'],
     queryFn: () =>
-      api<{ atualizado_em: string | null; conversas: ConversaSemResposta[] }>('/suporte/sem-resposta'),
+      api<{
+        atualizado_em: string | null;
+        rotina_parada: boolean;
+        rotina_pausada: boolean;
+        conversas: ConversaSemResposta[];
+      }>('/suporte/sem-resposta'),
     refetchInterval: 60_000,
   });
 export const useDispensarConversa = () =>
@@ -397,6 +403,34 @@ export const useConversaViraDemanda = () =>
       body: '{}',
     }),
   );
+
+// ---------- regras ----------
+
+export interface TelaRegras {
+  regras: RegrasSuporte;
+  atualizado_por: string | null;
+  atualizado_em: string | null;
+  equipe: { telefone: string; nome: string | null; origem: string }[];
+  candidatos: { telefone: string; nome: string | null; grupos: number; exemplos: string[] }[];
+  ultima_rodada: string | null;
+  rodada_pedida: boolean;
+}
+export const useRegras = () =>
+  useQuery({
+    queryKey: ['suporte', 'regras'],
+    queryFn: () => api<TelaRegras>('/suporte/regras'),
+    refetchInterval: 30_000,
+  });
+export const useSalvarRegras = () =>
+  useEscritaSuporte((r: RegrasSuporte) => api('/suporte/regras', { method: 'PUT', body: JSON.stringify(r) }));
+const usePostRegras = <V>(caminho: string) =>
+  useEscritaSuporte((v: V) =>
+    api(`/suporte/regras/${caminho}`, { method: 'POST', body: JSON.stringify(v ?? {}) }),
+  );
+export const useRodarAgora = () => usePostRegras<void>('rodar');
+export const useIncluirNaEquipe = () => usePostRegras<{ telefone: string; nome: string }>('equipe');
+export const useTirarDaEquipe = () => usePostRegras<{ telefone: string }>('equipe/tirar');
+export const useDescartarCandidato = () => usePostRegras<{ telefone: string }>('equipe/descartar');
 
 // ---------- problema em massa ----------
 

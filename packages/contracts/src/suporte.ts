@@ -213,17 +213,31 @@ export const FotoConversas = z.object({
       }),
     )
     .max(1000),
+  /** Quem falou em cada grupo: a tela Regras sugere como equipe quem aparece em vários. */
+  participantes: z
+    .array(
+      z.object({
+        conversa_ref: textoCurto(80),
+        telefone: z.string().trim().max(40),
+        nome: opcional(120),
+      }),
+    )
+    .max(20_000)
+    .default([]),
 });
 export type FotoConversas = z.infer<typeof FotoConversas>;
 
 // ---------------- Problema em massa ----------------
 
-/** Mais de 10 iguais no dia = em massa. 3 empresas diferentes já é um aviso de "possível". */
-export const LIMITES_MASSA = { empresas_possivel: 3, demandas_massa: 10 } as const;
+/** Mais de `demandas` iguais no dia = em massa; `empresas` diferentes já é um aviso de "possível" (tela Regras). */
 export type NivelMassa = 'possivel' | 'massa';
-export function nivelMassa(demandas: number, empresas: number): NivelMassa | null {
-  if (demandas > LIMITES_MASSA.demandas_massa) return 'massa';
-  if (empresas >= LIMITES_MASSA.empresas_possivel) return 'possivel';
+export function nivelMassa(
+  demandas: number,
+  empresas: number,
+  limites: { demandas: number; empresas: number },
+): NivelMassa | null {
+  if (demandas > limites.demandas) return 'massa';
+  if (empresas >= limites.empresas) return 'possivel';
   return null;
 }
 

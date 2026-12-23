@@ -759,7 +759,7 @@ export async function lerAvisos(db: Banco, contaId: string, ids: number[]) {
 export async function estadoRotinas(db: Banco) {
   return db
     .selectFrom('suporte_rotina')
-    .select(['ultima_foto', 'dsmm_lida_em', 'dsmm_erro'])
+    .select(['ultima_foto', 'dsmm_lida_em', 'dsmm_erro', 'pedido_em'])
     .executeTakeFirstOrThrow();
 }
 

@@ -57,8 +57,17 @@ class Espera(unittest.TestCase):
         self.assertTrue(f([pergunta], 30))
         self.assertFalse(f([pergunta, promessa], 30))
         self.assertTrue(f([pergunta, promessa], 35))  # parou na promessa
+        self.assertFalse(d.precisa_analisar(ler(pergunta, promessa), 0, 99 * 60, 30, promessas=False))
+        self.assertTrue(d.precisa_analisar(ler(pergunta), 0, 99 * 60, 30, promessas=False))
         self.assertFalse(f([pergunta, promessa], 99, vista=2))  # já analisada
         self.assertFalse(f([pergunta, promessa, cw(3, 6, "obrigado")], 99, vista=2))
+
+
+class Gente(unittest.TestCase):
+    def test_um_por_pessoa(self):
+        p = d.participantes("7", [cw(1, 0, "**+55 41 9999 0000 - Ana:**\n\noi"), cw(2, 0, "**+55 41 99999 0000 - Ana L:**\n\noi"),
+                                  cw(3, 0, "resposta", 1), cw(4, 0, "sem prefixo")])
+        self.assertEqual(p, [{"conversa_ref": "7", "telefone": "+5541999990000", "nome": "Ana L"}])
 
 
 class Resposta(unittest.TestCase):

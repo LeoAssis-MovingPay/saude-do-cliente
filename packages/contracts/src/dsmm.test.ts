@@ -3,6 +3,7 @@ import {
   AtualizacaoDemanda,
   type DadosRascunho,
   NovaDemanda,
+  REGRAS_PADRAO,
   faseDsmm,
   nivelMassa,
   normalizarAssunto,
@@ -68,9 +69,10 @@ describe('assunto e problema em massa', () => {
     expect(NovaDemanda.parse({ titulo: 'x', assunto: 'Conciliação' }).assunto).toBe('conciliacao');
   });
   it('mais de 10 é massa; 3 empresas é possível', () => {
-    expect(nivelMassa(10, 2)).toBeNull();
-    expect(nivelMassa(11, 1)).toBe('massa');
-    expect(nivelMassa(3, 3)).toBe('possivel');
+    const limites = REGRAS_PADRAO.massa;
+    expect(nivelMassa(10, 2, limites)).toBeNull();
+    expect(nivelMassa(11, 1, limites)).toBe('massa');
+    expect(nivelMassa(3, 3, limites)).toBe('possivel');
   });
   it('campo que não veio continua de fora (não apaga)', () => {
     expect(AtualizacaoDemanda.parse({ titulo: 'novo' })).toEqual({ titulo: 'novo' });

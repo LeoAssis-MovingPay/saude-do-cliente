@@ -1,8 +1,11 @@
 # Rotina `demandas` do grok-servidor
 
-Lê o WhatsApp (Chatwoot) a cada 10 min e alimenta o modo Suporte: **Sem resposta** (sem IA) e **Triagem** (com o Grok).
+Lê o WhatsApp (Chatwoot) e alimenta o modo Suporte: **Sem resposta** (sem IA) e **Triagem** (com o Grok).
 Segue o padrão das outras rotinas: script coleta → Grok só lê `entrada/` e escreve `saida/` → script valida e envia.
-O Grok só é chamado quando existe pedido de cliente parado há 30 min.
+O Grok só é chamado quando existe pedido de cliente parado.
+
+**Intervalo, horário, espera, equipe e critérios ficam na tela Suporte > Regras.** O cron bate a cada 5 min e o script
+pergunta ao painel se é hora de rodar.
 
 | Arquivo | Destino |
 | --- | --- |
@@ -26,13 +29,13 @@ O Grok só é chamado quando existe pedido de cliente parado há 30 min.
 
    ```bash
    sudo -u grokbot /opt/grok-servidor/scripts/run-demandas.sh --simular   # não grava nada no painel
-   sudo -u grokbot /opt/grok-servidor/scripts/run-demandas.sh --sem-ia    # só a tela "Sem resposta"
-   sudo -u grokbot /opt/grok-servidor/scripts/run-demandas.sh             # tudo
+   sudo -u grokbot /opt/grok-servidor/scripts/run-demandas.sh --agora --sem-ia    # só a tela "Sem resposta"
+   sudo -u grokbot /opt/grok-servidor/scripts/run-demandas.sh --agora     # tudo, sem esperar o intervalo
    ```
 5. **Agendar** no `/opt/grok-servidor/crontab.txt` e reinstalar o crontab do `grokbot`:
 
    ```
-   */10 * * * *  /opt/grok-servidor/scripts/run-demandas.sh >/dev/null 2>&1
+   */5 * * * *  /opt/grok-servidor/scripts/run-demandas.sh >/dev/null 2>&1
    ```
 
 ## Variáveis do `.env` do grok-servidor
@@ -45,7 +48,7 @@ O script aceita mais de um nome para o que já existe. Se faltar, ele diz qual.
 | Token do Chatwoot | `CHATWOOT_TOKEN`, `CHATWOOT_API_TOKEN`, `CHATWOOT_ACCESS_TOKEN` ou `CHATWOOT_API_ACCESS_TOKEN` |
 | Conta (padrão 1) e inbox (vazio = todas) | `CHATWOOT_ACCOUNT_ID` · `CHATWOOT_INBOX_ID` |
 | Painel | `PAINEL_URL`, `PAINEL_API_PREFIXO` e `PAINEL_TOKEN` (ou `PAINEL_API_TOKEN`, `PAINEL_TOKEN_GROK`) |
-| Ajustes opcionais | `DEMANDAS_ESPERA_MIN=30` · `DEMANDAS_JANELA_H=48` · `GROK_MAX_TURNOS_DEMANDAS=8` · `GROK_TIMEOUT_DEMANDAS_S=300` |
+| Ajustes opcionais | `DEMANDAS_JANELA_H=48` · `GROK_MAX_TURNOS_DEMANDAS=8` · `GROK_TIMEOUT_DEMANDAS_S=300` |
 
 ## Garantias
 
@@ -53,7 +56,7 @@ O script aceita mais de um nome para o que já existe. Se faltar, ele diz qual.
 - Tudo que ele cria cai na Triagem; nada vai para a Fila ou para o Jira sozinho.
 - Autor, trechos e link vêm da leitura do Chatwoot, não do texto do Grok. Cartão, CPF e senha são mascarados.
 - Repetir não duplica. Se o Grok falhar, tenta 3 vezes e depois espera mensagem nova.
-- Telefones em `SUPORTE_TELEFONES` (painel) contam como suporte, mesmo respondendo pelo grupo.
+- Quem está em Regras > Quem é do time (ou em `SUPORTE_TELEFONES`) conta como suporte, mesmo respondendo pelo grupo.
 
 O que a rotina fez e os erros dela aparecem em **Suporte > Logs** (origem `grok.demandas`), separados dos logs da Saúde.
 

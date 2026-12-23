@@ -516,6 +516,26 @@ export interface SuporteRotinaTable {
   ultima_foto: Timestamp | null;
   dsmm_lida_em: Timestamp | null;
   dsmm_erro: string | null;
+  pedido_em: Timestamp | null;
+}
+
+export interface SuporteRegrasTable {
+  id: boolean;
+  regras: Json;
+  atualizado_por: string | null;
+  atualizado_em: Timestamp | null;
+}
+
+export interface SuporteParticipantesTable {
+  telefone: string;
+  conversa_ref: string;
+  nome: string | null;
+  visto_em: AtualizadoEm;
+}
+
+export interface EquipeDescartesTable {
+  telefone: string;
+  criado_em: CriadoEm;
 }
 
 export interface DemandaEventosTable {
@@ -598,6 +618,9 @@ export interface DB {
   avisos: AvisosTable;
   avisos_lidos: AvisosLidosTable;
   suporte_rotina: SuporteRotinaTable;
+  suporte_regras: SuporteRegrasTable;
+  suporte_participantes: SuporteParticipantesTable;
+  equipe_descartes: EquipeDescartesTable;
 }
 
 export type Empresa = Selectable<EmpresasTable>;

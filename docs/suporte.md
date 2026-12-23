@@ -15,6 +15,7 @@ O painel tem dois modos, trocados no topo do menu:
 | Detalhe | `/suporte/demandas/:id` | Linha do tempo (criação, mudanças, comentários, bloqueios), campos, saúde da empresa e impedimentos ligados. Botão "Estou bloqueado". |
 | Sem resposta | `/suporte/sem-resposta` | Conversas do WhatsApp em que o cliente falou por último, da maior espera para a menor. "Não precisa" tira até o cliente escrever de novo. |
 | Em massa | `/suporte/massa` | O mesmo assunto em muitos clientes. Dá para pegar todas, ligar uma DSMM em todas e concluir de uma vez. |
+| Regras | `/suporte/regras` | Quem é do time, o que vira demanda, orientações para o Grok, horário e intervalo da rotina, limites do problema em massa e "Rodar agora". Todos veem; só admin muda. |
 | Logs | `/suporte/logs` | Só as rotinas deste modo: leitura do WhatsApp (`grok.demandas`) e status das DSMMs (`suporte.dsmm`), com a luz de cada uma. |
 | Impedimentos | `/suporte/impedimentos` | Problemas da própria MovingPay que travam o suporte: abertos, resolvidos, tempo parado em 30 dias e o que volta sempre (90 dias). |
 
@@ -28,8 +29,10 @@ A idade do card fica verde até 1 dia, amarela até 3 e vermelha depois (SLA inf
 - **Contexto pronto:** o Grok manda resumo, problema, evidências e os trechos da conversa junto com a demanda.
 - **Mesmo assunto, mesma conversa:** o cliente cobrando de novo soma na demanda aberta, não cria outra. Se ela estava em
   "Aguardando cliente", volta para "Em andamento".
-- **Problema em massa:** mais de 10 demandas do mesmo assunto no dia. Com 3 empresas diferentes já avisa "possível".
-  Limites em `LIMITES_MASSA` (`packages/contracts/src/suporte.ts`).
+- **Problema em massa:** padrão de mais de 10 demandas do mesmo assunto no dia; com 3 empresas diferentes já avisa
+  "possível". Os limites ficam na tela Regras.
+- **Regras da tela** são o schema `RegrasSuporte` (`packages/contracts/src/regras-suporte.ts`). A rotina pergunta ao painel
+  a cada 5 min se deve rodar e recebe as regras junto. Mudança de regra ou equipe fica em Suporte > Logs (`suporte.regras`).
 - **DSMM:** abrir pelo painel é opcionalmente ligado a um SUP. Vai com o modelo das DSMMs (Contexto, Problema, Como replicar,
   Evidências, Observações) e o campo Cliente, quando o customers_id existe na lista do Jira. Nada é criado sem revisão.
 - **Aguardando dev é automático:** ligar uma DSMM põe a demanda ali. Quando a DSMM fecha, a demanda volta para o dono e gera
@@ -65,6 +68,9 @@ A rotina que lê o WhatsApp está em [`infra/grok-servidor`](../infra/grok-servi
 | POST | `/sem-resposta/:ref/dispensar` · `/sem-resposta/:ref/demanda` | suporte:write |
 | PATCH | `/massa/:id` (`status: resolvido`, `concluir_demandas`, `dono_id`, `dsmm_chave`) | suporte:write |
 | POST | `/avisos/ler` `{ ids }` | painel:read |
+| GET · PUT | `/regras` | painel:read · painel:write |
+| POST | `/regras/equipe` · `/regras/equipe/tirar` · `/regras/equipe/descartar` | painel:write |
+| POST | `/regras/rodar` | suporte:write |
 | GET | `/rotinas` (luzes) | painel:read |
 | GET · POST | `/rotina` · `/conversas` (só a rotina do grok-servidor usa) | suporte:write |
 | GET | `/impedimentos?status=abertos\|resolvidos\|todos` | painel:read |
@@ -108,6 +114,7 @@ POST /api/v1/suporte/impedimentos
 - `0015_suporte`: `demandas`, `demanda_eventos` (linha do tempo), `impedimentos` e `demanda_impedimentos`.
 - `0016_suporte_contexto`: assunto, contexto e DSMM em `demandas`; `problemas_massa`, `conversas_espera`, `avisos`.
 - `0017_suporte_rotinas`: última leitura das DSMMs no Jira.
+- `0018_suporte_regras`: regras, participantes dos grupos e sugestões de equipe.
 
 ## Próximos passos (fora desta versão)
 

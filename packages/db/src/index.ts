@@ -18,5 +18,6 @@ export * as tpv from './repositorios/tpv';
 export * as contas from './repositorios/contas';
 export * as logs from './repositorios/logs';
 export * as suporte from './repositorios/suporte';
+export * as regrasSuporte from './repositorios/regras-suporte';
 export type { SinaisCarregados } from './repositorios/sinais';
 export type { ParMetrica } from './repositorios/metricas';

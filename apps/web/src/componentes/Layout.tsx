@@ -225,6 +225,10 @@ function MenuSuporte() {
           <span className="contador contador-risco">{data.impedimentos_abertos}</span>
         )}
       </Item>
+      <span className="nav-secao">Configuração</span>
+      <Item para="/suporte/regras" icone="regras">
+        Regras
+      </Item>
     </>
   );
 }

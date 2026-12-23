@@ -24,6 +24,7 @@ import { Fila } from './paginas/suporte/Fila';
 import { Impedimentos } from './paginas/suporte/Impedimentos';
 import { Massa } from './paginas/suporte/Massa';
 import { MeuDia } from './paginas/suporte/MeuDia';
+import { Regras } from './paginas/suporte/Regras';
 import { SemResposta } from './paginas/suporte/SemResposta';
 import { Triagem } from './paginas/suporte/Triagem';
 import './estilos/global.css';
@@ -94,6 +95,7 @@ const rotas = createBrowserRouter([
       { path: '/suporte/triagem', element: <Triagem /> },
       { path: '/suporte/demandas/:id', element: <Demanda /> },
       { path: '/suporte/logs', element: <Logs key="suporte" painel="suporte" /> },
+      { path: '/suporte/regras', element: <Regras /> },
       { path: '/suporte/impedimentos', element: <Impedimentos /> },
       { path: '/conta', element: <MinhaConta /> },
       // o Layout mostra a tela de criar/trocar senha antes do login

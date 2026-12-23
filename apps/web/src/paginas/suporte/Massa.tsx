@@ -23,9 +23,9 @@ export function Massa() {
         </span>
         <h1>Problemas em massa</h1>
         <p className="suave" style={{ margin: '4px 0 0', maxWidth: 760 }}>
-          Mais de 10 demandas do mesmo assunto no dia viram problema em massa. Com 3 empresas diferentes, o
-          painel já avisa que pode ser. Demanda nova do assunto entra sozinha enquanto o problema estiver
-          aberto.
+          Muitas demandas do mesmo assunto no dia viram problema em massa; com várias empresas diferentes, o
+          painel já avisa que pode ser. Os limites ficam em <Link to="/suporte/regras">Regras</Link>. Demanda
+          nova do assunto entra sozinha enquanto o problema estiver aberto.
         </p>
       </header>
       {q.isLoading ? (

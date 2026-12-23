@@ -1,3 +1,4 @@
+import { type RegrasSuporte, noHorario, rotinaParada } from '@saude/contracts';
 import type { Integracao } from '../painel/integracoes';
 
 const MIN = 60_000;
@@ -10,6 +11,7 @@ const tempo = (ms: number) => {
 
 export interface EntradaRotinas {
   agora: Date;
+  regras: RegrasSuporte['rotina'];
   foto: Date | null;
   logDemandas: { nivel: string; mensagem: string; ocorrido_em: Date } | null;
   jiraConfigurado: boolean;
@@ -25,7 +27,8 @@ export function rotinasSuporte(e: EntradaRotinas): Integracao[] {
   const demandas = {
     id: 'demandas',
     nome: 'WhatsApp',
-    descricao: 'Rotina "demandas" do grok-servidor: lê o Chatwoot a cada 10 min (Sem resposta e Triagem).',
+    descricao:
+      'Rotina "demandas" do grok-servidor: lê o Chatwoot para Sem resposta e Triagem. Horário e intervalo em Regras.',
     ultimo: iso(e.foto),
   };
   // falha depois da última foto: a leitura falhou, ou foi bem e o Grok não. Foto mais nova = já se recuperou
@@ -35,12 +38,15 @@ export function rotinasSuporte(e: EntradaRotinas): Integracao[] {
       return falha
         ? { luz: 'vermelho', motivo: falha.mensagem }
         : { luz: 'cinza', motivo: 'Ainda não foi ligada no grok-servidor.' };
-    if (idade(e.foto) > 30 * MIN)
+    if (!e.regras.ativa) return { luz: 'cinza', motivo: 'Pausada em Regras.' };
+    if (rotinaParada(e.regras, e.agora, new Date(e.foto)))
       return {
         luz: 'vermelho',
-        motivo: `Parou: a última leitura foi há ${tempo(idade(e.foto))} (o normal é a cada 10 min).`,
+        motivo: `Parou: a última leitura foi há ${tempo(idade(e.foto))} (o normal é a cada ${e.regras.intervalo_min} min).`,
       };
     if (falha && idade(falha.ocorrido_em) <= idade(e.foto)) return { luz: 'amarelo', motivo: falha.mensagem };
+    if (!noHorario(e.regras, e.agora))
+      return { luz: 'verde', motivo: 'Fora do horário definido em Regras; volta sozinha.' };
     return { luz: 'verde', motivo: 'Lendo as conversas normalmente.' };
   })();
 

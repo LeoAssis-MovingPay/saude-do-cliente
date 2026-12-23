@@ -8,6 +8,7 @@
 
 As decisões (quem está esperando, o que analisar) são funções puras, testadas em test_demandas.py.
 """
+import hashlib
 import json
 import os
 import re
@@ -106,9 +107,10 @@ def esperando(msgs):
     return uteis[0] if uteis else None
 
 
-def precisa_analisar(msgs, analisada, agora, espera_min):
+def precisa_analisar(msgs, analisada, agora, espera_min, promessas=True):
     """Cliente trouxe algo novo e nada andou: está esperando há 30 min, ou a conversa parou há 30 min.
-    A segunda condição pega o "vou verificar" que ninguém verificou; quem decide se é promessa é o Grok."""
+    A segunda condição pega o "vou verificar" que ninguém verificou; quem decide se é promessa é o Grok.
+    Com promessas=False (tela Regras), só conta quem não teve resposta nenhuma."""
     novas = [m for m in msgs if m["id"] > analisada and m["lado"] == "cliente" and not cortesia(m)]
     if not novas:
         return False
@@ -116,7 +118,21 @@ def precisa_analisar(msgs, analisada, agora, espera_min):
     e = esperando(msgs)
     if e and e["id"] > analisada and e["em"] <= limite:
         return True
-    return msgs[-1]["em"] <= limite
+    return promessas and msgs[-1]["em"] <= limite
+
+
+def participantes(ref, brutas):
+    """Quem falou no grupo (telefone e nome): a tela Regras usa para sugerir colegas."""
+    vistos = {}
+    for m in brutas:
+        p = PREFIXO.match(m.get("content") or "") if m.get("message_type") == 0 else None
+        if p:
+            vistos[chave_tel(p.group(1))] = {
+                "conversa_ref": ref,
+                "telefone": "+" + re.sub(r"\D", "", p.group(1)),
+                "nome": p.group(2).strip()[:120] or None,
+            }
+    return list(vistos.values())
 
 
 def iso(ts):
@@ -208,24 +224,36 @@ def salvar(estado):
 def coletar(destino):
     agora = int(time.time())
     simular = os.environ.get("DEMANDAS_SIMULAR") == "1"
-    espera = int(os.environ["DEMANDAS_ESPERA_MIN"])
+    rotina = painel("/suporte/rotina")
+    regras = rotina["regras"]
+    if rotina["pular"] and os.environ.get("DEMANDAS_FORCAR") != "1":
+        with open(destino, "w", encoding="utf-8") as f:
+            json.dump({"conversas": [], "ia": False, "pular": rotina["pular"]}, f)
+        print("não rodou: " + rotina["pular"])
+        return
+    espera, promessas = regras["demanda"]["espera_min"], regras["demanda"]["promessas"]
     inicio = agora - int(os.environ["DEMANDAS_JANELA_H"]) * 3600
     estado = carregar()
     conhecidas = estado["conversas"]
-    rotina = painel("/suporte/rotina")
     equipe = {chave_tel(t) for t in rotina["equipe_telefones"]}
     base = os.environ["DEMANDAS_CW_URL"].rstrip("/")
     conta = os.environ["DEMANDAS_CW_CONTA"]
 
-    ativas = conversas_ativas(inicio)
-    foto, analisar = [], []
+    # equipe mudou na tela Regras: relê 7 dias, porque quem era "cliente" pode ser colega que já respondeu
+    versao = hashlib.sha256(",".join(sorted(equipe)).encode()).hexdigest()[:12]
+    releitura = estado.get("equipe") != versao
+    estado["equipe"] = versao
+    ativas = conversas_ativas(min(inicio, agora - 7 * 86400) if releitura else inicio)
+    foto, analisar, gente = [], [], []
     for c in ativas:
         ref = str(c["id"])
         e = conhecidas.setdefault(ref, {"atividade": 0, "analisada": 0, "tentativas": 0, "pendente": False})
         # sem mensagem nova e sem análise esperando os 30 min: nada mudou desde a última rodada
-        if e["atividade"] == c["last_activity_at"] and not e["pendente"]:
+        if e["atividade"] == c["last_activity_at"] and not e["pendente"] and not releitura:
             continue
-        msgs = [x for x in (ler_mensagem(m, equipe) for m in mensagens(c["id"], inicio)) if x]
+        brutas = mensagens(c["id"], inicio)
+        gente += participantes(ref, brutas)
+        msgs = [x for x in (ler_mensagem(m, equipe) for m in brutas) if x]
         e["atividade"] = c["last_activity_at"]
         if not msgs:
             e["pendente"] = False
@@ -244,9 +272,10 @@ def coletar(destino):
             "autor": (ini["autor"] or "")[:120] or None if ini else None,
             "trecho": ini["texto"][:400] if ini else None,
         })
-        novas = any(m["id"] > e["analisada"] and m["lado"] == "cliente" and not cortesia(m) for m in msgs)
+        recente = c["last_activity_at"] >= inicio  # conversa só da releitura não vai para o Grok
+        novas = recente and any(m["id"] > e["analisada"] and m["lado"] == "cliente" and not cortesia(m) for m in msgs)
         e["pendente"] = novas
-        if novas and precisa_analisar(msgs, e["analisada"], agora, espera):
+        if novas and precisa_analisar(msgs, e["analisada"], agora, espera, promessas):
             analisar.append((ini["em"] if ini else msgs[-1]["em"], ref, quem.get("name"), link, msgs, e["analisada"]))
 
     # sai do estado quem saiu da janela
@@ -282,14 +311,23 @@ def coletar(destino):
         })
     estado["lote"] = lote
     if not simular:
-        painel("/suporte/conversas", {"conversas": foto})
+        painel("/suporte/conversas", {"conversas": foto, "participantes": gente})
         salvar(estado)
     else:
         os.environ["DEMANDAS_ESTADO"] += ".simulacao"
         salvar(estado)
     with open(destino, "w", encoding="utf-8") as f:
         json.dump(
-            {"agora": iso(agora)[:16], "assuntos_ja_usados": rotina["assuntos"], "conversas": para_grok},
+            {
+                "agora": iso(agora)[:16],
+                "ia": regras["rotina"]["ia"],
+                "regras_do_time": {
+                    k: regras["demanda"][k]
+                    for k in ("espera_min", "promessas", "considerar", "nao_considerar", "prioridades")
+                },
+                "assuntos_ja_usados": rotina["assuntos"],
+                "conversas": para_grok,
+            },
             f,
             ensure_ascii=False,
             indent=1,

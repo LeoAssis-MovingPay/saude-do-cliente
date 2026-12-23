@@ -1,0 +1,103 @@
+import { z } from 'zod';
+import { Telefone } from './comum';
+
+/**
+ * Regras do modo Suporte, editadas na tela Regras e obedecidas pela rotina `demandas` do grok-servidor.
+ * Todo campo tem padrão: regra nova entra sem quebrar o que já está salvo.
+ */
+const instrucao = z.string().trim().max(3000).default('');
+export const INTERVALOS_ROTINA = [5, 10, 15, 30, 60, 120] as const;
+
+export const RegrasSuporte = z.object({
+  demanda: z
+    .object({
+      /** Minutos parado até virar demanda. */
+      espera_min: z.number().int().min(5).max(1440).default(30),
+      /** "Vou verificar" sem retorno também conta. */
+      promessas: z.boolean().default(true),
+      considerar: instrucao,
+      nao_considerar: instrucao,
+      prioridades: instrucao,
+    })
+    .default({}),
+  rotina: z
+    .object({
+      ativa: z.boolean().default(true),
+      /** Desligada: só atualiza Sem resposta, não chama o Grok. */
+      ia: z.boolean().default(true),
+      intervalo_min: z
+        .number()
+        .refine((n) => (INTERVALOS_ROTINA as readonly number[]).includes(n), 'intervalo fora da lista')
+        .default(10),
+      /** Horário de Brasília, em horas cheias. 0 a 24 = o dia todo. */
+      inicio_h: z.number().int().min(0).max(23).default(0),
+      fim_h: z.number().int().min(1).max(24).default(24),
+      /** 0 = domingo. */
+      dias: z
+        .array(z.number().int().min(0).max(6))
+        .min(1, 'escolha pelo menos um dia')
+        .default([0, 1, 2, 3, 4, 5, 6])
+        .transform((d) => [...new Set(d)].sort()),
+    })
+    .refine((r) => r.inicio_h < r.fim_h, { message: 'o início tem que ser antes do fim', path: ['fim_h'] })
+    .default({}),
+  massa: z
+    .object({
+      /** Mais que isso no dia = em massa. */
+      demandas: z.number().int().min(2).max(500).default(10),
+      /** Tantas empresas diferentes = possível. */
+      empresas: z.number().int().min(2).max(100).default(3),
+    })
+    .default({}),
+});
+export type RegrasSuporte = z.infer<typeof RegrasSuporte>;
+export const REGRAS_PADRAO: RegrasSuporte = RegrasSuporte.parse({});
+
+/** O que está no banco pode ser de uma versão antiga: se não servir mais, vale o padrão. */
+export function lerRegras(v: unknown): RegrasSuporte {
+  const r = RegrasSuporte.safeParse(v ?? {});
+  return r.success ? r.data : REGRAS_PADRAO;
+}
+
+export const NovoMembroEquipe = z.object({
+  telefone: Telefone,
+  nome: z.string().trim().min(1, 'informe o nome').max(120),
+});
+export type NovoMembroEquipe = z.infer<typeof NovoMembroEquipe>;
+export const TelefoneEquipe = z.object({ telefone: Telefone });
+export type TelefoneEquipe = z.infer<typeof TelefoneEquipe>;
+
+const MIN = 60_000;
+// Brasília não tem horário de verão desde 2019: fuso fixo
+const emBrasilia = (d: Date) => new Date(d.getTime() - 3 * 60 * MIN);
+
+export function noHorario(r: RegrasSuporte['rotina'], agora: Date): boolean {
+  const b = emBrasilia(agora);
+  return r.dias.includes(b.getUTCDay()) && b.getUTCHours() >= r.inicio_h && b.getUTCHours() < r.fim_h;
+}
+
+export interface EstadoRotina {
+  agora: Date;
+  ultima: Date | null;
+  /** Alguém clicou em "Rodar agora" (ou mudou a equipe) depois da última rodada. */
+  pedido: Date | null;
+}
+
+/** null = pode rodar. O cron bate a cada 5 min e pergunta aqui. */
+export function motivoParaPular(r: RegrasSuporte['rotina'], e: EstadoRotina): string | null {
+  if (e.pedido && (!e.ultima || e.pedido > e.ultima)) return null;
+  if (!r.ativa) return 'pausada em Regras';
+  if (!noHorario(r, e.agora)) return 'fora do horário definido em Regras';
+  // 2 min de folga: o cron não bate no segundo exato
+  if (e.ultima && e.agora.getTime() - e.ultima.getTime() < (r.intervalo_min - 2) * MIN)
+    return `ainda não deu o intervalo de ${r.intervalo_min} min`;
+  return null;
+}
+
+/** Devia ter rodado e não rodou. Logo que o horário abre, ainda não é atraso. */
+export function rotinaParada(r: RegrasSuporte['rotina'], agora: Date, ultima: Date | null): boolean {
+  if (!ultima || !r.ativa || !noHorario(r, agora)) return false;
+  const limite = Math.max(30, r.intervalo_min * 2 + 10) * MIN;
+  const haPouco = new Date(agora.getTime() - limite);
+  return ultima < haPouco && noHorario(r, haPouco);
+}

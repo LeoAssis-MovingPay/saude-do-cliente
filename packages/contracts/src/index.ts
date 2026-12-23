@@ -14,6 +14,7 @@ export * from './contas';
 export * from './logs';
 export * from './suporte';
 export * from './dsmm';
+export * from './regras-suporte';
 
 /** Nomes das filas e jobs compartilhados entre API e worker. */
 export const FILAS = {

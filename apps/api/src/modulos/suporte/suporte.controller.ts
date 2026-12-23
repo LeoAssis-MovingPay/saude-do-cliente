@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -23,10 +24,13 @@ import {
   NovaDemanda,
   NovaDsmm,
   NovoImpedimento,
+  NovoMembroEquipe,
+  RegrasSuporte,
   StatusDemanda,
+  TelefoneEquipe,
   VinculoImpedimento,
 } from '@saude/contracts';
-import { type Banco, suporte } from '@saude/db';
+import { type Banco, regrasSuporte, suporte } from '@saude/db';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
 import { BANCO } from '../../infra/infra.module';
@@ -127,7 +131,7 @@ export class SuporteController {
   @Get('sem-resposta')
   @Escopos('painel:read')
   semResposta() {
-    return suporte.semResposta(this.db);
+    return this.service.semResposta();
   }
 
   @Post('sem-resposta/:ref/dispensar')
@@ -151,19 +155,61 @@ export class SuporteController {
     return this.service.rotinas();
   }
 
+  // ---------- Regras (todo o time vê; só admin muda) ----------
+  @Get('regras')
+  @Escopos('painel:read')
+  regras() {
+    return this.service.regras();
+  }
+
+  @Put('regras')
+  @Escopos('painel:write')
+  salvarRegras(@Body(new ZodPipe(RegrasSuporte)) r: RegrasSuporte, @ChamadorAtual() quem: Chamador) {
+    return this.service.salvarRegras(r, quem);
+  }
+
+  @Post('regras/rodar')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  rodar(@ChamadorAtual() quem: Chamador) {
+    return this.service.rodarAgora(quem);
+  }
+
+  @Post('regras/equipe')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  incluir(@Body(new ZodPipe(NovoMembroEquipe)) m: NovoMembroEquipe, @ChamadorAtual() quem: Chamador) {
+    return this.service.incluirNaEquipe(m, quem);
+  }
+
+  @Post('regras/equipe/tirar')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  tirar(@Body(new ZodPipe(TelefoneEquipe)) t: TelefoneEquipe, @ChamadorAtual() quem: Chamador) {
+    return this.service.tirarDaEquipe(t.telefone, quem);
+  }
+
+  @Post('regras/equipe/descartar')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  async descartar(@Body(new ZodPipe(TelefoneEquipe)) t: TelefoneEquipe) {
+    await regrasSuporte.descartarCandidato(this.db, t.telefone);
+    return { ok: true };
+  }
+
   // ---------- Rotina do grok-servidor ----------
   /** Antes de ler: telefones da equipe, assuntos já usados e o que já está aberto por conversa. */
   @Get('rotina')
   @Escopos('suporte:write')
   rotina() {
-    return suporte.entradaDaRotina(this.db);
+    return this.service.entradaDaRotina();
   }
 
   @Post('conversas')
   @HttpCode(200)
   @Escopos('suporte:write')
   async foto(@Body(new ZodPipe(FotoConversas)) f: FotoConversas) {
-    await suporte.gravarFoto(this.db, f.conversas);
+    await this.service.gravarFoto(f);
     return { ok: true, conversas: f.conversas.length };
   }
 
