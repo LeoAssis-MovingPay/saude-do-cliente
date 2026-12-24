@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 import demandas as d  # noqa: E402
+import mascarar as mk  # noqa: E402
 
 EQUIPE = {d.chave_tel("+5514988887777")}
 
@@ -38,6 +39,28 @@ class Leitura(unittest.TestCase):
     def test_mascara(self):
         t = d.mascarar("cartao 4111 1111 1111 1111 cpf 123.456.789-09 senha: abc123 nsu 123456789012345")
         self.assertEqual(t, "cartao [cartão] cpf [CPF] senha: [oculta] nsu 123456789012345")
+
+
+class Mascara(unittest.TestCase):
+    def test_textos(self):
+        self.assertEqual(
+            mk.mascarar("cartao 4111.1111.1111.1111 cpf 52998224725 cvv 123 token: sk-abc senha=xyz"),
+            "cartao [cartão] cpf [CPF] cvv [oculto] token: [oculta] senha=[oculta]",
+        )
+
+    def test_nao_mexe_no_que_nao_e_dado_sensivel(self):
+        for t in ("nsu 123456789012345", "pedido 12345678901", "R$ 1.234,56", "conversa c1", "+5514988887777"):
+            self.assertEqual(mk.mascarar(t), t)
+
+    def test_json_inteiro_mantem_estrutura(self):
+        bruto = {"agora": "2026-12-24T08:15", "conversas": [{"conversa": "c1", "grupo": "Loja 123.456.789-09",
+                 "mensagens": [{"id": "m1", "texto": "cpf 529.982.247-25", "ja_analisada": False}]}],
+                 "contextos": [{"pedido": "p1", "partiu_de": ["senha: 1234"]}]}
+        r = mk.percorrer(bruto)
+        self.assertEqual(r["conversas"][0]["mensagens"][0], {"id": "m1", "texto": "cpf [CPF]", "ja_analisada": False})
+        self.assertEqual(r["conversas"][0]["grupo"], "Loja [CPF]")
+        self.assertEqual(r["contextos"][0]["partiu_de"], ["senha: [oculta]"])
+        self.assertEqual(r["agora"], "2026-12-24T08:15")
 
 
 class Espera(unittest.TestCase):

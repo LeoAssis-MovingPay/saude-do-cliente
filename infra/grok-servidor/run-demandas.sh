@@ -79,12 +79,18 @@ if [[ $n -eq 0 || $SEM_IA -eq 1 ]]; then
   exit 0
 fi
 
-# aqui tem conversa de cliente: se a máscara falhar, não segue
-python3 "$GS_PY/mascarar.py" <"$bruto" >"$entrada"
-jq -e '.conversas' "$entrada" >/dev/null || {
-  registrar erro "A máscara de dados falhou; nada foi mandado para o Grok"
-  abortar "$E_COLETA" "mascarar.py devolveu JSON inválido"
-}
+# aqui tem conversa de cliente: se a máscara falhar, não segue.
+# A máscara vem junto com esta rotina (mascarar.py ao lado deste script): o grok-servidor não tem uma própria.
+MASCARA="$(dirname "${BASH_SOURCE[0]}")/mascarar.py"
+if [[ ! -f "$MASCARA" ]]; then
+  registrar erro "A máscara de dados não está instalada ($MASCARA); nada foi mandado para o Grok"
+  abortar "$E_COLETA" "falta $MASCARA"
+fi
+if ! python3 "$MASCARA" <"$bruto" >"$entrada" 2>"$erros" || ! jq -e '.conversas' "$entrada" >/dev/null; then
+  rm -f "$entrada"
+  registrar erro "A máscara de dados falhou; nada foi mandado para o Grok: $(tail -c 300 "$erros")"
+  abortar "$E_COLETA" "mascarar.py falhou: $(tail -c 300 "$erros")"
+fi
 
 rm -f "$saida"
 if ! rodar_grok "$GS_RAIZ/prompts/demandas.md" "${GROK_MAX_TURNOS_DEMANDAS:-8}" "${GROK_TIMEOUT_DEMANDAS_S:-420}" \

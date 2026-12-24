@@ -9,7 +9,7 @@ pergunta ao painel se é hora de rodar.
 
 | Arquivo | Destino |
 | --- | --- |
-| `run-demandas.sh`, `demandas.py` | `/opt/grok-servidor/scripts/` |
+| `run-demandas.sh`, `demandas.py`, `mascarar.py` | `/opt/grok-servidor/scripts/` |
 | `demandas.md` | `/opt/grok-servidor/prompts/` |
 
 ## Instalar (depois que a branch estiver na main e o servidor atualizar)
@@ -20,7 +20,7 @@ pergunta ao painel se é hora de rodar.
 
    ```bash
    cd /home/administrador/docker/saude-do-cliente/infra/grok-servidor
-   install -m 755 -o root -g grokbot run-demandas.sh demandas.py /opt/grok-servidor/scripts/
+   install -m 755 -o root -g grokbot run-demandas.sh demandas.py mascarar.py /opt/grok-servidor/scripts/
    install -m 640 -o root -g grokbot demandas.md /opt/grok-servidor/prompts/
    install -d -m 750 -o grokbot -g grokbot /opt/grok-servidor/estado
    ```
@@ -54,7 +54,10 @@ O script aceita mais de um nome para o que já existe. Se faltar, ele diz qual.
 
 - No Chatwoot só faz leitura (GET).
 - Tudo que ele cria cai na Triagem; nada vai para a Fila ou para o Jira sozinho.
-- Autor, trechos e link vêm da leitura do Chatwoot, não do texto do Grok. Cartão, CPF e senha são mascarados.
+- Autor, trechos e link vêm da leitura do Chatwoot, não do texto do Grok.
+- Cartão, CPF, senha, CVV e tokens são mascarados duas vezes: no `demandas.py`, ao ler cada mensagem, e no
+  `mascarar.py`, que passa por todos os textos do JSON antes de ele ir para o Grok. Se a máscara falhar ou não
+  estiver instalada, a rodada para e nada vai para o Grok (erro em Suporte > Logs).
 - Repetir não duplica. Se o Grok falhar, tenta 3 vezes e depois espera mensagem nova.
 - Quem está em Regras > Quem é do time (ou em `SUPORTE_TELEFONES`) conta como suporte, mesmo respondendo pelo grupo.
 

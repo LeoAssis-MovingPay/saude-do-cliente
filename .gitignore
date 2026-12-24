@@ -10,3 +10,4 @@ dump.rdb
 # planilhas com dados de clientes nunca vão para o git
 *.csv
 !**/exemplos/*.csv
+__pycache__/
