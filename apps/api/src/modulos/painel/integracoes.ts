@@ -1,5 +1,5 @@
 /**
- * Luzes do rodapé: uma por coisa que alimenta o painel.
+ * Luzes da tela Logs: uma por coisa que alimenta o painel. O menu mostra só o resumo delas.
  * verde = chegando normalmente · amarelo = chegou com erro ou está atrasado · vermelho = parou (ou nunca chegou)
  * · cinza = desligado de propósito.
  */
@@ -22,8 +22,19 @@ const horas = (ms: number) => {
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} dias`;
 };
 
+export interface Conexao {
+  ok: boolean;
+  latencia_ms: number | null;
+  erro: string | null;
+  desde: Date;
+  verificado_em: Date;
+  dados_em: Date | null;
+}
+
 export interface EntradaIntegracoes {
   agora: Date;
+  /** MySQL e MongoDB, verificados pelo grok-servidor. */
+  conexoes: Map<string, Conexao>;
   lotes: Map<string, { ultimo: Date; rejeitados_24h: number; lotes_24h: number }>;
   tpv: { ultimo: Date | null; mes: string | null };
   /** Último mês fechado (YYYY-MM) e o dia do mês hoje. */
@@ -65,8 +76,55 @@ function lote(e: EntradaIntegracoes, fonte: string, nome: string, descricao: str
   return { ...base, luz: 'verde', motivo: `Funcionando: último lote há ${horas(idade)}, sem rejeitados.` };
 }
 
+const MIN = 60_000;
+const tempo = (ms: number) => (ms < 90 * MIN ? `${Math.max(1, Math.round(ms / MIN))} min` : horas(ms));
+
+/** O painel não abre esses bancos: vale o que a verificação de 15 em 15 min do servidor contou. */
+function conexao(e: EntradaIntegracoes, id: string, nome: string, descricao: string): Integracao {
+  const c = e.conexoes.get(id);
+  if (!c)
+    return {
+      id,
+      nome,
+      descricao,
+      luz: 'cinza',
+      motivo: 'Ainda não verificada: falta agendar a verificação no servidor.',
+      ultimo: null,
+    };
+  const ha = (d: Date) => e.agora.getTime() - new Date(d).getTime();
+  const base = { id, nome, descricao, ultimo: new Date(c.verificado_em).toISOString() };
+  if (!c.ok)
+    return {
+      ...base,
+      luz: 'vermelho',
+      motivo: `Sem conexão há ${tempo(ha(c.desde))}: ${c.erro ?? 'motivo não informado'}.`,
+    };
+  const idade = ha(c.verificado_em);
+  if (idade > 26 * H)
+    return { ...base, luz: 'vermelho', motivo: `A verificação parou: a última foi há ${horas(idade)}.` };
+  if (idade > 45 * MIN)
+    return {
+      ...base,
+      luz: 'amarelo',
+      motivo: `Conectou na última verificação, mas ela foi há ${tempo(idade)} (o normal é a cada 15 min).`,
+    };
+  const conectado = `Conectado${c.latencia_ms == null ? '' : ` em ${c.latencia_ms.toLocaleString('pt-BR')} ms`}`;
+  if (!c.dados_em)
+    return { ...base, luz: 'verde', motivo: `${conectado}. A rotina de uso ainda não trouxe dados.` };
+  // roda de segunda a sábado: até 80 h cobre o domingo e um feriado
+  if (ha(c.dados_em) > 80 * H)
+    return {
+      ...base,
+      luz: 'amarelo',
+      motivo: `${conectado}, mas a rotina não traz dados há ${horas(ha(c.dados_em))}.`,
+    };
+  return { ...base, luz: 'verde', motivo: `${conectado}. Últimos dados há ${tempo(ha(c.dados_em))}.` };
+}
+
 export function avaliarIntegracoes(e: EntradaIntegracoes): Integracao[] {
   const r: Integracao[] = [
+    conexao(e, 'mysql', 'MySQL', 'Réplica do console (ebdb): transações e parcelas.'),
+    conexao(e, 'mongodb', 'MongoDB', 'Banco da registradora: URs e envios.'),
     lote(e, 'whatsapp', 'WhatsApp', 'Mensagens e atendimentos dos grupos, enviados pelo Grok.'),
     lote(e, 'jira', 'Jira', 'Tickets SUP e DSMM e os vínculos entre eles, enviados pelo Grok.'),
   ];

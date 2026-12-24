@@ -19,6 +19,8 @@ const NIVEIS: { valor: '' | NivelLog; rotulo: string }[] = [
   { valor: 'aviso', rotulo: 'Avisos' },
   { valor: 'info', rotulo: 'Info' },
 ];
+/** Conexões verificadas pelo servidor: não têm lotes para abrir em "Ver saúde". */
+const BANCOS = ['mysql', 'mongodb'];
 const ESTADO_CURTO = { verde: 'Ok', amarelo: 'Atenção', vermelho: 'Parado', cinza: 'Desligado' } as const;
 const ROTULO_NIVEL: Record<NivelLog, string> = { erro: 'Erro', aviso: 'Aviso', info: 'Info' };
 
@@ -34,7 +36,7 @@ const hora = (iso: string) =>
 /**
  * Logs: o que roda em volta do painel e o que deu erro. Cada modo tem a sua tela: a Saúde mostra os envios de
  * WhatsApp/Jira/TPV e o servidor; o Suporte, só as rotinas dele (demandas e DSMM).
- * No topo, a situação de cada fonte (as mesmas luzes do rodapé, com o motivo por extenso).
+ * No topo, a situação de cada conexão e de cada fonte, com o motivo por extenso (o menu mostra só o resumo).
  */
 export function Logs({ painel }: { painel: PainelLogs }) {
   const suporte = painel === 'suporte';
@@ -81,7 +83,7 @@ export function Logs({ painel }: { painel: PainelLogs }) {
           <p className="suave" style={{ margin: '4px 0 0', maxWidth: 760 }}>
             {suporte
               ? 'O que as rotinas do Suporte rodaram, e o que deu erro: a leitura do WhatsApp que alimenta Sem resposta e Triagem, e o status das DSMMs no Jira.'
-              : 'O que o Grok e as rotinas em volta do painel rodaram, e o que deu erro. Cada lote de WhatsApp, Jira e TPV que chega também aparece aqui.'}
+              : 'O que o Grok e as rotinas em volta do painel rodaram, e o que deu erro. Cada lote que chega e cada queda de conexão com os bancos também aparecem aqui.'}
           </p>
         </div>
         <button
@@ -111,9 +113,9 @@ export function Logs({ painel }: { painel: PainelLogs }) {
               <p>{i.motivo}</p>
               <div className="linha entre" style={{ gap: 8 }}>
                 <span className="suave" style={{ fontSize: 12 }}>
-                  Último: {quandoCurto(i.ultimo)}
+                  {BANCOS.includes(i.id) ? 'Verificado' : 'Último'}: {quandoCurto(i.ultimo)}
                 </span>
-                {!suporte && (
+                {!suporte && !BANCOS.includes(i.id) && (
                   <Link to={`/logs/${i.id}`} className="botao botao-pequeno">
                     Ver saúde
                   </Link>

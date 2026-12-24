@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Rotina `uso` do grok-servidor: transações, URs e saúde da registradora de cada cliente. Sem IA e só leitura.
 
+  uso.py conexoes   só confere se o MySQL e o MongoDB respondem e conta ao painel (cron de 15 em 15 min)
   uso.py testar     confere MySQL, MongoDB e painel, um dia só; não grava nada
   uso.py simular    lê tudo e mostra o que mandaria; não grava nada
   uso.py rodar      lê e manda ao painel (POST /ingest/uso e /ingest/registradora)
@@ -12,6 +13,7 @@ se parar no meio, continua de onde estava. Se um dos bancos falhar, manda o que 
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -208,8 +210,11 @@ def _categoria():
 
 class Mongo:
     def __init__(self):
+        import warnings
+
         from pymongo import MongoClient
 
+        warnings.filterwarnings("ignore", message="Unknown option", module="pymongo")
         self.cli = MongoClient(
             os.environ["MONGO_URI"], readPreference="secondaryPreferred", serverSelectionTimeoutMS=15000, appname="saude-uso"
         )
@@ -315,6 +320,43 @@ def curto(e):
     return f"{type(e).__name__}: {e}"[:300]
 
 
+def motivo_da_falha(e):
+    """Frase para a tela: o erro original traz usuário e endereço, e todo mundo do painel leria."""
+    t = f"{type(e).__name__}: {e}".lower()
+    if isinstance(e, KeyError):
+        return f"falta {e.args[0]} no .env do grok-servidor"
+    if any(x in t for x in ("access denied", "authentication failed", "auth error", "bad auth", "1045")):
+        return "usuário ou senha recusados"
+    if "not authorized" in t or "command denied" in t:
+        return "o usuário não tem permissão de leitura"
+    if any(x in t for x in ("timed out", "timeout", "can't connect", "refused", "2003", "unreachable", "lost connection")):
+        return "não respondeu (rede ou servidor fora)"
+    if any(x in t for x in ("getaddrinfo", "name or service", "name resolution", "unknown mysql server host", "dns")):
+        return "endereço não encontrado"
+    return f"falhou ({type(e).__name__})"
+
+
+def verificar(id_, abrir, conferir):
+    """Abre, faz a menor leitura possível e mede o tempo."""
+    t = time.monotonic()
+    try:
+        conferir(abrir())
+        return {"id": id_, "ok": True, "latencia_ms": round((time.monotonic() - t) * 1000)}
+    except Exception as e:
+        print(f"{id_}: {curto(e)}", file=sys.stderr)
+        return {"id": id_, "ok": False, "erro": motivo_da_falha(e)}
+
+
+def conexoes():
+    itens = [
+        verificar("mysql", Mysql, lambda b: b.consultar("SELECT 1", ())),
+        verificar("mongodb", Mongo, lambda b: b.db.Transmission.find_one({}, {"_id": 1}, max_time_ms=15000)),
+    ]
+    painel("/ingest/conexoes", {"itens": itens})
+    print("; ".join(f"{i['id']}: " + (f"ok em {i['latencia_ms']} ms" if i["ok"] else i["erro"]) for i in itens))
+    return 0
+
+
 def ler_estado(caminho):
     try:
         with open(caminho) as f:
@@ -339,19 +381,33 @@ def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr)):
     tx, urs, refs = est.setdefault("tx", {}), est.setdefault("urs", {}), est.setdefault("refs", {})
     salvar = (lambda: None) if simular else (lambda: gravar_estado(arquivo, est))
     problemas = []
+    situacao = {"mysql": {"ok": True}, "mongodb": {"ok": True}}  # vai para os cartões da tela Logs
+
+    def informar():
+        if simular:
+            return
+        try:
+            painel("/ingest/conexoes", {"itens": [{"id": k, **v} for k, v in situacao.items()]})
+        except Exception as e:  # cartão não pode derrubar a rotina
+            avisar(f"não consegui informar as conexões: {curto(e)}")
 
     my = mg = None
     try:
         my = Mysql()
     except Exception as e:
-        problemas.append(f"MySQL não abriu ({curto(e)})")
+        avisar(f"MySQL: {curto(e)}")
+        problemas.append(f"MySQL não abriu: {motivo_da_falha(e)}")
+        situacao["mysql"] = {"ok": False, "erro": motivo_da_falha(e)}
     try:
         mg = Mongo()
         mg.cli.admin.command("ping")
     except Exception as e:
-        problemas.append(f"MongoDB não abriu ({curto(e)})")
+        avisar(f"MongoDB: {curto(e)}")
+        problemas.append(f"MongoDB não abriu: {motivo_da_falha(e)}")
+        situacao["mongodb"] = {"ok": False, "erro": motivo_da_falha(e)}
         mg = None
     if not my and not mg:
+        informar()
         raise RuntimeError("; ".join(problemas))
 
     if my:
@@ -366,6 +422,8 @@ def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr)):
                     salvar()
         except Exception as e:
             problemas.append(f"Transações pararam em {d} ({curto(e)})")
+        else:
+            situacao["mysql"]["leu_dados"] = True
         validos = {d for m in meses for d in dias_entre(*limites_do_mes(m))}
         for d in [d for d in tx if d not in validos]:
             del tx[d]
@@ -429,6 +487,9 @@ def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr)):
         if itens:
             fora |= set(painel("/ingest/registradora", {"itens": itens}).get("nao_encontrados", []))
             est["registradora_lida"] = hoje.isoformat()
+        if itens:
+            situacao["mongodb"]["leu_dados"] = True
+        informar()
         salvar()
         if fora:
             resumo += f"; {len(fora)} fora do cadastro do painel"
@@ -473,6 +534,8 @@ def testar():
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
+        if modo == "conexoes":
+            sys.exit(conexoes())
         if modo == "testar":
             sys.exit(testar())
         if modo in ("rodar", "simular"):

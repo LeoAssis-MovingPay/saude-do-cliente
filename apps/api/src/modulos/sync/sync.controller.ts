@@ -78,6 +78,7 @@ export class SyncController {
     const mesFechado = ultimoMesFechado(new Date(`${hoje}T12:00:00Z`));
     const luzes = avaliarIntegracoes({
       agora,
+      conexoes: d.conexoes,
       lotes: d.lotes,
       tpv: d.tpv,
       mesFechado,

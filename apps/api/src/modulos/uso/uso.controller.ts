@@ -1,5 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
-import { ExcecaoUso, LoteRegistradora, LoteUso, SalvarRegras, SimularUso } from '@saude/contracts';
+import {
+  ExcecaoUso,
+  LoteConexoes,
+  LoteRegistradora,
+  LoteUso,
+  SalvarRegras,
+  SimularUso,
+} from '@saude/contracts';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
 import { RegrasService } from './regras.service';
@@ -25,6 +32,14 @@ export class UsoController {
   @Escopos('ingest:write')
   ingerirRegistradora(@Body(new ZodPipe(LoteRegistradora)) lote: LoteRegistradora) {
     return this.service.ingerirRegistradora(lote);
+  }
+
+  /** Situação da conexão com o MySQL e o MongoDB, contada pelo grok-servidor (cartões da tela Logs). */
+  @Post('ingest/conexoes')
+  @HttpCode(200)
+  @Escopos('ingest:write')
+  conexoes(@Body(new ZodPipe(LoteConexoes)) lote: LoteConexoes) {
+    return this.service.ingerirConexoes(lote);
   }
 
   @Get('painel/registradora')

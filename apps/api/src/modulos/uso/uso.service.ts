@@ -1,6 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { JobRecalcularSaude, LoteRegistradora, LoteUso, NivelLog, RegrasUso } from '@saude/contracts';
-import { type Banco, logs, tpv, uso } from '@saude/db';
+import type {
+  JobRecalcularSaude,
+  LoteConexoes,
+  LoteRegistradora,
+  LoteUso,
+  NivelLog,
+  RegrasUso,
+} from '@saude/contracts';
+import { type Banco, logs, painel, tpv, uso } from '@saude/db';
 import {
   type ConfigScore,
   avaliarRegistradora,
@@ -214,6 +221,23 @@ export class UsoService {
       { ...r, criticas: criticas.map((c) => ({ empresa: c.nome, motivo: c.critico })).slice(0, 30) },
     );
     return r;
+  }
+
+  /** Só vira log quando cai ou volta; a verificação roda a cada 15 min. */
+  async ingerirConexoes(lote: LoteConexoes) {
+    const mudaram = await painel.gravarConexoes(this.db, lote.itens);
+    for (const m of mudaram) {
+      const nome = m.id === 'mysql' ? 'MySQL' : 'MongoDB';
+      await this.registrar(
+        m.ok ? 'info' : 'erro',
+        `conexao.${m.id}`,
+        m.ok
+          ? `${nome} voltou a responder.`
+          : `Sem conexão com o ${nome}: ${m.erro ?? 'motivo não informado'}.`,
+        null,
+      );
+    }
+    return { recebidos: lote.itens.length, mudaram: mudaram.length };
   }
 
   async configScore(): Promise<ConfigScore> {

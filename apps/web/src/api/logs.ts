@@ -34,7 +34,7 @@ export const useIntegracoes = (painel: PainelLogs) =>
   useQuery({
     queryKey: ['integracoes', painel],
     queryFn: () => api<Integracao[]>(painel === 'suporte' ? '/suporte/rotinas' : '/painel/integracoes'),
-    refetchInterval: painel === 'suporte' ? 60_000 : 5 * 60_000,
+    refetchInterval: 60_000,
   });
 
 export const useResumoLogs = (painel: PainelLogs) =>

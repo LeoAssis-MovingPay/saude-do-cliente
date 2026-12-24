@@ -168,6 +168,15 @@ export interface TpvExcecoesTable {
   criado_em: CriadoEm;
 }
 
+export interface ConexoesTable {
+  id: string;
+  ok: boolean;
+  latencia_ms: number | null;
+  erro: string | null;
+  desde: ColumnType<Date, Date | string | undefined, Date | string>;
+  verificado_em: ColumnType<Date, Date | string | undefined, Date | string>;
+  dados_em: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+}
 export interface UsoMensalTable {
   empresa_id: string;
   /** Primeiro dia do mês. */
@@ -635,6 +644,7 @@ export interface DB {
   tpv_niveis: TpvNiveisTable;
   tpv_config: TpvConfigTable;
   tpv_excecoes: TpvExcecoesTable;
+  conexoes: ConexoesTable;
   uso_mensal: UsoMensalTable;
   uso_config: UsoConfigTable;
   uso_excecoes: TpvExcecoesTable;

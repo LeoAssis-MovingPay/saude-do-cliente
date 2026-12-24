@@ -64,5 +64,19 @@ class Registradora(unittest.TestCase):
         self.assertIsNone(sem_mysql[0]["dias"][0]["parcelas"])
 
 
+class Falhas(unittest.TestCase):
+    def test_motivo_nao_mostra_usuario_nem_endereco(self):
+        casos = {
+            "1045 (28000): Access denied for user 'fulano@x.com'@'10.0.0.1'": "usuário ou senha recusados",
+            "2003: Can't connect to MySQL server on 'db.interno:33306' (timed out)": "não respondeu (rede ou servidor fora)",
+            "db.interno:27017: [Errno -2] Name or service not known": "endereço não encontrado",
+            "not authorized on registradora to execute command": "o usuário não tem permissão de leitura",
+            "qualquer coisa em db.interno": "falhou (RuntimeError)",
+        }
+        for texto, esperado in casos.items():
+            self.assertEqual(u.motivo_da_falha(RuntimeError(texto)), esperado)
+        self.assertIn("MONGO_URI", u.motivo_da_falha(KeyError("MONGO_URI")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -111,7 +111,10 @@ No `/opt/grok-servidor/crontab.txt`, e reinstalar o crontab do `grokbot`:
 
 ```
 40 7 * * 1-6  /opt/grok-servidor/scripts/run-uso.sh >/dev/null 2>&1
+*/15 * * * *  /opt/grok-servidor/scripts/run-uso.sh --conexoes >/dev/null 2>&1
 ```
+
+A segunda linha só confere se o MySQL e o MongoDB respondem e alimenta os cartões da tela **Logs**.
 
 Se um banco falhar, a rotina manda o que o outro trouxe e avisa em **Saúde > Logs** (origem `grok.uso`).
 Testes: `python3 -m unittest infra/grok-servidor/test_uso.py`

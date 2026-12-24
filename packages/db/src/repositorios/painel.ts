@@ -313,8 +313,43 @@ export async function indicadoresEmpresa(db: Banco, id: string): Promise<Indicad
 }
 
 /** O que as luzes do rodapé precisam: último lote de cada fonte, rejeitados recentes, TPV e o sync agendado. */
+/** Grava a verificação e devolve só o que mudou (caiu ou voltou), para virar log sem encher a lista. */
+export async function gravarConexoes(
+  db: Banco,
+  itens: { id: string; ok: boolean; latencia_ms: number | null; erro: string | null; leu_dados: boolean }[],
+) {
+  return db.transaction().execute(async (tx) => {
+    const antes = new Map(
+      (await tx.selectFrom('conexoes').selectAll().forUpdate().execute()).map((c) => [c.id, c]),
+    );
+    const mudaram: { id: string; ok: boolean; erro: string | null }[] = [];
+    const agora = new Date();
+    for (const i of itens) {
+      const a = antes.get(i.id);
+      const mudou = !a || a.ok !== i.ok;
+      // primeira verificação que já dá certo não é notícia
+      if (a ? mudou : !i.ok) mudaram.push({ id: i.id, ok: i.ok, erro: i.erro });
+      const linha = {
+        ok: i.ok,
+        latencia_ms: i.latencia_ms,
+        erro: i.ok ? null : i.erro,
+        desde: a && !mudou ? a.desde : agora,
+        verificado_em: agora,
+        dados_em: i.leu_dados ? agora : (a?.dados_em ?? null),
+      };
+      await tx
+        .insertInto('conexoes')
+        .values({ id: i.id, ...linha })
+        .onConflict((oc) => oc.column('id').doUpdateSet(linha))
+        .execute();
+    }
+    return mudaram;
+  });
+}
+
 export async function dadosIntegracoes(db: Banco) {
-  const [lotes, tpv, ciclo] = await Promise.all([
+  const [conexoes, lotes, tpv, ciclo] = await Promise.all([
+    db.selectFrom('conexoes').selectAll().execute(),
     sql<{ fonte: string; ultimo: Date; rejeitados_24h: number; lotes_24h: number }>`
       SELECT fonte, max(recebido_em) AS ultimo,
              coalesce(sum(jsonb_array_length(coalesce(resumo->'rejeitados', '[]'::jsonb)))
@@ -328,6 +363,7 @@ export async function dadosIntegracoes(db: Banco) {
        WHERE fonte = '_ciclo' ORDER BY iniciado_em DESC LIMIT 1`.execute(db),
   ]);
   return {
+    conexoes: new Map(conexoes.map((c) => [c.id, c])),
     lotes: new Map(lotes.rows.map((l) => [l.fonte, l])),
     tpv: tpv.rows[0] ?? { ultimo: null, mes: null },
     ciclo: ciclo.rows[0] ?? null,

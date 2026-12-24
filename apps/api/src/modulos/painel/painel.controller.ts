@@ -236,6 +236,7 @@ export class PainelController {
     const mesFechado = ultimoMesFechado(new Date(`${hoje}T12:00:00Z`));
     return avaliarIntegracoes({
       agora,
+      conexoes: d.conexoes,
       lotes: d.lotes,
       tpv: d.tpv,
       mesFechado,
