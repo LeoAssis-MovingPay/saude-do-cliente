@@ -24,6 +24,8 @@ export type ItemTpv = z.infer<typeof ItemTpv>;
 
 export const LoteTpv = z.object({
   itens: z.array(ItemTpv).min(1).max(10_000),
+  /** Recusa o lote (409) se algum mês que o painel já tem vier mais de 5% diferente. */
+  conferir: z.boolean().default(false),
   fonte: z.string().max(40).default('grok'),
 });
 export type LoteTpv = z.infer<typeof LoteTpv>;

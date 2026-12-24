@@ -23,6 +23,7 @@ export function Usuarios() {
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [faixa, setFaixa] = useState('');
   const [empresaId, setEmpresaId] = useState('');
+  const [time, setTime] = useState('');
   const [situacao, setSituacao] = useState('ativos');
   const [ordem, setOrdem] = useState('score');
   const [pagina, setPagina] = useState(1);
@@ -42,6 +43,7 @@ export function Usuarios() {
     busca: buscaAplicada,
     faixa,
     empresa_id: empresaId,
+    time,
     situacao,
     ordem,
     pagina,
@@ -92,6 +94,20 @@ export function Usuarios() {
           </select>
           <select
             className="campo"
+            aria-label="Time"
+            value={time}
+            onChange={(e) => mudar(setTime)(e.target.value)}
+          >
+            <option value="">Todos os times</option>
+            {data?.times.map((t) => (
+              <option key={t.valor} value={t.valor}>
+                {t.nome || 'Sem time informado'} ({t.n.toLocaleString('pt-BR')})
+              </option>
+            ))}
+            {time && !data?.times.some((t) => t.valor === time) && <option value={time}>{time} (0)</option>}
+          </select>
+          <select
+            className="campo"
             aria-label="Situação"
             value={situacao}
             onChange={(e) => mudar(setSituacao)(e.target.value)}
@@ -110,6 +126,7 @@ export function Usuarios() {
             <option value="queda">Maior queda na semana</option>
             <option value="nome">Nome (A–Z)</option>
             <option value="empresa">Empresa (A–Z)</option>
+            <option value="time">Time (A–Z)</option>
           </select>
         </div>
         <div className="segmentado" role="group" aria-label="Filtrar por faixa">
@@ -127,6 +144,33 @@ export function Usuarios() {
         </div>
       </section>
 
+      {!!data && data.times.length > 1 && (
+        <section className="cartao" style={{ display: 'grid', gap: 12 }}>
+          <div>
+            <h2>Saúde por time</h2>
+            <span className="suave" style={{ fontSize: 13 }}>
+              Média de quem tem saúde calculada, nos filtros acima. Clique para ver só o time.
+            </span>
+          </div>
+          <div className="times-usuarios">
+            {data.times.slice(0, 12).map((t) => (
+              <button
+                key={t.valor}
+                type="button"
+                aria-pressed={time === t.valor}
+                onClick={() => mudar(setTime)(time === t.valor ? '' : t.valor)}
+              >
+                <span>{t.nome || 'Sem time'}</span>
+                <strong>{t.media ?? '—'}</strong>
+                <small>
+                  {t.n.toLocaleString('pt-BR')} {t.n === 1 ? 'pessoa' : 'pessoas'}
+                </small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {editando && <FormUsuario usuario={editando} aoFechar={() => setEditando(null)} />}
       {isLoading && <Carregando />}
       {error && <Falha erro={error} />}
@@ -139,6 +183,7 @@ export function Usuarios() {
                 <tr>
                   <th>Usuário</th>
                   <th>Empresa</th>
+                  <th>Time</th>
                   <th>Saúde</th>
                   <th>Tendência</th>
                   <th>Motivo principal</th>
@@ -154,7 +199,7 @@ export function Usuarios() {
                         {u.nome}
                       </Link>
                       <div className="suave" style={{ fontSize: 12 }}>
-                        {[u.area, u.telefone].filter(Boolean).join(' · ') || '—'}
+                        {u.telefone || '—'}
                         {!u.ativo && ' · inativo'}
                         {u.interno && ' · interno'}
                       </div>
@@ -164,6 +209,7 @@ export function Usuarios() {
                         {u.empresa_nome}
                       </Link>
                     </td>
+                    <td>{u.area || <span className="suave">—</span>}</td>
                     <td>
                       <span className="linha" style={{ gap: 8 }}>
                         <strong>{u.score ?? '—'}</strong>

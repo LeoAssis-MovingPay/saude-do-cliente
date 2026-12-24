@@ -111,7 +111,16 @@ export interface NotaRegistradora {
 }
 export interface CarteiraRegistradora {
   empresas: (NotaRegistradora & { id: string; nome: string; motivo: string | null })[];
-  dias: { dia: string; urs: number; aceitas: number }[];
+  dias: {
+    dia: string;
+    urs: number;
+    aceitas: number;
+    parcelas: number | null;
+    parcelasComUr: number | null;
+  }[];
+  motivos: { texto: string; acao: string; urs: number; clientes: number; desde: string }[];
+  por_registradora: { nome: string; clientes: number; criticos: number; urs: number; paradas: number }[];
+  urs_por_mes: { mes: string; urs: number }[];
   sem_registradora: number;
   lido_em: string | null;
   carencia_dias_uteis: number;
@@ -390,6 +399,8 @@ export interface PaginaUsuarios {
   pagina: number;
   limite: number;
   por_faixa: Record<string, number>;
+  /** Times (áreas) de quem está no filtro atual, com quantas pessoas e a média de saúde. */
+  times: { valor: string; nome: string; n: number; media: number | null }[];
 }
 
 export interface PendenciaCadastro {
@@ -648,6 +659,16 @@ export interface SaudeFonteDados {
   meses?: { mes: string; empresas: number; total_centavos: number; atualizado_em: string }[];
   // sync
   execucoes?: ExecucaoSync[];
+}
+
+export interface RotinaDoServidor {
+  id: 'tpv' | 'registradora';
+  nome: string;
+  estado: 'nunca' | 'na_fila' | 'rodando' | 'parada' | 'ok' | 'erro';
+  progresso: number | null;
+  mensagem: string | null;
+  pedido_por: string | null;
+  ok_em: string | null;
 }
 
 export interface AndamentoRecalculo {

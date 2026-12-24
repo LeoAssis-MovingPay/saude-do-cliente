@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, type ReactNode, useState } from 'react';
 
 /** Cores dos gráficos (testadas para daltonismo). Azul = o dado; vermelho = o que está parado ou caiu. */
 export const COR = { dado: '#257de0', ruim: '#dc3c3d' };
@@ -44,6 +44,10 @@ function Grade({ marcas, topo }: { marcas: number[]; topo: number }) {
     </>
   );
 }
+/** Meses (3 letras) cabem todos; datas, só até 7, contando do último para trás. */
+const curtos = (xs: { nome: string }[]) => xs.every((x) => x.nome.length <= 3);
+const mostraNome = (xs: { nome: string }[], i: number) =>
+  curtos(xs) || (xs.length - 1 - i) % Math.ceil(xs.length / 7) === 0;
 /** O balão não pode sair pela borda do gráfico. */
 const alinhar = (f: number) => (f > 0.8 ? '-100%' : f < 0.2 ? '0%' : '-50%');
 
@@ -54,15 +58,20 @@ export function GraficoLinha({
   eixo,
   rotulo,
   altura = 220,
+  teto,
 }: {
   pontos: { nome: string; valor: number | null; nota?: string }[];
   valor: (v: number) => string;
   eixo: (v: number) => string;
   rotulo: string;
   altura?: number;
+  /** Topo fixo do eixo (100 para porcentagem). */
+  teto?: number;
 }) {
   const [aberto, setAberto] = useState<number | null>(null);
-  const { topo, marcas } = escala(Math.max(0, ...pontos.map((p) => p.valor ?? 0)));
+  const { topo, marcas } = teto
+    ? { topo: teto, marcas: [0, 1, 2, 3, 4].map((k) => (k * teto) / 4) }
+    : escala(Math.max(0, ...pontos.map((p) => p.valor ?? 0)));
   const x = (i: number) => (pontos.length < 2 ? 0 : i / (pontos.length - 1));
   const y = (v: number) => 1 - v / topo;
   const trechos: { i: number; v: number }[][] = [];
@@ -138,10 +147,10 @@ export function GraficoLinha({
           </div>
         </div>
       </div>
-      <div className="graf-nomes" aria-hidden="true">
+      <div className={`graf-nomes ${curtos(pontos) ? 'curtos' : ''}`} aria-hidden="true">
         {pontos.map((q, i) => (
           <span key={q.nome} style={{ left: `${x(i) * 100}%` }}>
-            {q.nome}
+            {mostraNome(pontos, i) && q.nome}
           </span>
         ))}
       </div>
@@ -220,8 +229,8 @@ export function GraficoEmpilhado({
         </div>
       </div>
       <div className="graf-dias" aria-hidden="true">
-        {dias.map((d) => (
-          <span key={d.nome}>{d.nome}</span>
+        {dias.map((d, i) => (
+          <span key={d.nome}>{mostraNome(dias, i) && d.nome}</span>
         ))}
       </div>
     </div>
@@ -280,5 +289,36 @@ export function BarraDividida({ partes }: { partes: { nome: string; pct: number;
         ) : null,
       )}
     </div>
+  );
+}
+
+/** Ranking: uma barra por linha, com o valor escrito. A parte vermelha é o que está parado dentro do total. */
+export function BarrasRanking({
+  itens,
+  vazio,
+}: {
+  itens: { id: string; nome: ReactNode; nota?: string; valor: number; texto: string; ruim?: number }[];
+  vazio: string;
+}) {
+  if (!itens.length) return <p className="suave">{vazio}</p>;
+  const maior = Math.max(1, ...itens.map((i) => i.valor));
+  return (
+    <ul className="ranking">
+      {itens.map((i) => (
+        <li key={i.id}>
+          <span className="ranking-nome">
+            <span>{i.nome}</span>
+            <strong>{i.texto}</strong>
+          </span>
+          <span className="ranking-trilho" aria-hidden="true">
+            {i.valor > (i.ruim ?? 0) && (
+              <i style={{ width: `${((i.valor - (i.ruim ?? 0)) / maior) * 100}%`, background: COR.dado }} />
+            )}
+            {!!i.ruim && <i style={{ width: `${(i.ruim / maior) * 100}%`, background: COR.ruim }} />}
+          </span>
+          {i.nota && <small>{i.nota}</small>}
+        </li>
+      ))}
+    </ul>
   );
 }

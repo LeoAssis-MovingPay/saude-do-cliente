@@ -48,8 +48,9 @@ const FiltroUsuarios = z.object({
     .string()
     .optional()
     .or(z.literal('').transform(() => undefined)),
+  time: z.string().max(120).optional(),
   situacao: z.enum(['ativos', 'inativos', 'todos']).default('ativos'),
-  ordem: z.enum(['score', 'queda', 'nome', 'empresa']).default('score'),
+  ordem: z.enum(['score', 'queda', 'nome', 'empresa', 'time']).default('score'),
   limite: z.coerce.number().int().min(1).max(200).default(50),
   pagina: z.coerce.number().int().min(1).default(1),
 });

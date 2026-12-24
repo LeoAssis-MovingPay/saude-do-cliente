@@ -20,6 +20,7 @@ import * as m0018 from './migracoes/0018_suporte_regras';
 import * as m0019 from './migracoes/0019_contexto_pedido';
 import * as m0020 from './migracoes/0020_uso_registradora';
 import * as m0021 from './migracoes/0021_conexoes';
+import * as m0022 from './migracoes/0022_rotinas';
 
 /**
  * Lista explícita de migrações (funciona igual em ts e no build). Nova migração:
@@ -47,6 +48,7 @@ const MIGRACOES: Record<string, Migration> = {
   '0019_contexto_pedido': m0019,
   '0020_uso_registradora': m0020,
   '0021_conexoes': m0021,
+  '0022_rotinas': m0022,
 };
 
 class ProvedorEmCodigo implements MigrationProvider {

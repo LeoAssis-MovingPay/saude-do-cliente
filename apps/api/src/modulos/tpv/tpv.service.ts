@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { ConfigTpv, ExcecaoTpv, LoteTpv, NiveisTpv } from '@saude/contracts';
 import { type Banco, logs, tpv } from '@saude/db';
 import {
@@ -156,6 +162,32 @@ export class TpvService {
   }
 
   /** Grok/sync: TPV por mês. Soma linhas da mesma empresa e mês no lote; reenviar substitui. */
+  /**
+   * A rotina do servidor soma o TPV por conta própria. Se um mês que o painel já tem vier muito diferente, a regra
+   * dela não é a mesma de quem mandou antes: recusa tudo, em vez de trocar o histórico calado.
+   */
+  private async conferir(linhas: { empresa_id: string; mes: string; centavos: number }[]) {
+    const primeiro = linhas.map((l) => l.mes).sort()[0];
+    if (!primeiro) return;
+    const atual = await tpv.tpvPorMes(this.db, primeiro);
+    const meses = new Map<string, { antes: number; agora: number }>();
+    for (const l of linhas) {
+      const antes = atual.get(l.empresa_id)?.get(l.mes);
+      if (antes == null) continue;
+      const m = meses.get(l.mes) ?? { antes: 0, agora: 0 };
+      meses.set(l.mes, { antes: m.antes + antes, agora: m.agora + l.centavos });
+    }
+    for (const [mes, { antes, agora }] of [...meses].sort(([a], [b]) => a.localeCompare(b))) {
+      const dif = antes ? Math.abs(agora - antes) / antes : 0;
+      if (dif <= 0.05) continue;
+      const rs = (c: number) => `R$ ${(c / 1e8).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi`;
+      throw new ConflictException({
+        erro: 'tpv_diferente',
+        mensagem: `TPV não trocado: ${mes} veio ${Math.round(dif * 100)}% diferente do que está no painel (${rs(antes)} no painel, ${rs(agora)} no banco)`,
+      });
+    }
+  }
+
   async ingerir(lote: LoteTpv) {
     const customers = [...new Set(lote.itens.map((i) => i.customer_id).filter((c): c is string => !!c))];
     const porCustomer = await tpv.empresasPorCustomer(this.db, customers);
@@ -189,6 +221,7 @@ export class TpvService {
       if (i.transacoes != null) a.transacoes = (a.transacoes ?? 0) + i.transacoes;
       somas.set(k, a);
     }
+    if (lote.conferir) await this.conferir([...somas.values()]);
     const gravadas = await tpv.gravarTpv(this.db, [...somas.values()], lote.fonte);
     const r = {
       recebidos: lote.itens.length,

@@ -32,6 +32,8 @@ prioridade = (100 − saúde) × peso do nível, até 100   →   P1 ≥ 70 · P
 - `valor` em reais **ou** `valor_centavos`. Transações aprovadas, sem estornos/cancelamentos.
 - Linhas da mesma empresa e mês no mesmo lote são **somadas** (ex.: GREG PAY antiga e nova: mande as duas
   com `customer_id` 147). Reenviar um mês **substitui** o valor: dá para mandar os 12 meses toda vez.
+- `conferir: true` recusa o lote (409) se um mês que o painel já tem vier mais de 5% diferente. A rotina `uso` do servidor manda
+  sempre assim; para aceitar a troca, `run-uso.sh --aceitar-tpv`.
 - Resposta: `{ recebidos, gravados, empresas, nao_encontrados: ["customer:999"] }`.
 
 ## Leitura

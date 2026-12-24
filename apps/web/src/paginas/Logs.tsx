@@ -1,7 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useAndamentoRecalculo, useRecalcularSaude } from '../api/consultas';
-import { useAdmin } from '../api/conta';
 import {
   type LinhaLog,
   type NivelLog,
@@ -10,6 +8,7 @@ import {
   useLogs,
   useResumoLogs,
 } from '../api/logs';
+import { AtualizarDados } from '../componentes/AtualizarDados';
 import { Carregando, Falha } from '../componentes/Estado';
 import { quandoCurto } from '../componentes/Integracoes';
 
@@ -99,7 +98,7 @@ export function Logs({ painel }: { painel: PainelLogs }) {
         </button>
       </header>
 
-      {!suporte && <Recalcular />}
+      {!suporte && <AtualizarDados />}
 
       {integracoes.data && (
         <section className="fontes-cartoes">
@@ -281,77 +280,5 @@ export function Logs({ painel }: { painel: PainelLogs }) {
         )}
       </section>
     </>
-  );
-}
-
-/**
- * Recalcular a saúde de todos agora. Sem isso, a saúde só muda quando entra dado novo ou na rodada das
- * 08:00. "Refazer as métricas" reconstrói antes as métricas diárias do período (depois de correções em
- * massa de cadastro ou vínculos); é mais demorado.
- */
-function Recalcular() {
-  const admin = useAdmin();
-  const [refazer, setRefazer] = useState(false);
-  const [dias, setDias] = useState(120);
-  const [acompanhando, setAcompanhando] = useState(false);
-  const recalcular = useRecalcularSaude();
-  const andamento = useAndamentoRecalculo(acompanhando);
-  const a = andamento.data ?? recalcular.data;
-  // para de consultar quando as filas esvaziam
-  useEffect(() => {
-    if (acompanhando && andamento.data?.concluido) setAcompanhando(false);
-  }, [acompanhando, andamento.data]);
-  if (!admin) return null;
-
-  return (
-    <section className="cartao linha entre" style={{ gap: 12 }}>
-      <div style={{ minWidth: 0, flex: '1 1 320px' }}>
-        <strong>Recalcular saúde</strong>
-        <p className="suave" style={{ margin: '2px 0 0', fontSize: 13 }}>
-          Recalcula agora a saúde de todas as empresas e usuários, sem esperar dado novo nem a rodada das
-          08:00.
-        </p>
-      </div>
-      <label className="linha" style={{ gap: 6, fontSize: 13 }}>
-        <input type="checkbox" checked={refazer} onChange={(e) => setRefazer(e.target.checked)} />
-        Refazer também as métricas dos últimos
-        <input
-          className="campo"
-          type="number"
-          min={1}
-          max={365}
-          style={{ width: 72 }}
-          disabled={!refazer}
-          value={dias}
-          onChange={(e) => setDias(Math.max(1, Math.min(365, Number(e.target.value) || 1)))}
-        />
-        dias
-      </label>
-      <button
-        type="button"
-        className="botao primario"
-        disabled={recalcular.isPending || acompanhando}
-        onClick={() =>
-          recalcular.mutate(
-            { metricas_dias: refazer ? dias : 0 },
-            { onSuccess: (r) => setAcompanhando(!r.concluido) },
-          )
-        }
-      >
-        {recalcular.isPending ? 'Pedindo…' : acompanhando ? 'Recalculando…' : 'Recalcular agora'}
-      </button>
-      {recalcular.error ? (
-        <span className="erro" style={{ flexBasis: '100%' }}>
-          Não deu para pedir o recálculo.
-        </span>
-      ) : a && (recalcular.isSuccess || acompanhando) ? (
-        <span className="suave" style={{ flexBasis: '100%', fontSize: 13 }} role="status">
-          {a.concluido
-            ? 'Recálculo concluído.'
-            : `Na fila: ${a.metricas_pendentes} bloco(s) de métricas e ${a.saude_pendentes} de saúde.`}
-          {recalcular.data?.pares ? ` ${recalcular.data.pares} dia(s) de métricas refeitos.` : ''}
-        </span>
-      ) : null}
-    </section>
   );
 }

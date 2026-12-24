@@ -284,10 +284,38 @@ export class UsoService {
       this.configScore(),
     ]);
     const ordem = { critico: 0, atencao: 1, sem_dados: 2, em_dia: 3 };
+    const motivos = new Map<
+      string,
+      { texto: string; acao: string; urs: number; clientes: number; desde: string }
+    >();
+    const porRegistradora = new Map<
+      string,
+      { nome: string; clientes: number; criticos: number; urs: number; paradas: number }
+    >();
     const empresas = carteira.flatMap((e) => {
       const x = regs.get(e.id);
       if (!x) return [];
-      const { motivos, partes, ...m } = this.montar(x, c);
+      const { motivos: dela, partes, ...m } = this.montar(x, c);
+      for (const y of dela) {
+        const a = motivos.get(y.texto);
+        motivos.set(y.texto, {
+          texto: y.texto,
+          acao: y.acao,
+          urs: (a?.urs ?? 0) + y.urs,
+          clientes: (a?.clientes ?? 0) + 1,
+          desde: a && a.desde < y.desde ? a.desde : y.desde,
+        });
+      }
+      // quem usa mais de uma entra numa linha própria ("CERC e TAG"), para o total bater
+      const nome = x.registradoras.join(' e ');
+      const r = porRegistradora.get(nome) ?? { nome, clientes: 0, criticos: 0, urs: 0, paradas: 0 };
+      porRegistradora.set(nome, {
+        nome,
+        clientes: r.clientes + 1,
+        criticos: r.criticos + (m.situacao === 'critico' ? 1 : 0),
+        urs: r.urs + m.urs,
+        paradas: r.paradas + m.paradas,
+      });
       return [
         {
           id: e.id,
@@ -297,20 +325,36 @@ export class UsoService {
             m.critico ??
             (m.situacao === 'em_dia' || m.situacao === 'sem_dados'
               ? null
-              : (motivos[0]?.texto ?? [...partes].sort((a, b) => b.pontos - a.pontos)[0]?.texto ?? null)),
+              : (dela[0]?.texto ?? [...partes].sort((a, b) => b.pontos - a.pontos)[0]?.texto ?? null)),
         },
       ];
     });
     empresas.sort((a, b) => ordem[a.situacao] - ordem[b.situacao] || b.paradas - a.paradas || b.urs - a.urs);
-    const dias = new Map<string, { dia: string; urs: number; aceitas: number }>();
+    const mais = (a: number | null, b: number | null) => (b == null ? a : (a ?? 0) + b);
+    const dias = new Map<string, uso.RegistradoraDaEmpresa['dias'][number]>();
     for (const e of empresas)
       for (const d of regs.get(e.id)?.dias ?? []) {
-        const a = dias.get(d.dia) ?? { dia: d.dia, urs: 0, aceitas: 0 };
-        dias.set(d.dia, { dia: d.dia, urs: a.urs + d.urs, aceitas: a.aceitas + d.aceitas });
+        const a = dias.get(d.dia) ?? { dia: d.dia, urs: 0, aceitas: 0, parcelas: null, parcelasComUr: null };
+        dias.set(d.dia, {
+          dia: d.dia,
+          urs: a.urs + d.urs,
+          aceitas: a.aceitas + d.aceitas,
+          parcelas: mais(a.parcelas, d.parcelas),
+          parcelasComUr: mais(a.parcelasComUr, d.parcelasComUr),
+        });
       }
+    const mes = this.mesRef();
+    const porMes = await uso.usoPorMes(this.db, somarMeses(mes, -5));
+    const urs_por_mes = this.mesesAte(mes, 6).flatMap((m) => {
+      const v = empresas.flatMap((e) => porMes.get(e.id)?.get(m)?.urs ?? []);
+      return v.length ? [{ mes: m, urs: v.reduce((a, b) => a + b, 0) }] : [];
+    });
     return {
       empresas,
       dias: [...dias.values()].sort((a, b) => a.dia.localeCompare(b.dia)),
+      motivos: [...motivos.values()].sort((a, b) => b.urs - a.urs),
+      por_registradora: [...porRegistradora.values()].sort((a, b) => b.urs - a.urs),
+      urs_por_mes,
       sem_registradora: carteira.length - empresas.length,
       lido_em: await uso.ultimaLeituraRegistradora(this.db),
       carencia_dias_uteis: c.registradora.carenciaDiasUteis,

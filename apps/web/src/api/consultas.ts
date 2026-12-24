@@ -1,5 +1,6 @@
 import type { RegrasUso, ResolverPendencias, ResultadoImportacao, SimularUso } from '@saude/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { api } from './cliente';
 import type {
   AndamentoRecalculo,
@@ -20,6 +21,7 @@ import type {
   PaginaUsuarios,
   PainelRegras,
   PainelTpv,
+  RotinaDoServidor,
   SaudeFonteDados,
   SimulacaoUso,
   StatusSugestao,
@@ -117,6 +119,35 @@ export const useSaudeFonte = (fonte: string, dias: number) =>
     placeholderData: (anterior) => anterior,
     refetchInterval: 60_000,
   });
+
+/** TPV e registradora: quem atualiza é o servidor. Consulta mais vezes enquanto algo está na fila ou rodando. */
+export function useRotinas() {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ['rotinas'],
+    queryFn: () => api<RotinaDoServidor[]>('/painel/rotinas'),
+    refetchInterval: (x) =>
+      x.state.data?.some((r) => r.estado === 'rodando' || r.estado === 'na_fila') ? 10_000 : 60_000,
+  });
+  // terminou: as telas que mostram esses dados buscam de novo
+  const prontos = q.data?.map((r) => r.ok_em ?? '').join('|');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: só quando alguma termina
+  useEffect(() => {
+    if (!prontos) return;
+    for (const k of ['tpv', 'registradora', 'simulacao', 'integracoes'])
+      void qc.invalidateQueries({ queryKey: [k] });
+  }, [prontos]);
+  return q;
+}
+
+export function usePedirRotina() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: 'tpv' | 'registradora' | 'tudo') =>
+      api<RotinaDoServidor[]>('/painel/rotinas/rodar', { method: 'POST', body: JSON.stringify({ id }) }),
+    onSuccess: (d) => qc.setQueryData(['rotinas'], d),
+  });
+}
 
 /** Recalcular a saúde de todos agora (e, com metricas_dias, refazer as métricas do período antes). */
 export function useRecalcularSaude() {
@@ -374,6 +405,7 @@ export interface FiltroUsuarios {
   busca: string;
   faixa: string;
   empresa_id: string;
+  time: string;
   situacao: string;
   ordem: string;
   pagina: number;

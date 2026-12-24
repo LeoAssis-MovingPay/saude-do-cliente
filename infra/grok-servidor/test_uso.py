@@ -39,6 +39,16 @@ class Uso(unittest.TestCase):
         )
 
 
+class Tpv(unittest.TestCase):
+    def test_soma_so_mes_completo(self):
+        dias = {d: {"1": [2, 1050]} for d in u.dias_entre(date(2026, 11, 1), date(2026, 12, 1))}
+        dias["2026-10-31"] = {"1": [9, 9]}
+        self.assertEqual(
+            u.itens_de_tpv(dias, ["2026-10", "2026-11"]),
+            [{"customer_id": "1", "mes": "2026-11", "valor_centavos": 31500, "transacoes": 60}],
+        )
+
+
 class Registradora(unittest.TestCase):
     def test_credencial(self):
         e = lambda status, http=None, sem=False: {"status": status, "http": http, "sem_token": sem, "n": 1}  # noqa: E731
@@ -87,6 +97,7 @@ class Falhas(unittest.TestCase):
         }
         for texto, esperado in casos.items():
             self.assertEqual(u.motivo_da_falha(RuntimeError(texto)), esperado)
+        self.assertEqual(u.motivo_da_falha(u.Recusa("TPV não trocado")), "TPV não trocado")
         self.assertIn("MONGO_URI", u.motivo_da_falha(KeyError("MONGO_URI")))
 
 

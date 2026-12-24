@@ -1,5 +1,6 @@
 import { INTERVALOS_ROTINA, type RegrasSuporte } from '@saude/contracts';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAdmin } from '../../api/conta';
 import {
   type TelaRegras,
@@ -44,13 +45,47 @@ export function Regras() {
       ) : q.error || !q.data ? (
         <Falha erro={q.error} />
       ) : (
-        <>
-          <Rodada d={q.data} />
-          <Equipe d={q.data} admin={admin} />
-          <Formulario d={q.data} admin={admin} />
-        </>
+        <Conteudo d={q.data} admin={admin} />
       )}
     </>
+  );
+}
+
+const TOPICOS = [
+  { id: 'equipe', nome: 'Quem é do time' },
+  { id: 'demanda', nome: 'O que vira demanda' },
+  { id: 'rotina', nome: 'Quando a rotina roda' },
+  { id: 'massa', nome: 'Problema em massa' },
+  { id: 'links', nome: 'Link das conversas' },
+] as const;
+type Topico = (typeof TOPICOS)[number]['id'];
+
+/** Um tópico por vez. O formulário é um só: dá para mudar de tópico sem perder o que ainda não foi salvo. */
+function Conteudo({ d, admin }: { d: TelaRegras; admin: boolean }) {
+  const [params, setParams] = useSearchParams();
+  const topico: Topico = TOPICOS.find((t) => t.id === params.get('topico'))?.id ?? 'equipe';
+  const [mudados, setMudados] = useState<Topico[]>([]);
+  return (
+    <div className="regras-pagina">
+      <div className="cartao regras-topicos" role="group" aria-label="Tópicos">
+        {TOPICOS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={t.id === topico}
+            onClick={() => setParams({ topico: t.id }, { replace: true })}
+          >
+            {t.nome}
+            {mudados.includes(t.id) && <small>não salvo</small>}
+          </button>
+        ))}
+      </div>
+      <div className="regras-conteudo">
+        {topico === 'rotina' && <Rodada d={d} />}
+        {topico === 'equipe' && <Equipe d={d} admin={admin} />}
+        <Formulario d={d} admin={admin} topico={topico} aoMudar={setMudados} />
+      </div>
+    </div>
   );
 }
 
@@ -236,7 +271,14 @@ const TEXTOS = [
   ['prioridades', 'Como escolher a prioridade', 'Ex.: tudo que envolve repasse é crítica.'],
 ] as const;
 
-function Formulario({ d, admin }: { d: TelaRegras; admin: boolean }) {
+const NUMERO_RUIM = (v: number, min: number, max: number) => !Number.isInteger(v) || v < min || v > max;
+
+function Formulario({
+  d,
+  admin,
+  topico,
+  aoMudar,
+}: { d: TelaRegras; admin: boolean; topico: Topico; aoMudar: (t: Topico[]) => void }) {
   const [r, setR] = useState<RegrasSuporte>(d.regras);
   const salvar = useSalvarRegras();
   const salvo = JSON.stringify(d.regras);
@@ -250,21 +292,31 @@ function Formulario({ d, admin }: { d: TelaRegras; admin: boolean }) {
   const massa = (x: Partial<RegrasSuporte['massa']>) => setR((a) => ({ ...a, massa: { ...a.massa, ...x } }));
   const links = (x: Partial<RegrasSuporte['links']>) => setR((a) => ({ ...a, links: { ...a.links, ...x } }));
   const horarioRuim = r.rotina.inicio_h >= r.rotina.fim_h;
-  const problema = horarioRuim
-    ? 'O início tem que ser antes do fim.'
-    : !r.rotina.dias.length
-      ? 'Escolha pelo menos um dia.'
-      : null;
+  // o campo com problema pode estar em outro tópico: a frase diz qual
+  const problema = NUMERO_RUIM(r.demanda.espera_min, 5, 1440)
+    ? 'O que vira demanda: a espera vai de 5 a 1440 minutos.'
+    : horarioRuim
+      ? 'Quando a rotina roda: o início tem que ser antes do fim.'
+      : !r.rotina.dias.length
+        ? 'Quando a rotina roda: escolha pelo menos um dia.'
+        : NUMERO_RUIM(r.massa.demandas, 2, 500) || NUMERO_RUIM(r.massa.empresas, 2, 100)
+          ? 'Problema em massa: use de 2 a 500 demandas e de 2 a 100 empresas.'
+          : null;
+  const secoes = (['demanda', 'rotina', 'massa', 'links'] as const)
+    .filter((k) => JSON.stringify(r[k]) !== JSON.stringify(d.regras[k]))
+    .join();
+  useEffect(() => aoMudar(secoes ? (secoes.split(',') as Topico[]) : []), [secoes, aoMudar]);
 
   return (
     <form
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         salvar.mutate(r);
       }}
     >
       <fieldset disabled={!admin} className="regras-form">
-        <section className="cartao regras-secao">
+        <section className="cartao regras-secao" hidden={topico !== 'demanda'}>
           <div>
             <h2>O que vira demanda pendente</h2>
             <p className="suave">
@@ -312,7 +364,7 @@ function Formulario({ d, admin }: { d: TelaRegras; admin: boolean }) {
           ))}
         </section>
 
-        <section className="cartao regras-secao">
+        <section className="cartao regras-secao" hidden={topico !== 'rotina'}>
           <h2>Quando a rotina roda</h2>
           <Marcar titulo="Rotina ligada" marcado={r.rotina.ativa} aoMudar={(ativa) => rotina({ ativa })}>
             Desligada, Sem resposta e Triagem param de atualizar.
@@ -386,7 +438,7 @@ function Formulario({ d, admin }: { d: TelaRegras; admin: boolean }) {
           </div>
         </section>
 
-        <section className="cartao regras-secao">
+        <section className="cartao regras-secao" hidden={topico !== 'massa'}>
           <div>
             <h2>Problema em massa</h2>
             <p className="suave">Demandas do mesmo assunto no mesmo dia.</p>
@@ -419,7 +471,7 @@ function Formulario({ d, admin }: { d: TelaRegras; admin: boolean }) {
           </label>
         </section>
 
-        <section className="cartao regras-secao">
+        <section className="cartao regras-secao" hidden={topico !== 'links'}>
           <div>
             <h2>Link das conversas</h2>
             <p className="suave">
@@ -439,7 +491,7 @@ function Formulario({ d, admin }: { d: TelaRegras; admin: boolean }) {
         </section>
       </fieldset>
 
-      {admin && (
+      {admin && (topico !== 'equipe' || mudou) && (
         <div className={`regras-salvar ${mudou ? 'mudou' : ''}`}>
           <span className={problema || salvar.error ? 'erro' : 'suave'} role="status">
             {problema ??

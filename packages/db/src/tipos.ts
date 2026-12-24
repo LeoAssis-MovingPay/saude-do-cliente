@@ -177,6 +177,19 @@ export interface ConexoesTable {
   verificado_em: ColumnType<Date, Date | string | undefined, Date | string>;
   dados_em: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
+export interface RotinasTable {
+  id: 'tpv' | 'registradora';
+  pedido_em: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  pedido_por: string | null;
+  completo: Generated<boolean>;
+  inicio_em: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  atualizado_em: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  fim_em: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  ok: boolean | null;
+  ok_em: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  progresso: number | null;
+  mensagem: string | null;
+}
 export interface UsoMensalTable {
   empresa_id: string;
   /** Primeiro dia do mês. */
@@ -645,6 +658,7 @@ export interface DB {
   tpv_config: TpvConfigTable;
   tpv_excecoes: TpvExcecoesTable;
   conexoes: ConexoesTable;
+  rotinas: RotinasTable;
   uso_mensal: UsoMensalTable;
   uso_config: UsoConfigTable;
   uso_excecoes: TpvExcecoesTable;

@@ -28,6 +28,7 @@ import { SyncController } from './modulos/sync/sync.controller';
 import { TpvController } from './modulos/tpv/tpv.controller';
 import { TpvService } from './modulos/tpv/tpv.service';
 import { RegrasService } from './modulos/uso/regras.service';
+import { RotinasService } from './modulos/uso/rotinas.service';
 import { UsoController } from './modulos/uso/uso.controller';
 import { UsoService } from './modulos/uso/uso.service';
 
@@ -66,6 +67,7 @@ import { UsoService } from './modulos/uso/uso.service';
     EntradaService,
     LancamentosService,
     TpvService,
+    RotinasService,
     UsoService,
     RegrasService,
     ContasService,

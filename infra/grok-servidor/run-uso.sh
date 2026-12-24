@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Uso do sistema e registradora para o painel de Saúde (cron de segunda a sábado, 07:40). Sem IA, só leitura.
-# Opções: --conexoes (só confere se os bancos respondem; cron de 15 em 15 min) · --testar (confere os acessos, um dia só) · --simular (lê tudo e mostra, sem mandar ao painel)
+# Opções: --pedidos (roda o que foi pedido na tela Logs; cron de 5 em 5 min) · --aceitar-tpv (troca o TPV mesmo muito diferente) · --conexoes (só confere se os bancos respondem; cron de 15 em 15 min) · --testar (confere os acessos, um dia só) · --simular (lê tudo e mostra, sem mandar ao painel)
 set -Eeuo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 # a verificação tem nome próprio: não pode esperar nem atrapalhar uma rodada longa
-if [[ "${1:-}" == --conexoes ]]; then iniciar conexoes; else iniciar uso; fi
+case "${1:-}" in --conexoes) iniciar conexoes ;; --pedidos) iniciar pedidos ;; *) iniciar uso ;; esac
 MODO=rodar
 case "${1:-}" in
   --conexoes) MODO=conexoes ;;
+  --pedidos) MODO=pedidos ;;
   --testar) MODO=testar ;;
   --simular) MODO=simular ;;
 esac
@@ -32,6 +33,6 @@ if [[ "$MODO" == testar || "$MODO" == conexoes ]]; then
   "$PY" "$SCRIPT" "$MODO"
   exit $?
 fi
-resumo="$("$PY" "$SCRIPT" "$MODO")" || abortar "$E_COLETA" "a rotina de uso falhou; ver Logs do painel (origem grok.uso)"
+resumo="$("$PY" "$SCRIPT" "$MODO" "$@")" || abortar "$E_COLETA" "a rotina de uso falhou; ver Logs do painel (origem grok.uso)"
 log "$resumo"
 GS_RESUMO="$resumo"

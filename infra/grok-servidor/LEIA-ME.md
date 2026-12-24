@@ -113,7 +113,13 @@ No `/opt/grok-servidor/crontab.txt`, e reinstalar o crontab do `grokbot`:
 ```
 40 7 * * 1-6  /opt/grok-servidor/scripts/run-uso.sh >/dev/null 2>&1
 */15 * * * *  /opt/grok-servidor/scripts/run-uso.sh --conexoes >/dev/null 2>&1
+*/5 * * * *   /opt/grok-servidor/scripts/run-uso.sh --pedidos >/dev/null 2>&1
 ```
+
+A terceira roda o que alguém pediu nos botões de **Logs > Atualizar dados**; sem pedido, sai na hora.
+
+A rotina também soma o TPV dos meses fechados (`transactions.amount`, aprovadas). Se vier mais de 5% diferente do que o painel
+já tem, ele recusa e avisa em Logs. Para aceitar a troca: `run-uso.sh --aceitar-tpv`.
 
 A segunda linha só confere se o MySQL e o MongoDB respondem e alimenta os cartões da tela **Logs**.
 

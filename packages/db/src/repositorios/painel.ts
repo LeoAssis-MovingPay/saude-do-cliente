@@ -169,7 +169,10 @@ export async function atritosDaEmpresa(db: Banco, empresaId: string, limite = 50
     .execute();
 }
 
+export const SEM_TIME = '-';
 export interface FiltroUsuarios {
+  /** Time (área) da pessoa no cliente, sem diferença de maiúscula; SEM_TIME = não informado. */
+  time?: string;
   busca?: string;
   /** risco | atencao | saudavel | sem_dados (sem dados ou ainda não calculado) */
   faixa?: string;
@@ -207,11 +210,13 @@ export async function listarUsuariosComSaude(db: Banco, f: FiltroUsuarios) {
       ),
     );
 
-  const comFaixa = base
+  const chaveTime = sql<string>`coalesce(nullif(lower(btrim(u.area)), ''), ${SEM_TIME})`;
+  const doTime = f.time ? base.where(chaveTime, '=', f.time.trim().toLowerCase()) : base;
+  const comFaixa = doTime
     .$if(f.faixa === 'sem_dados', (q) => q.where('s.score', 'is', null))
     .$if(!!f.faixa && f.faixa !== 'sem_dados', (q) => q.where('s.faixa', '=', f.faixa as string));
 
-  const [linhas, total, porFaixa] = await Promise.all([
+  const [linhas, total, porFaixa, times] = await Promise.all([
     comFaixa
       .select([
         'u.id',
@@ -232,6 +237,8 @@ export async function listarUsuariosComSaude(db: Banco, f: FiltroUsuarios) {
       ])
       .$call((q) => {
         if (f.ordem === 'nome') return q.orderBy('u.nome');
+        if (f.ordem === 'time')
+          return q.orderBy(sql`nullif(lower(btrim(u.area)), '') ASC NULLS LAST`).orderBy('u.nome');
         if (f.ordem === 'empresa') return q.orderBy('e.nome').orderBy('u.nome');
         if (f.ordem === 'queda') return q.orderBy(sql`s.tendencia_7d ASC NULLS LAST`).orderBy('u.nome');
         return q.orderBy(sql`s.score ASC NULLS LAST`).orderBy('u.nome');
@@ -240,12 +247,22 @@ export async function listarUsuariosComSaude(db: Banco, f: FiltroUsuarios) {
       .offset((pagina - 1) * limite)
       .execute(),
     comFaixa.select(sql<number>`count(*)::int`.as('n')).executeTakeFirstOrThrow(),
-    base
+    doTime
       .select([
         sql<string>`CASE WHEN s.score IS NULL THEN 'sem_dados' ELSE s.faixa END`.as('faixa'),
         sql<number>`count(*)::int`.as('n'),
       ])
       .groupBy(sql`CASE WHEN s.score IS NULL THEN 'sem_dados' ELSE s.faixa END`)
+      .execute(),
+    base
+      .select([
+        chaveTime.as('valor'),
+        sql<string>`coalesce(mode() WITHIN GROUP (ORDER BY nullif(btrim(u.area), '')), '')`.as('nome'),
+        sql<number>`count(*)::int`.as('n'),
+        sql<number | null>`round(avg(s.score))::int`.as('media'),
+      ])
+      .groupBy(sql`1`)
+      .orderBy(sql`3 DESC`)
       .execute(),
   ]);
 
@@ -257,6 +274,7 @@ export async function listarUsuariosComSaude(db: Banco, f: FiltroUsuarios) {
     total: total.n,
     pagina,
     limite,
+    times,
     por_faixa: Object.fromEntries(porFaixa.map((p) => [p.faixa, p.n])),
   };
 }

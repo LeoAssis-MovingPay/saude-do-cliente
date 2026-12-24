@@ -1,15 +1,18 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import {
+  AndamentoRotina,
   ExcecaoUso,
   LoteConexoes,
   LoteRegistradora,
   LoteUso,
+  PedirRotina,
   SalvarRegras,
   SimularUso,
 } from '@saude/contracts';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
 import { RegrasService } from './regras.service';
+import { RotinasService } from './rotinas.service';
 import { UsoService } from './uso.service';
 
 /** Uso do sistema e registradora (entrada da rotina do servidor e telas) e a página Regras (só admin). */
@@ -18,6 +21,7 @@ export class UsoController {
   constructor(
     private readonly service: UsoService,
     private readonly regrasService: RegrasService,
+    private readonly rotinas: RotinasService,
   ) {}
 
   @Post('ingest/uso')
@@ -40,6 +44,33 @@ export class UsoController {
   @Escopos('ingest:write')
   conexoes(@Body(new ZodPipe(LoteConexoes)) lote: LoteConexoes) {
     return this.service.ingerirConexoes(lote);
+  }
+
+  // ---------- Atualizações pedidas na tela Logs ----------
+  @Get('painel/rotinas')
+  @Escopos('painel:read')
+  listarRotinas() {
+    return this.rotinas.listar();
+  }
+
+  @Post('painel/rotinas/rodar')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  pedirRotina(@Body(new ZodPipe(PedirRotina)) p: PedirRotina, @ChamadorAtual() quem: Chamador) {
+    return this.rotinas.pedir(p, quem);
+  }
+
+  @Get('ingest/rotinas')
+  @Escopos('ingest:write')
+  pedidos() {
+    return this.rotinas.pedidos();
+  }
+
+  @Post('ingest/rotinas')
+  @HttpCode(200)
+  @Escopos('ingest:write')
+  andamento(@Body(new ZodPipe(AndamentoRotina)) a: AndamentoRotina) {
+    return this.rotinas.andamento(a);
   }
 
   @Get('painel/registradora')

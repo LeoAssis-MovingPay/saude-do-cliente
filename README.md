@@ -100,6 +100,8 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `POST /ingest/uso` | `ingest:write` | Transações e URs por empresa e mês ([docs](docs/uso-e-registradora.md)) |
 | `POST /ingest/registradora` | `ingest:write` | Parcelas e URs por dia, credencial e motivos ([docs](docs/uso-e-registradora.md)) |
 | `POST /ingest/conexoes` | `ingest:write` | Se o MySQL e o MongoDB respondem, contado pelo grok-servidor ([docs](docs/logs.md)) |
+| `GET/POST /ingest/rotinas` | `ingest:write` | Atualizações pedidas na tela Logs e o andamento delas ([docs](docs/logs.md)) |
+| `POST /painel/rotinas/rodar` | `painel:write` | Pede a atualização de `tpv`, `registradora` ou `tudo` |
 | `GET/PUT /painel/regras` | `painel:write` | Todas as regras da Saúde, com simulação e exceções ([docs](docs/uso-e-registradora.md)) |
 | `GET /painel/tpv`, `PUT /painel/tpv/niveis\|config`, `POST/DELETE /painel/tpv/excecoes` | `painel:read` / `painel:write` | Tela Níveis de TPV |
 | `POST /auth/login`, `POST /auth/sair`, `GET/PUT /auth/eu`, `PUT /auth/eu/senha` | público / sessão | Login do painel (cookie httpOnly) e a própria conta |

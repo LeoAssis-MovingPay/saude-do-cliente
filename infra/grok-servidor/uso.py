@@ -4,9 +4,12 @@
   uso.py conexoes   só confere se o MySQL e o MongoDB respondem e conta ao painel (cron de 15 em 15 min)
   uso.py testar     confere MySQL, MongoDB e painel, um dia só; não grava nada
   uso.py simular    lê tudo e mostra o que mandaria; não manda nada (o que leu fica guardado para a próxima rodada)
-  uso.py rodar      lê e manda ao painel (POST /ingest/uso e /ingest/registradora)
+  uso.py rodar      lê e manda ao painel (POST /ingest/tpv, /ingest/uso e /ingest/registradora)
+  uso.py pedidos    roda só o que alguém pediu nos botões da tela Logs (cron de 5 em 5 min)
 
-Do MySQL e do MongoDB saem só contagens por cliente e dia: nenhum nome, documento, conta ou valor.
+Opção --aceitar-tpv: troca o TPV que o painel já tem mesmo que venha mais de 5% diferente.
+
+Do MySQL e do MongoDB saem só totais por cliente e dia (contagens e TPV): nenhum nome, documento ou conta.
 Cada consulta cobre um dia, com tempo máximo, para não pesar na réplica. O que já foi lido fica em estado/uso.json:
 se parar no meio, continua de onde estava. Se um dos bancos falhar, manda o que o outro trouxe e avisa nos logs.
 """
@@ -77,6 +80,17 @@ def somar_meses(por_dia, meses):
                     s[c] += n
             r[m] = dict(s)
     return r
+
+
+def itens_de_tpv(vendas, meses):
+    """TPV e transações por cliente, só dos meses com todos os dias lidos."""
+    n = somar_meses({d: {c: v[0] for c, v in x.items()} for d, x in vendas.items()}, meses)
+    centavos = somar_meses({d: {c: v[1] for c, v in x.items()} for d, x in vendas.items()}, meses)
+    return [
+        {"customer_id": c, "mes": m, "valor_centavos": v, "transacoes": n[m][c]}
+        for m in sorted(centavos)
+        for c, v in sorted(centavos[m].items())
+    ]
 
 
 def itens_de_uso(tx, urs):
@@ -164,17 +178,18 @@ class Mysql:
         finally:
             c.close()
 
-    def transacoes(self, dia):
+    def vendas(self, dia):
+        """{cliente: [transações aprovadas, valor em centavos]} do dia."""
         seguinte = (date.fromisoformat(dia) + timedelta(days=1)).isoformat()
         r = self.consultar(
-            f"""SELECT /*+ MAX_EXECUTION_TIME({TEMPO_S * 1000}) */ t.customers_id, COUNT(*)
+            f"""SELECT /*+ MAX_EXECUTION_TIME({TEMPO_S * 1000}) */ t.customers_id, COUNT(*), SUM(IFNULL(t.amount, 0))
                   FROM transactions t
                  WHERE t.status = 'APPR' AND t.distributor_id IS NULL
                    AND t.start_date >= %s AND t.start_date < %s
                  GROUP BY t.customers_id""",
             (f"{dia} 00:00:00", f"{seguinte} 00:00:00"),
         )
-        return {str(c): int(n) for c, n in r if c is not None}
+        return {str(c): [int(n), round(v * 100)] for c, n, v in r if c is not None}
 
     def parcelas(self, dia, clientes):
         """Parcelas que precisam de UR e quantas têm: mesmas condições da task que gera as URs."""
@@ -304,6 +319,10 @@ class Mongo:
 
 # ---------------- Painel e estado ----------------
 
+class Recusa(RuntimeError):
+    """O painel não aceitou e disse por quê, em frase que dá para mostrar."""
+
+
 def painel(caminho, corpo=None):
     base = os.environ["USO_PAINEL_URL"].rstrip("/")
     req = urllib.request.Request(
@@ -316,7 +335,12 @@ def painel(caminho, corpo=None):
         with urllib.request.urlopen(req, timeout=120) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"painel {caminho}: HTTP {e.code} {e.read()[:300].decode(errors='replace')}") from None
+        corpo = e.read()[:2000].decode(errors="replace")
+        try:
+            frase = json.loads(corpo).get("mensagem")
+        except (ValueError, AttributeError):
+            frase = None
+        raise Recusa(frase) if frase else RuntimeError(f"painel {caminho}: HTTP {e.code} {corpo[:300]}") from None
 
 
 def registrar(nivel, mensagem):
@@ -332,6 +356,8 @@ def curto(e):
 
 def motivo_da_falha(e):
     """Frase para a tela: o erro original traz usuário e endereço, e todo mundo do painel leria."""
+    if isinstance(e, Recusa):
+        return str(e)
     t = f"{type(e).__name__}: {e}".lower()
     if isinstance(e, KeyError):
         return f"falta {e.args[0]} no .env do grok-servidor"
@@ -386,148 +412,247 @@ def gravar_estado(caminho, e):
 
 # ---------------- Rodada ----------------
 
-def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr)):
+class Andamento:
+    """Conta ao painel em que pé está cada atualização (cartão "Atualizar dados" da tela Logs)."""
+
+    def __init__(self, id_, avisar, calado):
+        self.id, self.avisar, self.calado, self.ultimo = id_, avisar, calado, 0.0
+
+    def _mandar(self, situacao, progresso=None, mensagem=None):
+        if self.calado:
+            return
+        try:
+            corpo = {"id": self.id, "situacao": situacao, "progresso": progresso, "mensagem": mensagem and mensagem[:300]}
+            painel("/ingest/rotinas", corpo)
+        except Exception as e:  # o cartão não pode derrubar a rotina
+            self.avisar(f"não consegui informar o andamento: {curto(e)}")
+
+    def comecou(self):
+        self._mandar("rodando", 0)
+
+    def passo(self, feito, total, mensagem):
+        agora = time.monotonic()
+        if agora - self.ultimo >= 15:
+            self.ultimo = agora
+            self._mandar("rodando", min(99, max(1, 100 * feito // max(1, total))), mensagem)
+
+    def terminou(self, mensagem):
+        self._mandar("ok", 100, mensagem)
+
+    def falhou(self, mensagem):
+        self._mandar("erro", None, mensagem)
+
+
+def ler_tpv(est, meses, hoje, my, salvar, avisar, andamento):
+    """Vendas por dia dos meses fechados. Um dia por consulta; o que já leu fica guardado."""
+    vendas = est.setdefault("vendas", {})
+    faltam = dias_a_ler(vendas, meses, hoje)
+    avisar(f"vendas: {len(faltam)} dia(s) para ler")
+    try:
+        for i, d in enumerate(faltam, 1):
+            vendas[d] = my.vendas(d)
+            andamento.passo(i, len(faltam), f"Lendo as vendas: {i} de {len(faltam)} dias")
+            if i % 10 == 0:
+                avisar(f"  {i}/{len(faltam)}")
+                salvar()
+    finally:
+        validos = {d for m in meses for d in dias_entre(*limites_do_mes(m))}
+        for d in [d for d in vendas if d not in validos]:
+            del vendas[d]
+        salvar()
+    return itens_de_tpv(vendas, meses)
+
+
+def ler_registradora(est, meses, hoje, my, mg, salvar, avisar, andamento, problemas):
+    """URs e envios (MongoDB) e parcelas (MySQL). Devolve (itens da registradora, URs por mês e cliente)."""
+    refs, parc = est.setdefault("refs", {}), est.setdefault("parcelas", {})  # parcelas: {dia: {"em", "n": {cliente: [parcelas, com_ur]}}}
+    n = DIAS_ROTINA if est.get("registradora_lida") else DIAS_INICIAL
+    dias = [(hoje - timedelta(days=i)).isoformat() for i in range(n, 0, -1)]
+    avisar(f"registradora: {len(dias)} dia(s)")
+    envios = {}
+    for i, d in enumerate(dias, 1):
+        envios[d] = mg.envios(d)
+        andamento.passo(i, len(dias) * 3, f"Lendo os envios: {i} de {len(dias)} dias")
+    avisar("  envios lidos")
+    for d in dias:
+        for e in envios[d]:
+            r = refs.setdefault(e["ref"], {})
+            r["registradora"] = e["reg"] or r.get("registradora") or "CERC"
+    for ref, r in refs.items():
+        r["cliente"] = r.get("cliente") or mg.cliente(ref)
+        r["ultima"] = mg.ultima_ur(ref)
+        for m in meses:
+            if m not in r.setdefault("urs", {}):
+                r["urs"][m] = mg.urs_do_mes(ref, m)
+                andamento.passo(1, 3, "Contando as URs de cada cliente")
+        r["urs"] = {m: v for m, v in r["urs"].items() if m in meses}
+    sem = [ref for ref, r in refs.items() if not r["cliente"]]
+    if sem:
+        problemas.append(f"{len(sem)} referência(s) da registradora sem id de cliente")
+    conhecidas = {k: r for k, r in refs.items() if r["cliente"]}
+    urs = {}
+    for m in meses:
+        s = urs.setdefault(m, defaultdict(int))
+        for r in conhecidas.values():
+            s[r["cliente"]] += r["urs"][m]
+    avisar(f"  {len(conhecidas)} referência(s) com cliente")
+    salvar()
+    parcelas = None
+    if my and conhecidas:
+        clientes = sorted({r["cliente"] for r in conhecidas.values()}, key=int)
+        ler = parcelas_a_ler(parc, dias, hoje)
+        avisar(f"parcelas: {len(ler)} dia(s) para ler, até {TEMPO_S // 60} min cada")
+        try:
+            for i, d in enumerate(ler, 1):
+                t = time.monotonic()
+                parc[d] = {"em": hoje.isoformat(), "n": my.parcelas(d, clientes)}
+                avisar(f"  {i}/{len(ler)} {d} em {time.monotonic() - t:.0f} s")
+                andamento.passo(len(ler) + 2 * i, len(ler) * 3, f"Lendo as parcelas: {i} de {len(ler)} dias")
+                salvar()
+        except Exception as e:
+            avisar(f"parcelas: {curto(e)}")
+            problemas.append(f"Parcelas pararam em {d} ({motivo_da_falha(e)}); a nota usa os dias já lidos")
+        for d in [d for d in parc if d < (hoje - timedelta(days=DIAS_INICIAL + 7)).isoformat()]:
+            del parc[d]
+        parcelas = {d: parc[d]["n"] for d in dias if d in parc} or None
+    return montar_registradora(conhecidas, dias, envios, parcelas, mg.lojas(hoje.isoformat())), {m: dict(v) for m, v in urs.items()}
+
+
+def mandar(caminho, itens, **mais):
+    """Em lotes. Devolve quem o painel não tem no cadastro."""
+    fora = set()
+    for k in range(0, len(itens), LOTE):
+        fora |= set(painel(caminho, {**mais, "itens": itens[k : k + LOTE]}).get("nao_encontrados", []))
+    return fora
+
+
+def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr), partes=("tpv", "registradora"), zerar=False, aceitar_tpv=False):
     hoje = datetime.now(BRASILIA).date()
     meses, arquivo = meses_fechados(hoje), os.environ["USO_ESTADO"]
     est = ler_estado(arquivo)
-    tx, urs, refs = est.setdefault("tx", {}), est.setdefault("urs", {}), est.setdefault("refs", {})
-    parc = est.setdefault("parcelas", {})  # {dia: {"em": quando leu, "n": {cliente: [parcelas, com_ur]}}}
+    est.pop("tx", None)  # formato antigo, sem o valor
+    est.pop("urs", None)
+    if zerar and "tpv" in partes:
+        est.pop("vendas", None)
+    if zerar and "registradora" in partes:
+        for k in ("parcelas", "registradora_lida"):
+            est.pop(k, None)
+        for r in est.get("refs", {}).values():  # quem é cada cliente não muda: só as contagens são refeitas
+            r.pop("urs", None)
 
     def salvar():
         gravar_estado(arquivo, est)
 
-    problemas = []
+    problemas, resumo, fora = [], [], set()
     situacao = {"mysql": {"ok": True}, "mongodb": {"ok": True}}  # vai para os cartões da tela Logs
+    andamentos = {p: Andamento(p, avisar, simular) for p in partes}
 
-    def informar():
-        if simular:
-            return
+    def abrir(id_, nome, classe):
+        try:
+            b = classe()
+            if id_ == "mongodb":
+                b.cli.admin.command("ping")
+            return b
+        except Exception as e:
+            avisar(f"{nome}: {curto(e)}")
+            situacao[id_] = {"ok": False, "erro": motivo_da_falha(e)}
+            problemas.append(f"{nome} não abriu: {motivo_da_falha(e)}")
+
+    my = abrir("mysql", "MySQL", Mysql)
+    mg = abrir("mongodb", "MongoDB", Mongo) if "registradora" in partes else None
+    if "registradora" not in partes:
+        del situacao["mongodb"]
+    certos = 0
+
+    if "tpv" in partes:
+        a = andamentos["tpv"]
+        a.comecou()
+        try:
+            if not my:
+                raise RuntimeError(problemas[0])
+            tpv = ler_tpv(est, meses, hoje, my, salvar, avisar, a)
+            situacao["mysql"]["leu_dados"] = True
+            frase = f"{len({i['customer_id'] for i in tpv})} clientes em {len({i['mes'] for i in tpv})} mês(es)"
+            if not simular:
+                # as transações valem mesmo que o TPV seja recusado
+                transacoes = somar_meses({d: {c: v[0] for c, v in x.items()} for d, x in est["vendas"].items()}, meses)
+                fora |= mandar("/ingest/uso", itens_de_uso(transacoes, {}), fonte="grok-servidor")
+                # um lote só, para a conferência do painel ver o mês inteiro
+                if tpv:
+                    fora |= set(painel("/ingest/tpv", {"fonte": "grok-servidor", "conferir": not aceitar_tpv, "itens": tpv}).get("nao_encontrados", []))
+            resumo.append("TPV: " + frase)
+            a.terminou(frase)
+            certos += 1
+        except Exception as e:
+            m = problemas[0] if not my else motivo_da_falha(e)
+            avisar(f"TPV: {curto(e)}")
+            if my:
+                problemas.append(f"TPV: {m}")
+            a.falhou(m)
+
+    if "registradora" in partes:
+        a = andamentos["registradora"]
+        a.comecou()
+        try:
+            if not mg:
+                raise RuntimeError(situacao["mongodb"]["erro"])
+            itens, urs = ler_registradora(est, meses, hoje, my, mg, salvar, avisar, a, problemas)
+            if not itens:
+                raise RuntimeError("nenhum envio encontrado")
+            ruins = sum(i["credencial"] != "ok" for i in itens)
+            frase = f"{len(itens)} clientes" + (f", {ruins} com problema de credencial" if ruins else "")
+            if simular:
+                mostrar(itens, avisar)
+            else:
+                fora |= mandar("/ingest/uso", itens_de_uso({}, urs), fonte="grok-servidor")
+                fora |= set(painel("/ingest/registradora", {"itens": itens}).get("nao_encontrados", []))
+                est["registradora_lida"] = hoje.isoformat()
+                salvar()
+            situacao["mongodb"]["leu_dados"] = True
+            resumo.append("registradora: " + frase)
+            avisos = [p for p in problemas if p.startswith("Parcelas")]
+            a.terminou("; ".join([frase, *avisos]))
+            certos += 1
+        except Exception as e:
+            m = f"MongoDB: {situacao['mongodb']['erro']}" if not mg else motivo_da_falha(e)
+            avisar(f"registradora: {curto(e)}")
+            if mg:
+                problemas.append(f"Registradora não foi lida: {m}")
+            a.falhou(m)
+
+    texto = "; ".join(resumo) or "nada foi atualizado"
+    if fora:
+        texto += f"; {len(fora)} fora do cadastro do painel"
+    if not simular:
         try:
             painel("/ingest/conexoes", {"itens": [{"id": k, **v} for k, v in situacao.items()]})
-        except Exception as e:  # cartão não pode derrubar a rotina
+        except Exception as e:
             avisar(f"não consegui informar as conexões: {curto(e)}")
-
-    my = mg = None
-    try:
-        my = Mysql()
-    except Exception as e:
-        avisar(f"MySQL: {curto(e)}")
-        problemas.append(f"MySQL não abriu: {motivo_da_falha(e)}")
-        situacao["mysql"] = {"ok": False, "erro": motivo_da_falha(e)}
-    try:
-        mg = Mongo()
-        mg.cli.admin.command("ping")
-    except Exception as e:
-        avisar(f"MongoDB: {curto(e)}")
-        problemas.append(f"MongoDB não abriu: {motivo_da_falha(e)}")
-        situacao["mongodb"] = {"ok": False, "erro": motivo_da_falha(e)}
-        mg = None
-    if not my and not mg:
-        informar()
-        raise RuntimeError("; ".join(problemas))
-
-    if my:
-        faltam = dias_a_ler(tx, meses, hoje)
-        if faltam:
-            avisar(f"transações: {len(faltam)} dia(s) para ler")
-        try:
-            for i, d in enumerate(faltam, 1):
-                tx[d] = my.transacoes(d)
-                if i % 10 == 0:
-                    avisar(f"  {i}/{len(faltam)}")
-                    salvar()
-        except Exception as e:
-            problemas.append(f"Transações pararam em {d} ({curto(e)})")
-        else:
-            situacao["mysql"]["leu_dados"] = True
-        validos = {d for m in meses for d in dias_entre(*limites_do_mes(m))}
-        for d in [d for d in tx if d not in validos]:
-            del tx[d]
-        salvar()
-
-    itens = []
-    if mg:
-        try:
-            n = DIAS_ROTINA if est.get("registradora_lida") else DIAS_INICIAL
-            dias = [(hoje - timedelta(days=i)).isoformat() for i in range(n, 0, -1)]
-            avisar(f"registradora: {len(dias)} dia(s)")
-            envios = {d: mg.envios(d) for d in dias}
-            avisar("  envios lidos")
-            for d in dias:
-                for e in envios[d]:
-                    r = refs.setdefault(e["ref"], {})
-                    r["registradora"] = e["reg"] or r.get("registradora") or "CERC"
-            for ref, r in refs.items():
-                r["cliente"] = r.get("cliente") or mg.cliente(ref)
-                r["ultima"] = mg.ultima_ur(ref)
-                for m in meses:
-                    if m not in r.setdefault("urs", {}):
-                        r["urs"][m] = mg.urs_do_mes(ref, m)
-                r["urs"] = {m: v for m, v in r["urs"].items() if m in meses}
-            sem = [ref for ref, r in refs.items() if not r["cliente"]]
-            if sem:
-                problemas.append(f"{len(sem)} referência(s) da registradora sem id de cliente")
-            conhecidas = {k: r for k, r in refs.items() if r["cliente"]}
-            urs.clear()
-            for m in meses:
-                s = urs.setdefault(m, defaultdict(int))
-                for r in conhecidas.values():
-                    s[r["cliente"]] += r["urs"][m]
-            avisar(f"  {len(conhecidas)} referência(s) com cliente")
-            parcelas = None
-            if my and conhecidas:
-                clientes = sorted({r["cliente"] for r in conhecidas.values()}, key=int)
-                ler = parcelas_a_ler(parc, dias, hoje)
-                avisar(f"parcelas: {len(ler)} dia(s) para ler, até {TEMPO_S // 60} min cada")
-                try:
-                    for i, d in enumerate(ler, 1):
-                        t = time.monotonic()
-                        parc[d] = {"em": hoje.isoformat(), "n": my.parcelas(d, clientes)}
-                        avisar(f"  {i}/{len(ler)} {d} em {time.monotonic() - t:.0f} s")
-                        salvar()
-                except Exception as e:
-                    avisar(f"parcelas: {curto(e)}")
-                    problemas.append(f"Parcelas pararam em {d} ({motivo_da_falha(e)}); a nota usa os dias já lidos")
-                for d in [d for d in parc if d < (hoje - timedelta(days=DIAS_INICIAL + 7)).isoformat()]:
-                    del parc[d]
-                parcelas = {d: parc[d]["n"] for d in dias if d in parc} or None
-            itens = montar_registradora(conhecidas, dias, envios, parcelas, mg.lojas(hoje.isoformat()))
-        except Exception as e:
-            problemas.append(f"Registradora não foi lida ({curto(e)})")
-            itens = []
-
-    uso = itens_de_uso(somar_meses(tx, meses), {m: dict(v) for m, v in urs.items()} if itens else {})
-    ruins = [i for i in itens if i["credencial"] != "ok"]
-    resumo = (
-        f"uso: {len({i['customer_id'] for i in uso})} clientes em {len({i['mes'] for i in uso})} mês(es); "
-        f"registradora: {len(itens)} ({len(ruins)} com problema de credencial)"
-    )
-    if simular:
-        for i in sorted(itens, key=lambda i: -sum(d["urs"] - d["aceitas"] for d in i["dias"]))[:12]:
-            u, a = sum(d["urs"] for d in i["dias"]), sum(d["aceitas"] for d in i["dias"])
-            p = [d for d in i["dias"] if d["parcelas"]]
-            cob = f"{100 * sum(d['parcelas_com_ur'] for d in p) / sum(d['parcelas'] for d in p):.1f}%" if p else "sem leitura"
-            avisar(f"  cliente {i['customer_id']:>4} {i['registradora']:<12} urs={u} aceitas={a} cobertura={cob} credencial={i['credencial']}")
-    else:
-        fora = set()
-        for k in range(0, len(uso), LOTE):
-            fora |= set(painel("/ingest/uso", {"fonte": "grok-servidor", "itens": uso[k : k + LOTE]}).get("nao_encontrados", []))
-        if itens:
-            fora |= set(painel("/ingest/registradora", {"itens": itens}).get("nao_encontrados", []))
-            est["registradora_lida"] = hoje.isoformat()
-        if itens:
-            situacao["mongodb"]["leu_dados"] = True
-        informar()
-        salvar()
-        if fora:
-            resumo += f"; {len(fora)} fora do cadastro do painel"
         for p in problemas:
-            registrar("aviso", p)
-        registrar("info", resumo[0].upper() + resumo[1:])
+            registrar("aviso" if certos else "erro", p)
+        if certos:
+            registrar("info", texto[0].upper() + texto[1:])
     for p in problemas:
         avisar("ATENÇÃO: " + p)
-    print(resumo)
-    return 1 if problemas and not (uso or itens) else 0
+    print(texto)
+    return 0 if certos else 1
+
+
+def mostrar(itens, avisar):
+    for i in sorted(itens, key=lambda i: -sum(d["urs"] - d["aceitas"] for d in i["dias"]))[:12]:
+        u, a = sum(d["urs"] for d in i["dias"]), sum(d["aceitas"] for d in i["dias"])
+        p = [d for d in i["dias"] if d["parcelas"]]
+        cob = f"{100 * sum(d['parcelas_com_ur'] for d in p) / sum(d['parcelas'] for d in p):.1f}%" if p else "sem leitura"
+        avisar(f"  cliente {i['customer_id']:>4} {i['registradora']:<12} urs={u} aceitas={a} cobertura={cob} credencial={i['credencial']}")
+
+
+def pedidos():
+    """O que alguém pediu na tela Logs. Sem pedido, sai na hora e sem abrir banco nenhum."""
+    p = painel("/ingest/rotinas")
+    if not p.get("ids"):
+        print("sem pedidos")
+        return 0
+    return rodar(partes=tuple(i for i in ("tpv", "registradora") if i in p["ids"]), zerar=bool(p.get("completo")))
 
 
 def testar():
@@ -546,7 +671,7 @@ def testar():
     passo("painel", lambda: "respondeu" if painel("/painel/integracoes") is not None else "")
     passo("MySQL", lambda: (my.append(Mysql()), "conectou")[1])
     if my:
-        passo("  transações de ontem", lambda: f"{sum(my[0].transacoes(ontem).values())} em {ontem}")
+        passo("  transações de ontem", lambda: f"{sum(n for n, _ in my[0].vendas(ontem).values())} em {ontem}")
     passo("MongoDB", lambda: (mg.append(Mongo()), mg[0].cli.admin.command("ping"), "conectou")[2])
     if mg:
         refs = []
@@ -566,8 +691,10 @@ if __name__ == "__main__":
             sys.exit(conexoes())
         if modo == "testar":
             sys.exit(testar())
+        if modo == "pedidos":
+            sys.exit(pedidos())
         if modo in ("rodar", "simular"):
-            sys.exit(rodar(simular=modo == "simular"))
+            sys.exit(rodar(simular=modo == "simular", aceitar_tpv="--aceitar-tpv" in sys.argv))
         print(__doc__, file=sys.stderr)
         sys.exit(2)
     except KeyError as e:

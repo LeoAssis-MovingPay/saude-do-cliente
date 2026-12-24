@@ -13,6 +13,10 @@ grok-servidor confere de 15 em 15 min (`run-uso.sh --conexoes`) e conta em `POST
 ou verificação parada há mais de 26 h; amarelo = sem verificação há mais de 45 min ou sem dados novos há mais de 80 h.
 Só vira log quando cai ou volta (origens `conexao.mysql` e `conexao.mongodb`). No menu fica só "Ver logs" com a situação geral.
 
+**Atualizar dados.** Um botão para TPV, um para Registradora, um para recalcular a saúde e "Atualizar tudo" (relê do zero,
+com aviso de demora). TPV e registradora quem lê é o servidor: o botão grava o pedido na tabela `rotinas`, o cron
+`run-uso.sh --pedidos` busca em até 5 min (`GET /ingest/rotinas`) e conta o andamento (`POST /ingest/rotinas`).
+
 Endereço da API: `http://saude.movingpay.corp/api/v1` (ou `http://30.0.10.201:8080/api/v1`). A porta 3000 não fica
 aberta no servidor.
 
