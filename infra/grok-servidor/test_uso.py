@@ -64,6 +64,18 @@ class Registradora(unittest.TestCase):
         self.assertIsNone(sem_mysql[0]["dias"][0]["parcelas"])
 
 
+class Parcelas(unittest.TestCase):
+    def test_le_o_que_falta_e_repete_so_os_recentes_de_outro_dia(self):
+        hoje = date(2026, 12, 24)
+        dias = ["2026-12-05", "2026-12-06", "2026-12-22", "2026-12-23"]
+        guardadas = {
+            "2026-12-05": {"em": "2026-12-20", "n": {}},
+            "2026-12-22": {"em": "2026-12-23", "n": {}},
+            "2026-12-23": {"em": "2026-12-24", "n": {}},
+        }
+        self.assertEqual(u.parcelas_a_ler(guardadas, dias, hoje), ["2026-12-22", "2026-12-06"])
+
+
 class Falhas(unittest.TestCase):
     def test_motivo_nao_mostra_usuario_nem_endereco(self):
         casos = {

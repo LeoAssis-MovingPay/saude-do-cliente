@@ -3,7 +3,7 @@
 
   uso.py conexoes   só confere se o MySQL e o MongoDB respondem e conta ao painel (cron de 15 em 15 min)
   uso.py testar     confere MySQL, MongoDB e painel, um dia só; não grava nada
-  uso.py simular    lê tudo e mostra o que mandaria; não grava nada
+  uso.py simular    lê tudo e mostra o que mandaria; não manda nada (o que leu fica guardado para a próxima rodada)
   uso.py rodar      lê e manda ao painel (POST /ingest/uso e /ingest/registradora)
 
 Do MySQL e do MongoDB saem só contagens por cliente e dia: nenhum nome, documento, conta ou valor.
@@ -53,6 +53,16 @@ def dias_a_ler(ja_lidos, meses, hoje):
     recentes = {(hoje - timedelta(days=i)).isoformat() for i in range(1, RELER_TX + 1)}
     todos = [d for m in meses for d in dias_entre(*limites_do_mes(m))]
     return [d for d in todos if d not in ja_lidos or d in recentes]
+
+
+def parcelas_a_ler(guardadas, dias, hoje):
+    """O que falta e os últimos dias (a UR chega depois da venda), uma vez por dia de rodada. Do mais novo ao mais antigo."""
+    recente = (hoje - timedelta(days=DIAS_ROTINA)).isoformat()
+    return [
+        d
+        for d in sorted(dias, reverse=True)
+        if d not in guardadas or (d >= recente and guardadas[d]["em"] != hoje.isoformat())
+    ]
 
 
 def somar_meses(por_dia, meses):
@@ -329,6 +339,8 @@ def motivo_da_falha(e):
         return "usuário ou senha recusados"
     if "not authorized" in t or "command denied" in t:
         return "o usuário não tem permissão de leitura"
+    if "maximum statement execution time" in t or "exceeded time limit" in t:
+        return "a consulta passou do tempo máximo"
     if any(x in t for x in ("timed out", "timeout", "can't connect", "refused", "2003", "unreachable", "lost connection")):
         return "não respondeu (rede ou servidor fora)"
     if any(x in t for x in ("getaddrinfo", "name or service", "name resolution", "unknown mysql server host", "dns")):
@@ -379,7 +391,11 @@ def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr)):
     meses, arquivo = meses_fechados(hoje), os.environ["USO_ESTADO"]
     est = ler_estado(arquivo)
     tx, urs, refs = est.setdefault("tx", {}), est.setdefault("urs", {}), est.setdefault("refs", {})
-    salvar = (lambda: None) if simular else (lambda: gravar_estado(arquivo, est))
+    parc = est.setdefault("parcelas", {})  # {dia: {"em": quando leu, "n": {cliente: [parcelas, com_ur]}}}
+
+    def salvar():
+        gravar_estado(arquivo, est)
+
     problemas = []
     situacao = {"mysql": {"ok": True}, "mongodb": {"ok": True}}  # vai para os cartões da tela Logs
 
@@ -436,6 +452,7 @@ def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr)):
             dias = [(hoje - timedelta(days=i)).isoformat() for i in range(n, 0, -1)]
             avisar(f"registradora: {len(dias)} dia(s)")
             envios = {d: mg.envios(d) for d in dias}
+            avisar("  envios lidos")
             for d in dias:
                 for e in envios[d]:
                     r = refs.setdefault(e["ref"], {})
@@ -456,13 +473,24 @@ def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr)):
                 s = urs.setdefault(m, defaultdict(int))
                 for r in conhecidas.values():
                     s[r["cliente"]] += r["urs"][m]
+            avisar(f"  {len(conhecidas)} referência(s) com cliente")
             parcelas = None
             if my and conhecidas:
                 clientes = sorted({r["cliente"] for r in conhecidas.values()}, key=int)
+                ler = parcelas_a_ler(parc, dias, hoje)
+                avisar(f"parcelas: {len(ler)} dia(s) para ler, até {TEMPO_S // 60} min cada")
                 try:
-                    parcelas = {d: my.parcelas(d, clientes) for d in dias}
+                    for i, d in enumerate(ler, 1):
+                        t = time.monotonic()
+                        parc[d] = {"em": hoje.isoformat(), "n": my.parcelas(d, clientes)}
+                        avisar(f"  {i}/{len(ler)} {d} em {time.monotonic() - t:.0f} s")
+                        salvar()
                 except Exception as e:
-                    problemas.append(f"Não li as parcelas; a nota sai só pelas URs ({curto(e)})")
+                    avisar(f"parcelas: {curto(e)}")
+                    problemas.append(f"Parcelas pararam em {d} ({motivo_da_falha(e)}); a nota usa os dias já lidos")
+                for d in [d for d in parc if d < (hoje - timedelta(days=DIAS_INICIAL + 7)).isoformat()]:
+                    del parc[d]
+                parcelas = {d: parc[d]["n"] for d in dias if d in parc} or None
             itens = montar_registradora(conhecidas, dias, envios, parcelas, mg.lojas(hoje.isoformat()))
         except Exception as e:
             problemas.append(f"Registradora não foi lida ({curto(e)})")

@@ -103,7 +103,8 @@ sudo -u grokbot /opt/grok-servidor/scripts/run-uso.sh --simular   # lê tudo e m
 sudo -u grokbot /opt/grok-servidor/scripts/run-uso.sh             # lê e manda
 ```
 
-A primeira rodada lê 4 meses de transações, um dia por consulta. Se parar, a próxima continua de onde estava.
+A primeira rodada lê 4 meses de transações e 21 dias de parcelas, um dia por consulta, e pode passar de meia hora. O que
+o `--simular` lê já fica guardado para a rodada de verdade. Se parar, a próxima continua de onde estava.
 
 ## Agendar
 
