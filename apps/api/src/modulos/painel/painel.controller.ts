@@ -22,6 +22,7 @@ import { CONFIG, type Config } from '../../config/config';
 import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
 import { LancamentosService } from '../lancamentos/lancamentos.service';
 import { TpvService } from '../tpv/tpv.service';
+import { UsoService } from '../uso/uso.service';
 import { avaliarIntegracoes } from './integracoes';
 
 const MarcarInternas = z.object({ ids: z.array(z.string()).min(1).max(500), interna: z.boolean() });
@@ -96,6 +97,7 @@ export class PainelController {
     @Inject(CONFIG) private readonly config: Config,
     private readonly lancamentos: LancamentosService,
     private readonly tpv: TpvService,
+    private readonly uso: UsoService,
   ) {}
 
   @Get('visao-geral')
@@ -286,13 +288,14 @@ export class PainelController {
     const empresa = await painel.obterEmpresa(this.db, id);
     if (!empresa) throw new NotFoundException({ erro: 'empresa_nao_encontrada' });
     const desde = new Date(Date.now() - p.dias * 86_400_000);
-    const [atual, usuarios, atritos, historico, serieTpv, indicadores] = await Promise.all([
+    const [atual, usuarios, atritos, historico, serieTpv, indicadores, registradora] = await Promise.all([
       saude.lerSaudeAtual(this.db, 'empresa', [id]),
       painel.usuariosDaEmpresa(this.db, id),
       painel.atritosDaEmpresa(this.db, id),
       saude.historicoDiario(this.db, 'empresa', id, desde),
       this.tpv.serie(id),
       painel.indicadoresEmpresa(this.db, id),
+      this.uso.registradoraDaEmpresa(id),
     ]);
     const s = atual.get(id) ?? null;
     // ranking e participação precisam da carteira toda: calcula com todas e pega esta
@@ -307,6 +310,7 @@ export class PainelController {
       atritos,
       historico,
       indicadores,
+      registradora,
       tpv: porEmpresa.get(id)
         ? { ...porEmpresa.get(id), serie: serieTpv, totalCarteira, empresasComTpv }
         : null,

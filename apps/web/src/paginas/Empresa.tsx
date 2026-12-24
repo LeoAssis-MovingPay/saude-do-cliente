@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEmpresa, useLancamentosRecentes } from '../api/consultas';
 import { useAdmin } from '../api/conta';
 import type { UsuarioLista } from '../api/tipos';
@@ -8,6 +8,7 @@ import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { GraficoSaude } from '../componentes/GraficoSaude';
 import { PorQue } from '../componentes/PorQue';
+import { AvisoRegistradora, SecaoRegistradora } from '../componentes/SecaoRegistradora';
 import { SecaoTpv } from '../componentes/SecaoTpv';
 import { FormEmpresa } from '../componentes/cadastro/FormEmpresa';
 import { FormUsuario } from '../componentes/cadastro/FormUsuario';
@@ -20,7 +21,10 @@ export function Empresa() {
   const admin = useAdmin();
   const { id = '' } = useParams();
   const [dias, setDias] = useState(84);
-  const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets' | 'notas'>('usuarios');
+  const [params] = useSearchParams();
+  const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets' | 'notas' | 'registradora'>(
+    params.get('aba') === 'registradora' ? 'registradora' : 'usuarios',
+  );
   const [busca, setBusca] = useState('');
   const [editandoEmpresa, setEditandoEmpresa] = useState(false);
   const [usuarioAberto, setUsuarioAberto] = useState<UsuarioLista | 'novo' | null>(null);
@@ -55,11 +59,14 @@ export function Empresa() {
             </div>
           )}
           {data.tpv?.nivel && (
-            <div style={{ marginTop: 6 }}>
+            <div className="linha" style={{ marginTop: 6, gap: 6 }}>
               <span className="selo-tipo" style={{ background: '#ede9fe', color: '#5b21b6' }}>
                 TPV nível {data.tpv.nivel.letra} · {data.tpv.nivel.nome}
                 {data.tpv.atual != null ? ` · ${reais(data.tpv.atual)}/mês` : ''}
               </span>
+              {data.tpv.uso?.nivel && (
+                <span className="selo-tipo selo-interacao">Uso nível {data.tpv.uso.nivel.letra}</span>
+              )}
             </div>
           )}
         </div>
@@ -103,6 +110,10 @@ export function Empresa() {
         />
       )}
 
+      {data.registradora?.situacao === 'critico' && (
+        <AvisoRegistradora empresa={empresa} r={data.registradora} aoVer={() => setAba('registradora')} />
+      )}
+
       <section className="grade" style={{ ['--min' as string]: '420px' }}>
         {data.tpv && <SecaoTpv tpv={data.tpv} />}
         {data.indicadores && <Colmeia i={data.indicadores} />}
@@ -142,7 +153,16 @@ export function Empresa() {
           <button type="button" role="tab" aria-selected={aba === 'notas'} onClick={() => setAba('notas')}>
             Notas e lançamentos
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={aba === 'registradora'}
+            onClick={() => setAba('registradora')}
+          >
+            Registradora
+          </button>
         </div>
+        {aba === 'registradora' && <SecaoRegistradora r={data.registradora} />}
         {aba === 'notas' && <NotasDaEmpresa empresaId={id} admin={admin} />}
         {aba === 'tickets' && (
           <div style={{ padding: 16, background: 'var(--fundo)' }}>

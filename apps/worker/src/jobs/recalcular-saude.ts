@@ -1,32 +1,62 @@
-import { type Banco, type EntidadeTipo, saude, sinais } from '@saude/db';
-import { CONFIG_PADRAO, type ConfigScore, calcularSaude, diasEntre, semDados } from '@saude/score-engine';
+import { type Banco, type EntidadeTipo, saude, sinais, uso } from '@saude/db';
+import {
+  type ConfigScore,
+  type SinaisSaude,
+  avaliarRegistradora,
+  calcularSaude,
+  diaLocal,
+  diasEntre,
+  lerConfigScore,
+  mediana,
+  semDados,
+  somarMeses,
+  ultimoMesFechado,
+  variacaoDeUso,
+} from '@saude/score-engine';
 
 const BLOCO = 500;
 
 /** Config ativa no banco (tabela config_score) ou a padrão do código. */
 export async function configAtiva(db: Banco): Promise<ConfigScore> {
-  const r = await db.selectFrom('config_score').select('config').where('ativa', '=', true).executeTakeFirst();
-  if (!r) return CONFIG_PADRAO;
-  // mescla por grupo: uma config antiga no banco sem 'altissima' ou sem 'elogios' herda o padrão
-  const banco = r.config as Partial<Record<keyof ConfigScore, unknown>>;
-  const c: Record<string, unknown> = { ...CONFIG_PADRAO };
-  for (const [k, v] of Object.entries(banco)) {
-    const padrao = (CONFIG_PADRAO as unknown as Record<string, unknown>)[k];
-    c[k] =
-      v && typeof v === 'object' && padrao && typeof padrao === 'object'
-        ? mesclar(padrao as Record<string, unknown>, v as Record<string, unknown>)
-        : v;
-  }
-  return c as unknown as ConfigScore;
+  return lerConfigScore(await uso.configScoreAtiva(db));
 }
 
-function mesclar(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
-  const r: Record<string, unknown> = { ...a };
-  for (const [k, v] of Object.entries(b))
-    r[k] =
-      v && typeof v === 'object' && a[k] && typeof a[k] === 'object'
-        ? { ...(a[k] as object), ...(v as object) }
-        : v;
+/** Leitura da registradora mais velha que isso não pesa: rotina parada não pode derrubar a saúde de ninguém. */
+const VALIDADE_REGISTRADORA_DIAS = 4;
+
+/** Queda de uso e registradora crítica de cada empresa. A mediana precisa da carteira toda. */
+async function sinaisDeUso(db: Banco, agora: Date, config: ConfigScore, fuso: string) {
+  const hoje = diaLocal(agora, fuso);
+  const mesRef = ultimoMesFechado(new Date(`${hoje}T12:00:00Z`));
+  const desde = new Date(agora.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
+  const [carteira, meses, regs] = await Promise.all([
+    uso.carteira(db),
+    uso.usoPorMes(db, somarMeses(mesRef, -3)),
+    uso.registradora(db, desde),
+  ]);
+  const variacoes = new Map<string, number>();
+  for (const { id } of carteira) {
+    const m = meses.get(id);
+    if (!m) continue;
+    // transações; quem só tem URs informadas é comparado por elas
+    for (const k of ['transacoes', 'urs'] as const) {
+      const serie = new Map([...m].flatMap(([mes, v]) => (v[k] == null ? [] : [[mes, v[k] as number]])));
+      const v = variacaoDeUso(serie, mesRef);
+      if (v === null) continue;
+      variacoes.set(id, v);
+      break;
+    }
+  }
+  const medianaCarteira = mediana([...variacoes.values()]);
+  const r = new Map<string, Pick<SinaisSaude, 'variacaoUso' | 'registradoraCritica'>>();
+  for (const [id, pct] of variacoes) r.set(id, { variacaoUso: { pct, medianaCarteira } });
+  for (const [id, x] of regs) {
+    if (diasEntre(x.lido_em, agora) > VALIDADE_REGISTRADORA_DIAS) continue;
+    const a = avaliarRegistradora(x, hoje, config.registradora, config.faixas);
+    if (a.situacao !== 'critico') continue;
+    const motivo = a.critico ?? `Nota ${a.nota} na registradora`;
+    r.set(id, { ...r.get(id), registradoraCritica: { motivo } });
+  }
   return r;
 }
 
@@ -44,10 +74,12 @@ export async function recalcularSaude(
 ): Promise<number> {
   const unicos = [...new Set(ids)];
   let total = 0;
+  const deUso = tipo === 'empresa' && unicos.length ? await sinaisDeUso(db, agora, config, fuso) : null;
   for (let i = 0; i < unicos.length; i += BLOCO) {
     const bloco = unicos.slice(i, i + BLOCO);
     const mapa = await sinais.carregarSinais(db, tipo, bloco, agora, fuso);
-    const itens = [...mapa.entries()].map(([id, s]) => {
+    const itens = [...mapa.entries()].map(([id, base]) => {
+      const s = { ...base, ...deUso?.get(id) };
       const vazio = semDados(s);
       const r = calcularSaude(s, config);
       const atritoAltoAtivo = s.atritos.some(

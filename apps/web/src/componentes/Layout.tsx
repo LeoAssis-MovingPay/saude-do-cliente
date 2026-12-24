@@ -152,6 +152,12 @@ function MenuSaude({ admin }: { admin: boolean }) {
       <Item para="/tickets" icone="ticket">
         Tickets
       </Item>
+      <Item para="/tpv" icone="tpv">
+        TPV
+      </Item>
+      <Item para="/registradora" icone="registradora">
+        Registradora
+      </Item>
       <span className="nav-secao">Entrada de dados</span>
       <Item para="/sugestoes" icone="grok">
         Sugestões do Grok
@@ -169,14 +175,16 @@ function MenuSaude({ admin }: { admin: boolean }) {
       <Item para="/cadastro" icone="cadastro">
         Cadastro
       </Item>
-      <span className="nav-secao">Administração</span>
-      <Item para="/tpv" icone="tpv">
-        Níveis de TPV
-      </Item>
       {admin && (
-        <Item para="/gerencia" icone="usuarios">
-          Contas do painel
-        </Item>
+        <>
+          <span className="nav-secao">Administração</span>
+          <Item para="/regras" icone="regras">
+            Regras
+          </Item>
+          <Item para="/gerencia" icone="usuarios">
+            Contas do painel
+          </Item>
+        </>
       )}
       <span className="nav-secao">Ajuda</span>
       <Item para="/sobre" icone="ajuda">

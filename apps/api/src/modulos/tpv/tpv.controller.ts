@@ -22,6 +22,12 @@ export class TpvController {
     return this.service.painel();
   }
 
+  @Get('painel/tpv/carteira')
+  @Escopos('painel:read')
+  carteira() {
+    return this.service.carteira();
+  }
+
   @Put('painel/tpv/niveis')
   @Escopos('painel:write')
   niveis(@Body(new ZodPipe(NiveisTpv)) n: NiveisTpv) {

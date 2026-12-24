@@ -1,12 +1,12 @@
 import type { DetalheEmpresa } from '../api/tipos';
-import { nomeMes, nomeMesLongo, pct, reais } from './tpv';
+import { GraficoLinha } from './graficos';
+import { eixoReais, nomeMes, nomeMesLongo, pct, reais } from './tpv';
 
 type Tpv = NonNullable<DetalheEmpresa['tpv']>;
 const fmtPeso = (p: number) => p.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
 /** Card do TPV (números, 12 meses, alerta). Na página da empresa. */
 export function SecaoTpv({ tpv }: { tpv: Tpv }) {
-  const max = Math.max(1, ...tpv.serie.map((s) => s.centavos ?? 0));
   const semTpv = tpv.atual == null;
 
   return (
@@ -20,8 +20,9 @@ export function SecaoTpv({ tpv }: { tpv: Tpv }) {
         </div>
         {semTpv ? (
           <p className="suave" style={{ margin: 0 }}>
-            Ainda sem TPV de {nomeMesLongo(tpv.mes)}. Enquanto não chegar, a prioridade usa peso neutro (
-            {fmtPeso(tpv.peso)}).
+            Ainda sem TPV de {nomeMesLongo(tpv.mes)}.{' '}
+            {tpv.prioridadePor === 'tpv' &&
+              ` Enquanto não chegar, a prioridade usa peso neutro (${fmtPeso(tpv.peso)}).`}
           </p>
         ) : (
           <>
@@ -61,31 +62,13 @@ export function SecaoTpv({ tpv }: { tpv: Tpv }) {
                 </span>
               </div>
             </div>
-            <div className="tpv-barras" role="img" aria-label="TPV dos últimos 12 meses">
-              {tpv.serie.map((s, i) => (
-                <div key={s.mes}>
-                  <span>
-                    {s.centavos == null ? '' : reais(s.centavos).replace('R$ ', '').replace(' mi', '')}
-                  </span>
-                  <span
-                    style={{
-                      height: s.centavos == null ? 2 : Math.max(3, Math.round((s.centavos / max) * 112)),
-                      background:
-                        s.centavos == null
-                          ? 'var(--borda)'
-                          : i === tpv.serie.length - 1
-                            ? '#7c3aed'
-                            : '#c4b5fd',
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="tpv-meses">
-              {tpv.serie.map((s) => (
-                <span key={s.mes}>{nomeMes(s.mes)}</span>
-              ))}
-            </div>
+            <GraficoLinha
+              rotulo="TPV dos últimos 12 meses"
+              altura={170}
+              pontos={tpv.serie.map((x) => ({ nome: nomeMes(x.mes), valor: x.centavos }))}
+              valor={(v) => reais(v)}
+              eixo={eixoReais}
+            />
           </>
         )}
         {tpv.alertaQueda && (
@@ -108,7 +91,7 @@ export function SecaoTpv({ tpv }: { tpv: Tpv }) {
             <span>
               <strong>Queda de {Math.abs(tpv.vsMediaPct ?? 0).toLocaleString('pt-BR')}% no TPV</strong>
               Contra a média dos 3 meses anteriores. Movimento caindo é sinal de risco de saída: vale falar
-              com o cliente. O limite do alerta fica em Níveis de TPV.
+              com o cliente. O limite do alerta fica em Regras.
             </span>
           </div>
         )}

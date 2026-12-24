@@ -35,6 +35,10 @@ export interface SinaisSaude {
   elogios: { ocorridoEm: Date }[];
   /** Ajuste do responsável pela conta, de -5 a +5. Negativo = piora. */
   ajusteManual: { valor: number; nota: string } | null;
+  /** Uso do sistema no último mês fechado contra a média dos 3 anteriores da própria empresa, em % (negativo = caiu). Só empresa. */
+  variacaoUso?: { pct: number; medianaCarteira: number } | null;
+  /** Registradora em caso crítico (ver `registradora.ts`). Só empresa. */
+  registradoraCritica?: { motivo: string } | null;
 }
 
 /** Pesos e limites. Valores padrão em `config-padrao.ts`; a versão ativa fica no banco. */
@@ -63,6 +67,28 @@ export interface ConfigScore {
   primeiraResposta: { minutosPorPonto: number; maximo: number };
   reaberturas: { porReabertura: number; maximo: number };
   ajusteManual: { maximo: number };
+  /** Queda de uso, já descontada a variação típica da carteira. */
+  quedaUso: { inicioPct: number; pontos: number; pctPorPonto: number; maximo: number };
+  registradora: ConfigRegistradora;
+}
+
+/** Nota da registradora (0 a 100) e quando ela vira caso crítico. */
+export interface ConfigRegistradora {
+  /** Dias úteis até cobrar a UR de uma venda (a CERC não recebe no fim de semana). */
+  carenciaDiasUteis: number;
+  coberturaMinima: number;
+  pontosPorPctCobertura: number;
+  maximoCobertura: number;
+  toleranciaParadasPct: number;
+  pontosPorPctParadas: number;
+  maximoParadas: number;
+  toleranciaDiasSemUr: number;
+  pontosPorDiaSemUr: number;
+  maximoDiasSemUr: number;
+  paradasCriticoPct: number;
+  notaMaximaCritico: number;
+  /** Quanto o caso crítico tira da saúde geral. */
+  descontoSaude: number;
 }
 
 /** Resultado de uma regra. `pontos` > 0 tira pontos; < 0 devolve (só o ajuste manual). */
@@ -74,7 +100,7 @@ export interface ResultadoRegra {
 export interface RegraSaude {
   /** Identificador estável: vai para o banco em cada componente do snapshot. */
   id: string;
-  fonte: 'Jira' | 'WhatsApp' | 'WhatsApp + Jira' | 'Manual';
+  fonte: 'Jira' | 'WhatsApp' | 'WhatsApp + Jira' | 'Manual' | 'Console' | 'Registradora';
   maximo(config: ConfigScore): number;
   avaliar(sinais: SinaisSaude, config: ConfigScore): ResultadoRegra | null;
 }

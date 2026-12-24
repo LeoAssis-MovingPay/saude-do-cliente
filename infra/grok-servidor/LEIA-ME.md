@@ -64,3 +64,54 @@ O script aceita mais de um nome para o que já existe. Se faltar, ele diz qual.
 O que a rotina fez e os erros dela aparecem em **Suporte > Logs** (origem `grok.demandas`), separados dos logs da Saúde.
 
 Testes: `python3 -m unittest infra/grok-servidor/test_demandas.py`
+
+---
+
+# Rotina `uso` do grok-servidor
+
+Lê transações e parcelas (MySQL, réplica) e URs (MongoDB `registradora`) e manda ao painel só contagens por cliente e
+dia. Não usa IA e não grava nada nos bancos. Roda uma vez por dia, antes do recálculo das 08:00.
+
+## O que precisa existir
+
+| O quê | Para quê |
+| --- | --- |
+| Usuário do MongoDB com leitura só em `registradora.Receivables` e `registradora.Transmission` | URs, envios e credencial |
+| Usuário do MySQL só de leitura (réplica), de preferência conta de serviço | `transactions`, `payables` e `merchants` |
+| O servidor alcançar os dois bancos (rede/liberação de IP) | |
+| Token do painel com `ingest:write` | já existe no `grok-servidor` |
+
+No `.env` do grok-servidor: `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASS` (e `MYSQL_DB`, padrão `ebdb`) e
+`MONGO_URI`. Valor com caractere especial vai entre aspas simples.
+
+## Instalar (como root)
+
+```bash
+apt-get install -y python3-venv
+python3 -m venv /opt/grok-servidor/venv-uso
+/opt/grok-servidor/venv-uso/bin/pip install mysql-connector-python pymongo
+cd /home/administrador/docker/saude-do-cliente/infra/grok-servidor
+install -m 755 -o root -g grokbot run-uso.sh uso.py /opt/grok-servidor/scripts/
+install -d -m 750 -o grokbot -g grokbot /opt/grok-servidor/estado
+```
+
+## Testar, do mais seguro para o completo
+
+```bash
+sudo -u grokbot /opt/grok-servidor/scripts/run-uso.sh --testar    # abre os bancos e lê um dia; não grava nada
+sudo -u grokbot /opt/grok-servidor/scripts/run-uso.sh --simular   # lê tudo e mostra; não manda ao painel
+sudo -u grokbot /opt/grok-servidor/scripts/run-uso.sh             # lê e manda
+```
+
+A primeira rodada lê 4 meses de transações, um dia por consulta. Se parar, a próxima continua de onde estava.
+
+## Agendar
+
+No `/opt/grok-servidor/crontab.txt`, e reinstalar o crontab do `grokbot`:
+
+```
+40 7 * * 1-6  /opt/grok-servidor/scripts/run-uso.sh >/dev/null 2>&1
+```
+
+Se um banco falhar, a rotina manda o que o outro trouxe e avisa em **Saúde > Logs** (origem `grok.uso`).
+Testes: `python3 -m unittest infra/grok-servidor/test_uso.py`

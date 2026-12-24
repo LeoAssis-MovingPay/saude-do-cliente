@@ -16,12 +16,17 @@ import {
 } from '@saude/score-engine';
 import { CONFIG, type Config } from '../../config/config';
 import { BANCO } from '../../infra/infra.module';
+import { type UsoEmpresa, UsoService } from '../uso/uso.service';
 
 /** O que a lista e o detalhe da empresa mostram de TPV e prioridade. */
 export interface TpvEmpresa extends ResumoTpv {
   nivel: { letra: string; nome: string; peso: number } | null;
   /** Nível veio de exceção (fixado à mão), não do TPV. */
   excecao: { letra: string; motivo: string; valido_ate: string | null; criado_por: string } | null;
+  /** Uso do sistema (transações e URs): é o que dá o peso quando `prioridadePor` é "uso". */
+  uso: UsoEmpresa | null;
+  prioridadePor: 'tpv' | 'uso';
+  /** Peso que valeu na prioridade. */
   peso: number;
   prioridade: { falta: number; valor: number; classe: ClassePrioridade };
   /** Parte do TPV total da carteira no mês de referência, em %. */
@@ -35,6 +40,7 @@ export class TpvService {
   constructor(
     @Inject(BANCO) private readonly db: Banco,
     @Inject(CONFIG) private readonly config: Config,
+    private readonly usoService: UsoService,
   ) {}
 
   private hoje() {
@@ -57,7 +63,10 @@ export class TpvService {
    * Sem TPV informado: peso neutro (1) e sem nível.
    */
   async calcular(scores: Map<string, number | null>, historicoMeses = 4) {
-    const { niveis, excecoes, prioridade } = await this.regras();
+    const [{ niveis, excecoes, prioridade }, uso] = await Promise.all([
+      this.regras(),
+      this.usoService.calcular(),
+    ]);
     const mesRef = ultimoMesFechado(new Date(`${this.hoje()}T12:00:00Z`));
     const meses = await tpv.tpvPorMes(this.db, somarMeses(mesRef, -(historicoMeses - 1)));
     const excecaoDe = new Map(excecoes.filter((x) => !x.vencida).map((x) => [x.empresa_id, x]));
@@ -77,13 +86,17 @@ export class TpvService {
       const nivel: NivelTpv | null = x
         ? (niveis.find((n) => n.letra === x.letra) ?? null)
         : nivelDoTpv(resumo.referencia, niveis);
-      const peso = nivel?.peso ?? prioridade.pesoSemTpv;
+      const u = uso.porEmpresa.get(id) ?? null;
+      const prioridadePor = uso.regras.prioridade_por;
+      const peso = (prioridadePor === 'uso' ? u?.nivel?.peso : nivel?.peso) ?? prioridade.pesoSemTpv;
       r.set(id, {
         ...resumo,
         nivel: nivel ? { letra: nivel.letra, nome: nivel.nome, peso: nivel.peso } : null,
         excecao: x
           ? { letra: x.letra, motivo: x.motivo, valido_ate: x.valido_ate, criado_por: x.criado_por }
           : null,
+        uso: u,
+        prioridadePor,
         peso,
         prioridade: calcularPrioridade(score, peso, prioridade),
         participacaoPct: resumo.atual && total ? Math.round((resumo.atual / total) * 1000) / 10 : null,
@@ -101,6 +114,45 @@ export class TpvService {
       const mes = somarMeses(mesRef, i - 11);
       return { mes, centavos: m?.get(mes) ?? null };
     });
+  }
+
+  /** Tela TPV: a carteira com 12 meses de cada empresa. */
+  async carteira() {
+    const { niveis, config } = await this.regras();
+    const mes = ultimoMesFechado(new Date(`${this.hoje()}T12:00:00Z`));
+    const meses = this.usoService.mesesAte(mes, 12);
+    const [empresas, series, transacoes, ultimo_envio] = await Promise.all([
+      this.usoService.carteira(),
+      tpv.tpvPorMes(this.db, meses[0] as string),
+      this.usoService.transacoesDoMes(mes),
+      tpv.ultimoEnvio(this.db),
+    ]);
+    const { porEmpresa } = await this.calcular(new Map(empresas.map((e) => [e.id, null])));
+    return {
+      mes,
+      meses,
+      alerta_queda_pct: config.alertaQuedaPct,
+      niveis: niveis.map((n) => ({ letra: n.letra, nome: n.nome })),
+      ultimo_envio,
+      empresas: empresas.flatMap((e) => {
+        const t = porEmpresa.get(e.id);
+        const s = series.get(e.id);
+        if (!t || !s) return [];
+        return [
+          {
+            id: e.id,
+            nome: e.nome,
+            nivel: t.nivel?.letra ?? null,
+            fixo: !!t.excecao,
+            vs_media_pct: t.vsMediaPct,
+            alerta_queda: t.alertaQueda,
+            transacoes: transacoes.get(e.id) ?? null,
+            serie: meses.map((m) => s.get(m) ?? null),
+          },
+        ];
+      }),
+      sem_tpv: empresas.filter((e) => !series.has(e.id)).length,
+    };
   }
 
   /** Grok/sync: TPV por mês. Soma linhas da mesma empresa e mês no lote; reenviar substitui. */

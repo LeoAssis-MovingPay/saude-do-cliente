@@ -1,0 +1,314 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { JobRecalcularSaude, LoteRegistradora, LoteUso, NivelLog, RegrasUso } from '@saude/contracts';
+import { type Banco, logs, tpv, uso } from '@saude/db';
+import {
+  type ConfigScore,
+  avaliarRegistradora,
+  diaLocal,
+  indicesDeUso,
+  lerConfigScore,
+  nivelDeUso,
+  somarMeses,
+  ultimoMesFechado,
+} from '@saude/score-engine';
+import type { Queue } from 'bullmq';
+import { CONFIG, type Config } from '../../config/config';
+import { BANCO, FILA_SAUDE } from '../../infra/infra.module';
+
+const NOMES: Record<string, string> = { CERC: 'CERC', TAG: 'TAG', B3: 'B3', B3_ACQUIRER: 'B3' };
+/** O texto que o time lê para cada motivo que a rotina manda. */
+export const MOTIVOS_REGISTRADORA: Record<string, { texto: string; acao: string }> = {
+  loja_sem_cadastro: {
+    texto: 'Loja sem cadastro ativo na registradora',
+    acao: 'Conferir o cadastro das lojas e reenviar',
+  },
+  sem_token: { texto: 'Cliente sem token ativo', acao: 'Gerar o token na registradora' },
+  fora_horario: { texto: 'Fora do horário de envio', acao: 'Conferir se foram reenviadas' },
+  erro_registradora: { texto: 'A registradora recusou o envio', acao: 'Ver o erro no Manager' },
+  outro: { texto: 'Ainda sem resposta da registradora', acao: 'Conferir se foram reenviadas' },
+};
+
+export interface UsoEmpresa {
+  indice: number | null;
+  nivel: { letra: string; peso: number } | null;
+  excecao: { letra: string; motivo: string; valido_ate: string | null; criado_por: string } | null;
+  transacoes: number | null;
+  urs: number | null;
+}
+
+@Injectable()
+export class UsoService {
+  constructor(
+    @Inject(BANCO) private readonly db: Banco,
+    @Inject(CONFIG) private readonly config: Config,
+    @Inject(FILA_SAUDE) private readonly filaSaude: Queue<JobRecalcularSaude>,
+  ) {}
+
+  hoje() {
+    return diaLocal(new Date(), this.config.FUSO);
+  }
+  private mesRef() {
+    return ultimoMesFechado(new Date(`${this.hoje()}T12:00:00Z`));
+  }
+
+  /** Índice e nível de uso da carteira com as regras dadas (as salvas, ou um rascunho na simulação). */
+  async calcular(regras?: RegrasUso) {
+    const [salvas, excecoes, carteira, meses] = await Promise.all([
+      uso.regras(this.db),
+      uso.excecoes(this.db, this.hoje()),
+      uso.carteira(this.db),
+      uso.usoPorMes(this.db, this.mesRef()),
+    ]);
+    const r = regras ?? salvas;
+    const mes = this.mesRef();
+    const entradas = carteira.map((e) => {
+      const u = meses.get(e.id)?.get(mes);
+      return { id: e.id, transacoes: u?.transacoes ?? null, urs: u?.urs ?? null };
+    });
+    const indices = indicesDeUso(entradas, r.peso_transacoes);
+    const fixos = new Map(excecoes.filter((x) => !x.vencida).map((x) => [x.empresa_id, x]));
+    const porEmpresa = new Map<string, UsoEmpresa>();
+    for (const e of entradas) {
+      const x = fixos.get(e.id);
+      const n = x ? r.niveis.find((y) => y.letra === x.letra) : nivelDeUso(indices.get(e.id), r.niveis);
+      porEmpresa.set(e.id, {
+        indice: indices.get(e.id) ?? null,
+        nivel: n ? { letra: n.letra, peso: n.peso } : null,
+        excecao: x
+          ? { letra: x.letra, motivo: x.motivo, valido_ate: x.valido_ate, criado_por: x.criado_por }
+          : null,
+        transacoes: e.transacoes,
+        urs: e.urs,
+      });
+    }
+    return { regras: r, porEmpresa, mes };
+  }
+
+  carteira() {
+    return uso.carteira(this.db);
+  }
+
+  /** customer_id ou id do painel → empresa. */
+  private async resolver(itens: { customer_id?: string; empresa_id?: string }[]) {
+    const porCustomer = await tpv.empresasPorCustomer(this.db, [
+      ...new Set(itens.flatMap((i) => (i.customer_id ? [i.customer_id] : []))),
+    ]);
+    const ids = [...new Set(itens.flatMap((i) => (i.empresa_id ? [i.empresa_id] : [])))];
+    const existentes = new Set(
+      ids.length
+        ? (await this.db.selectFrom('empresas').select('id').where('id', 'in', ids).execute()).map(
+            (e) => e.id,
+          )
+        : [],
+    );
+    const fora = new Set<string>();
+    const achar = (i: { customer_id?: string; empresa_id?: string }) => {
+      const id = i.empresa_id
+        ? existentes.has(i.empresa_id)
+          ? i.empresa_id
+          : undefined
+        : porCustomer.get(i.customer_id as string);
+      if (!id) fora.add(i.empresa_id ?? `customer:${i.customer_id}`);
+      return id;
+    };
+    return { achar, fora };
+  }
+
+  private registrar(nivel: NivelLog, origem: string, mensagem: string, detalhes: unknown) {
+    return logs
+      .gravar(this.db, [{ nivel, origem, mensagem, detalhes, enviado_por: 'painel' }])
+      .catch(() => undefined);
+  }
+
+  /** Transações e URs por mês. Linhas da mesma empresa e mês no lote são somadas; reenviar substitui. */
+  async ingerirUso(lote: LoteUso) {
+    const { achar, fora } = await this.resolver(lote.itens);
+    const somas = new Map<
+      string,
+      { empresa_id: string; mes: string; transacoes: number | null; urs: number | null }
+    >();
+    const mais = (a: number | null, b?: number) => (b == null ? a : (a ?? 0) + b);
+    for (const i of lote.itens) {
+      const empresa_id = achar(i);
+      if (!empresa_id) continue;
+      const k = `${empresa_id}|${i.mes}`;
+      const a = somas.get(k) ?? { empresa_id, mes: i.mes, transacoes: null, urs: null };
+      somas.set(k, { ...a, transacoes: mais(a.transacoes, i.transacoes), urs: mais(a.urs, i.urs) });
+    }
+    await uso.gravarUso(this.db, [...somas.values()], lote.fonte);
+    const r = {
+      recebidos: lote.itens.length,
+      gravados: somas.size,
+      empresas: new Set([...somas.values()].map((s) => s.empresa_id)).size,
+      nao_encontrados: [...fora],
+    };
+    const meses = [...new Set(lote.itens.map((i) => i.mes))].sort();
+    await this.registrar(
+      fora.size ? 'aviso' : 'info',
+      'uso',
+      `Uso recebido (${meses.join(', ')}): ${r.empresas} empresas${fora.size ? `, ${fora.size} fora do cadastro` : ''}.`,
+      { ...r, nao_encontrados: r.nao_encontrados.slice(0, 50) },
+    );
+    return r;
+  }
+
+  async ingerirRegistradora(lote: LoteRegistradora) {
+    const { achar, fora } = await this.resolver(lote.itens);
+    const itens = new Map<string, Parameters<typeof uso.gravarRegistradora>[1][number]>();
+    for (const i of lote.itens) {
+      const empresa_id = achar(i);
+      if (!empresa_id) continue;
+      const registradora = NOMES[i.registradora.toUpperCase()] ?? i.registradora.toUpperCase();
+      const k = `${empresa_id}|${registradora}`;
+      const a = itens.get(k);
+      if (!a) {
+        itens.set(k, {
+          empresa_id,
+          registradora,
+          credencial: i.credencial,
+          ultima_ur: i.ultima_ur,
+          motivos: i.motivos,
+          dias: i.dias,
+        });
+        continue;
+      }
+      // o mesmo cliente com duas referências na registradora: soma
+      const dias = new Map(a.dias.map((d) => [d.dia, d]));
+      const mais = (x: number | null, y: number | null) => (x == null ? y : y == null ? x : x + y);
+      for (const d of i.dias) {
+        const b = dias.get(d.dia);
+        dias.set(
+          d.dia,
+          b
+            ? {
+                dia: d.dia,
+                parcelas: mais(b.parcelas, d.parcelas),
+                parcelas_com_ur: mais(b.parcelas_com_ur, d.parcelas_com_ur),
+                urs: b.urs + d.urs,
+                aceitas: b.aceitas + d.aceitas,
+              }
+            : d,
+        );
+      }
+      a.dias = [...dias.values()];
+      a.motivos = [...a.motivos, ...i.motivos];
+      if (a.credencial === 'ok') a.credencial = i.credencial;
+      if (i.ultima_ur && (!a.ultima_ur || Date.parse(i.ultima_ur) > Date.parse(a.ultima_ur)))
+        a.ultima_ur = i.ultima_ur;
+    }
+    await uso.gravarRegistradora(this.db, [...itens.values()]);
+    const empresas = [...new Set([...itens.values()].map((i) => i.empresa_id))];
+    // o caso crítico pesa na saúde: recalcula já, sem esperar o recálculo diário
+    if (empresas.length)
+      await this.filaSaude.add(
+        'recalcular',
+        { usuarios: [], empresas },
+        { removeOnComplete: 1000, removeOnFail: 5000 },
+      );
+    const criticas = (await this.registradoraDaCarteira()).empresas.filter((e) => e.situacao === 'critico');
+    const r = { recebidos: lote.itens.length, empresas: empresas.length, nao_encontrados: [...fora] };
+    await this.registrar(
+      criticas.length || fora.size ? 'aviso' : 'info',
+      'registradora',
+      `Registradora lida: ${r.empresas} empresas, ${criticas.length} em caso crítico${fora.size ? `, ${fora.size} fora do cadastro` : ''}.`,
+      { ...r, criticas: criticas.map((c) => ({ empresa: c.nome, motivo: c.critico })).slice(0, 30) },
+    );
+    return r;
+  }
+
+  async configScore(): Promise<ConfigScore> {
+    return lerConfigScore(await uso.configScoreAtiva(this.db));
+  }
+
+  private desde() {
+    return new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+  }
+
+  private montar(x: uso.RegistradoraDaEmpresa, c: ConfigScore) {
+    const a = avaliarRegistradora(x, this.hoje(), c.registradora, c.faixas);
+    const motivos = new Map<
+      string,
+      { codigo: string; texto: string; acao: string; urs: number; desde: string }
+    >();
+    for (const m of x.motivos) {
+      const t =
+        MOTIVOS_REGISTRADORA[m.codigo] ?? (MOTIVOS_REGISTRADORA.outro as { texto: string; acao: string });
+      const b = motivos.get(t.texto);
+      motivos.set(t.texto, {
+        codigo: m.codigo,
+        ...t,
+        urs: (b?.urs ?? 0) + m.urs,
+        desde: b && b.desde < m.desde ? b.desde : m.desde,
+      });
+    }
+    return {
+      ...a,
+      registradoras: x.registradoras,
+      credencial: x.credencial,
+      ultima_ur: x.ultima_ur,
+      lido_em: x.lido_em,
+      motivos: [...motivos.values()].sort((p, q) => q.urs - p.urs),
+      desconto_saude: a.situacao === 'critico' ? c.registradora.descontoSaude : 0,
+    };
+  }
+
+  /** Tela Registradora: todas as empresas com leitura, da pior para a melhor, e as URs por dia da carteira. */
+  async registradoraDaCarteira() {
+    const [carteira, regs, c] = await Promise.all([
+      uso.carteira(this.db),
+      uso.registradora(this.db, this.desde()),
+      this.configScore(),
+    ]);
+    const ordem = { critico: 0, atencao: 1, sem_dados: 2, em_dia: 3 };
+    const empresas = carteira.flatMap((e) => {
+      const x = regs.get(e.id);
+      if (!x) return [];
+      const { motivos, partes, ...m } = this.montar(x, c);
+      return [
+        {
+          id: e.id,
+          nome: e.nome,
+          ...m,
+          motivo:
+            m.critico ??
+            (m.situacao === 'em_dia' || m.situacao === 'sem_dados'
+              ? null
+              : (motivos[0]?.texto ?? [...partes].sort((a, b) => b.pontos - a.pontos)[0]?.texto ?? null)),
+        },
+      ];
+    });
+    empresas.sort((a, b) => ordem[a.situacao] - ordem[b.situacao] || b.paradas - a.paradas || b.urs - a.urs);
+    const dias = new Map<string, { dia: string; urs: number; aceitas: number }>();
+    for (const e of empresas)
+      for (const d of regs.get(e.id)?.dias ?? []) {
+        const a = dias.get(d.dia) ?? { dia: d.dia, urs: 0, aceitas: 0 };
+        dias.set(d.dia, { dia: d.dia, urs: a.urs + d.urs, aceitas: a.aceitas + d.aceitas });
+      }
+    return {
+      empresas,
+      dias: [...dias.values()].sort((a, b) => a.dia.localeCompare(b.dia)),
+      sem_registradora: carteira.length - empresas.length,
+      lido_em: await uso.ultimaLeituraRegistradora(this.db),
+      carencia_dias_uteis: c.registradora.carenciaDiasUteis,
+    };
+  }
+
+  /** Aba Registradora da empresa. null = não usa (ou ainda não foi lida). */
+  async registradoraDaEmpresa(id: string) {
+    const [regs, c] = await Promise.all([uso.registradora(this.db, this.desde(), [id]), this.configScore()]);
+    const x = regs.get(id);
+    return x
+      ? { ...this.montar(x, c), dias: x.dias, carencia_dias_uteis: c.registradora.carenciaDiasUteis }
+      : null;
+  }
+
+  /** Transações por mês das empresas, para o ticket médio na tela TPV. */
+  async transacoesDoMes(mes: string) {
+    const m = await uso.usoPorMes(this.db, mes);
+    return new Map([...m].map(([id, x]) => [id, x.get(mes)?.transacoes ?? null]));
+  }
+
+  mesesAte(mes: string, n: number) {
+    return Array.from({ length: n }, (_, i) => somarMeses(mes, i - n + 1));
+  }
+}

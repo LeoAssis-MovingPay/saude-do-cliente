@@ -1,4 +1,10 @@
-import type { ComponenteScore, FaixaSaude as Faixa, Gravidade } from '@saude/contracts';
+import type {
+  ComponenteScore,
+  FaixaSaude as Faixa,
+  Gravidade,
+  RegrasScore,
+  RegrasUso,
+} from '@saude/contracts';
 
 export interface SaudeAtual {
   /** null = sem dados para medir */
@@ -50,10 +56,116 @@ export interface TpvEmpresa {
   alertaQueda: boolean;
   nivel: { letra: string; nome: string; peso: number } | null;
   excecao: { letra: string; motivo: string; valido_ate: string | null; criado_por: string } | null;
+  uso: {
+    indice: number | null;
+    nivel: { letra: string; peso: number } | null;
+    excecao: { letra: string; motivo: string; valido_ate: string | null; criado_por: string } | null;
+    transacoes: number | null;
+    urs: number | null;
+  } | null;
+  /** Quem dá o peso da prioridade (Regras > Uso e prioridade). */
+  prioridadePor: 'tpv' | 'uso';
   peso: number;
   prioridade: { falta: number; valor: number; classe: ClassePrioridade };
   participacaoPct: number | null;
   posicao: number | null;
+}
+
+/** Tela TPV: valores em centavos, um por mês de `meses`. */
+export interface CarteiraTpv {
+  mes: string;
+  meses: string[];
+  alerta_queda_pct: number;
+  niveis: { letra: string; nome: string }[];
+  ultimo_envio: { em: string | null; mes: string | null };
+  empresas: {
+    id: string;
+    nome: string;
+    nivel: string | null;
+    fixo: boolean;
+    vs_media_pct: number | null;
+    alerta_queda: boolean;
+    transacoes: number | null;
+    serie: (number | null)[];
+  }[];
+  sem_tpv: number;
+}
+
+export type SituacaoRegistradora = 'critico' | 'atencao' | 'em_dia' | 'sem_dados';
+export interface NotaRegistradora {
+  nota: number | null;
+  situacao: SituacaoRegistradora;
+  critico: string | null;
+  parcelas: number | null;
+  parcelasComUr: number | null;
+  coberturaPct: number | null;
+  urs: number;
+  paradas: number;
+  paradasPct: number | null;
+  diasSemUr: number;
+  registradoras: string[];
+  credencial: 'ok' | 'recusada' | 'sem_token';
+  ultima_ur: string | null;
+  lido_em: string;
+  desconto_saude: number;
+}
+export interface CarteiraRegistradora {
+  empresas: (NotaRegistradora & { id: string; nome: string; motivo: string | null })[];
+  dias: { dia: string; urs: number; aceitas: number }[];
+  sem_registradora: number;
+  lido_em: string | null;
+  carencia_dias_uteis: number;
+}
+export interface RegistradoraEmpresa extends NotaRegistradora {
+  partes: { texto: string; pontos: number }[];
+  motivos: { codigo: string; texto: string; acao: string; urs: number; desde: string }[];
+  dias: { dia: string; urs: number; aceitas: number }[];
+  carencia_dias_uteis: number;
+}
+
+export interface ExcecaoDeUso {
+  empresa_id: string;
+  empresa_nome: string;
+  letra: string;
+  motivo: string;
+  valido_ate: string | null;
+  criado_por: string;
+  criado_em: string;
+  vencida: boolean;
+}
+export interface PainelRegras {
+  score: RegrasScore;
+  score_padrao: RegrasScore;
+  versao: string;
+  historico: { versao: string; criada_por: string | null; criada_em: string; ativa: boolean }[];
+  uso: RegrasUso;
+  uso_por: string | null;
+  uso_em: string | null;
+  tpv: PainelTpv;
+  excecoes_uso: ExcecaoDeUso[];
+}
+interface PrioridadeSimulada {
+  falta: number;
+  valor: number;
+  classe: ClassePrioridade;
+}
+export interface SimulacaoUso {
+  mes: string;
+  com_transacoes: number;
+  com_urs: number;
+  linhas: {
+    id: string;
+    nome: string;
+    score: number | null;
+    indice: number | null;
+    transacoes: number | null;
+    urs: number | null;
+    nivel_tpv: string | null;
+    nivel_uso: string | null;
+    fixo: boolean;
+    por_tpv: PrioridadeSimulada;
+    por_uso: PrioridadeSimulada;
+  }[];
 }
 
 export interface PainelTpv {
@@ -145,6 +257,7 @@ export interface DetalheEmpresa {
     atritos_ativos: number;
     elogios_60d: number;
   } | null;
+  registradora: RegistradoraEmpresa | null;
   tpv:
     | (TpvEmpresa & {
         serie: { mes: string; centavos: number | null }[];

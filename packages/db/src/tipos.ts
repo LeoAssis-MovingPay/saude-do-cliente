@@ -168,6 +168,42 @@ export interface TpvExcecoesTable {
   criado_em: CriadoEm;
 }
 
+export interface UsoMensalTable {
+  empresa_id: string;
+  /** Primeiro dia do mês. */
+  mes: string;
+  transacoes: number | null;
+  urs: number | null;
+  fonte: Generated<string>;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface UsoConfigTable {
+  id: Generated<boolean>;
+  regras: Json;
+  atualizado_por: string | null;
+  atualizado_em: AtualizadoEm;
+}
+
+export interface RegistradoraSituacaoTable {
+  empresa_id: string;
+  registradora: string;
+  credencial: Generated<'ok' | 'recusada' | 'sem_token'>;
+  ultima_ur: Timestamp | null;
+  motivos: Json;
+  lido_em: AtualizadoEm;
+}
+
+export interface RegistradoraDiasTable {
+  empresa_id: string;
+  registradora: string;
+  dia: string;
+  parcelas: number | null;
+  parcelas_com_ur: number | null;
+  urs: number;
+  aceitas: number;
+}
+
 export type PapelConta = 'usuario' | 'admin';
 
 export interface ContasTable {
@@ -361,6 +397,7 @@ export interface ConfigScoreTable {
   config: Json;
   ativa: Generated<boolean>;
   criada_em: CriadoEm;
+  criada_por: string | null;
 }
 
 export type EntidadeTipo = 'empresa' | 'usuario';
@@ -598,6 +635,11 @@ export interface DB {
   tpv_niveis: TpvNiveisTable;
   tpv_config: TpvConfigTable;
   tpv_excecoes: TpvExcecoesTable;
+  uso_mensal: UsoMensalTable;
+  uso_config: UsoConfigTable;
+  uso_excecoes: TpvExcecoesTable;
+  registradora_situacao: RegistradoraSituacaoTable;
+  registradora_dias: RegistradoraDiasTable;
   contas: ContasTable;
   sessoes: SessoesTable;
   tokens_conta: TokensContaTable;

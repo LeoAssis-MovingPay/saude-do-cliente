@@ -2,6 +2,8 @@
 
 TPV é quanto a empresa movimenta no console no mês. Ele **não entra no score de saúde**: define o nível
 da empresa, o nível tem um peso, e o peso decide a ordem de quem atender primeiro.
+Em **Regras > Uso e prioridade** um admin pode trocar o peso do TPV pelo do uso do sistema
+([uso e registradora](uso-e-registradora.md)); aí o TPV fica só para consulta, com nível, histórico e alerta.
 
 ```
 prioridade = (100 − saúde) × peso do nível, até 100   →   P1 ≥ 70 · P2 ≥ 50 · P3 ≥ 30 · P4 ≥ 15 · P5
@@ -11,7 +13,7 @@ prioridade = (100 − saúde) × peso do nível, até 100   →   P1 ≥ 70 · P
 - Empresa sem score (sem dados de saúde) entra com falta 25, só para a ordem; sem TPV, peso 1.
 - Alerta de queda: mês fechado X% abaixo da média dos 3 meses anteriores (padrão 30%). Só alerta; não tira ponto.
 - Exceção: nível fixo por empresa, com motivo e validade opcional.
-- Níveis, pesos, limites P1–P4, janela, alerta e exceções: tela **Níveis de TPV** (`/tpv`).
+- Níveis, pesos, limites P1–P4, janela, alerta e exceções: tela **Regras** (`/regras`, só admin). A tela **TPV** (`/tpv`) é de consulta, para todos.
 - Regra pura em `packages/score-engine/src/prioridade.ts`; tabelas na migração `0009_tpv`.
 
 ## Entrada: `POST /ingest/tpv` (escopo `ingest:write`)
@@ -36,6 +38,7 @@ prioridade = (100 − saúde) × peso do nível, até 100   →   P1 ≥ 70 · P
 
 - `GET /painel/empresas`: cada empresa traz `tpv` (atual, anterior, médias, variação, nível, peso, prioridade).
 - `GET /painel/empresas/:id`: o mesmo, mais a série de 12 meses, a posição e a participação na carteira.
+- `GET /painel/tpv/carteira`: 12 meses, transações e nível de cada empresa (tela TPV).
 - `GET /painel/tpv`: níveis, regras, exceções e distribuição da carteira.
 - `PUT /painel/tpv/niveis`, `PUT /painel/tpv/config`, `POST /painel/tpv/excecoes`,
   `DELETE /painel/tpv/excecoes/:empresa` (escopo `painel:write`).

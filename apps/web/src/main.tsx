@@ -11,6 +11,8 @@ import { Gerencia } from './paginas/Gerencia';
 import { Lancar } from './paginas/Lancar';
 import { Logs } from './paginas/Logs';
 import { MinhaConta } from './paginas/MinhaConta';
+import { Registradora } from './paginas/Registradora';
+import { RegrasSaude } from './paginas/RegrasSaude';
 import { SaudeFonte } from './paginas/SaudeFonte';
 import { Sobre } from './paginas/Sobre';
 import { Sugestoes } from './paginas/Sugestoes';
@@ -60,12 +62,14 @@ const rotas = createBrowserRouter([
           </SoAdmin>
         ),
       },
+      { path: '/tpv', element: <Tpv /> },
+      { path: '/registradora', element: <Registradora /> },
       {
-        path: '/tpv',
+        path: '/regras',
         element: (
-          <LeituraParaVisualizacao>
-            <Tpv />
-          </LeituraParaVisualizacao>
+          <SoAdmin>
+            <RegrasSaude />
+          </SoAdmin>
         ),
       },
       {

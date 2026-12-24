@@ -1,8 +1,10 @@
-import type { ResolverPendencias, ResultadoImportacao } from '@saude/contracts';
+import type { RegrasUso, ResolverPendencias, ResultadoImportacao, SimularUso } from '@saude/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './cliente';
 import type {
   AndamentoRecalculo,
+  CarteiraRegistradora,
+  CarteiraTpv,
   ContagemSugestoes,
   DetalheEmpresa,
   DetalheTicket,
@@ -16,8 +18,10 @@ import type {
   PaginaPendencias,
   PaginaTickets,
   PaginaUsuarios,
+  PainelRegras,
   PainelTpv,
   SaudeFonteDados,
+  SimulacaoUso,
   StatusSugestao,
   SugestaoPendente,
   UsuarioCadastro,
@@ -233,6 +237,44 @@ export function useSalvarTpv() {
     },
   });
 }
+
+export const useCarteiraTpv = () =>
+  useQuery({ queryKey: ['tpv', 'carteira'], queryFn: () => api<CarteiraTpv>('/painel/tpv/carteira') });
+
+export const useCarteiraRegistradora = () =>
+  useQuery({ queryKey: ['registradora'], queryFn: () => api<CarteiraRegistradora>('/painel/registradora') });
+
+// ---------- Regras (só admin) ----------
+
+export const usePainelRegras = () =>
+  useQuery({ queryKey: ['regras-saude'], queryFn: () => api<PainelRegras>('/painel/regras') });
+
+/** Salvar regras ou exceção de uso: a resposta já é a página atualizada. O score é recalculado em segundo plano. */
+export function useSalvarRegrasSaude() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { caminho?: string; metodo: 'PUT' | 'POST' | 'DELETE'; corpo?: unknown }) =>
+      api<PainelRegras>(`/painel/regras${v.caminho ?? ''}`, {
+        method: v.metodo,
+        body: JSON.stringify(v.corpo ?? {}),
+      }),
+    onSuccess: (d) => {
+      qc.setQueryData(['regras-saude'], d);
+      qc.setQueryData(['tpv'], d.tpv);
+      for (const k of ['simulacao', 'empresas', 'empresa', 'inicio', 'registradora'])
+        void qc.invalidateQueries({ queryKey: [k] });
+    },
+  });
+}
+
+export const useSimulacaoUso = (uso: RegrasUso, limites: SimularUso['limites'], valido: boolean) =>
+  useQuery({
+    queryKey: ['simulacao', uso, limites],
+    queryFn: () =>
+      api<SimulacaoUso>('/painel/regras/simular', { method: 'POST', body: JSON.stringify({ uso, limites }) }),
+    enabled: valido,
+    placeholderData: (a) => a,
+  });
 
 // ---------- Cadastro ----------
 

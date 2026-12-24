@@ -1,505 +1,380 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useEmpresasCadastro, usePainelTpv, useSalvarTpv } from '../api/consultas';
+import { useCarteiraTpv } from '../api/consultas';
 import { useAdmin } from '../api/conta';
-import type { PainelTpv } from '../api/tipos';
+import type { CarteiraTpv } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
-import { CORES_PRIORIDADE, corNivel, nomeMesLongo, reais } from '../componentes/tpv';
-import { mensagemErro } from './cadastro/comum';
+import { BarraDividida, BarrasDeMudanca, GraficoLinha, corDaRampa } from '../componentes/graficos';
+import { eixoReais, nomeMes, nomeMesLongo, pct, reais } from '../componentes/tpv';
 
-type NivelEdit = { letra: string; nome: string; minimo: string; peso: string };
-const LETRAS = 'ABCDEFGH'.split('');
-const paraReais = (centavos: number) => String(Math.round(centavos / 100));
-const paraCentavos = (reaisTxt: string) =>
-  Math.round(Number(reaisTxt.replace(/\./g, '').replace(',', '.')) * 100);
-const numero = (t: string) => Number(t.replace(',', '.'));
-
-function Rotulo({
-  texto,
-  children,
-  largura = '1 1 200px',
-}: { texto: string; children: ReactNode; largura?: string }) {
-  return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: o campo vem em children, dentro do label
-    <label className="rotulo-campo" style={{ flex: largura }}>
-      {texto}
-      {children}
-    </label>
-  );
-}
-
-/** Administração: níveis de TPV, pesos, limites P1–P5, alerta de queda e exceções. */
+/** Quanto cada cliente movimenta: do total da carteira até o histórico de cada um. Só consulta. */
 export function Tpv() {
-  const { data, isLoading, error } = usePainelTpv();
-  if (isLoading) return <Carregando />;
-  if (error || !data) return <Falha erro={error} />;
-  return <Conteudo d={data} />;
-}
-
-function Conteudo({ d }: { d: PainelTpv }) {
-  const letras = d.niveis.map((n) => n.letra);
-  const distrib = new Map(d.distribuicao.map((x) => [x.letra, x]));
-  const comTpv = d.distribuicao.reduce((s, x) => s + x.empresas, 0);
+  const { data, isLoading, error } = useCarteiraTpv();
   const admin = useAdmin();
-
   return (
     <>
-      <header>
-        <h1>Níveis de TPV</h1>
-        <p className="suave" style={{ maxWidth: 780, margin: '4px 0 0' }}>
-          Quanto cada empresa movimenta no console define o nível, e o nível dá o peso da prioridade. A saúde
-          não muda: muda a ordem de quem atender primeiro. Prioridade = (100 − saúde) × peso do nível, até
-          100. <Link to="/sobre">Como funciona</Link>
-        </p>
-      </header>
-
-      <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="linha entre" style={{ alignItems: 'baseline' }}>
-          <h2 style={{ margin: 0 }}>Distribuição da carteira · {nomeMesLongo(d.mes)}</h2>
-          <span className="suave" style={{ fontSize: 12 }}>
-            {comTpv} empresas com TPV · {reais(d.total_centavos)}
-            {d.sem_tpv ? ` · ${d.sem_tpv} sem TPV (peso neutro)` : ''}
-            {d.ultimo_envio.em
-              ? ` · último envio ${new Date(d.ultimo_envio.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`
-              : ' · nenhum TPV recebido ainda'}
-          </span>
-        </div>
-        {d.total_centavos > 0 ? (
-          <>
-            <div className="distribuicao-tpv" role="img" aria-label="Parte do TPV total por nível">
-              {d.niveis.map((n) => {
-                const x = distrib.get(n.letra);
-                const [fundo, texto] = corNivel(n.letra, letras);
-                if (!x?.centavos) return null;
-                return (
-                  <div
-                    key={n.letra}
-                    style={{ flex: `${x.centavos} 1 0`, background: fundo, color: texto }}
-                    title={`${n.letra}: ${x.empresas} empresas, ${reais(x.centavos)}`}
-                  >
-                    {n.letra}
-                  </div>
-                );
-              })}
-            </div>
-            <span className="suave" style={{ fontSize: 12 }}>
-              Largura = parte do TPV total do mês.
-            </span>
-          </>
-        ) : (
-          <p className="suave" style={{ margin: 0 }}>
-            Quando o Grok (ou o sync) mandar o TPV por empresa em <code>POST /ingest/tpv</code>, a carteira
-            aparece aqui.
+      <header className="linha entre">
+        <div>
+          <h1>TPV</h1>
+          <p className="suave" style={{ margin: '4px 0 0' }}>
+            Quanto cada cliente movimenta no console. Não muda a saúde.
           </p>
+        </div>
+        {admin && (
+          <Link className="botao" to="/regras?topico=tpv">
+            Editar níveis
+          </Link>
         )}
-      </section>
-
-      {/* conta de visualização: campos travados e botões de alterar escondidos (CSS .somente-leitura) */}
-      <fieldset className="somente-leitura" disabled={!admin}>
-        <Niveis d={d} />
-        <section className="grade" style={{ ['--min' as string]: '380px' }}>
-          <Regras d={d} />
-          <Excecoes d={d} />
+      </header>
+      {isLoading ? (
+        <Carregando />
+      ) : error || !data ? (
+        <Falha erro={error} />
+      ) : data.empresas.length === 0 ? (
+        <section className="cartao suave">
+          Nenhum TPV recebido ainda. Ele aparece aqui quando a rotina do servidor mandar o primeiro mês.
         </section>
-      </fieldset>
+      ) : (
+        <Conteudo d={data} />
+      )}
     </>
   );
 }
 
-function Niveis({ d }: { d: PainelTpv }) {
-  const salvar = useSalvarTpv();
-  const inicial = () =>
-    d.niveis.map((n) => ({
-      letra: n.letra,
-      nome: n.nome,
-      minimo: paraReais(n.minimo_centavos),
-      peso: String(n.peso),
-    }));
-  const [ns, setNs] = useState<NivelEdit[]>(inicial);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: recarrega só quando o servidor devolve níveis novos
-  useEffect(() => setNs(inicial()), [d.niveis]);
-  const distrib = new Map(d.distribuicao.map((x) => [x.letra, x]));
-  const letras = ns.map((n) => n.letra);
-  const mudar = (i: number, k: keyof NivelEdit, v: string) =>
-    setNs((xs) => xs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-  const exemplo = (peso: string) => {
-    const v = Math.min(100, Math.round(60 * numero(peso)));
-    const l = d.config.limites;
-    const c = v >= l.p1 ? 'P1' : v >= l.p2 ? 'P2' : v >= l.p3 ? 'P3' : v >= l.p4 ? 'P4' : 'P5';
-    return { v, c } as const;
+const inteiro = (v: number) => v.toLocaleString('pt-BR');
+const variacao = (a: number | null, b: number | null) => (a == null || !b ? null : ((a - b) / b) * 100);
+const ticket = (centavos: number | null, tx: number | null) =>
+  centavos != null && tx
+    ? (centavos / 100 / tx).toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+        maximumFractionDigits: 2,
+      })
+    : '—';
+
+const ORDENS = {
+  tpv: 'Maior TPV',
+  queda: 'Maior queda',
+  alta: 'Maior alta',
+  ticket: 'Maior ticket médio',
+  transacoes: 'Mais transações',
+  nome: 'Nome (A–Z)',
+} as const;
+type Ordem = keyof typeof ORDENS;
+
+function Conteudo({ d }: { d: CarteiraTpv }) {
+  const [alvo, setAlvo] = useState<string | null>(null);
+  const [busca, setBusca] = useState('');
+  const [nivel, setNivel] = useState('');
+  const [ordem, setOrdem] = useState<Ordem>('tpv');
+  const fim = d.meses.length - 1;
+  const mesAnterior = nomeMesLongo(d.meses[fim - 1] ?? d.mes).split(' ')[0];
+
+  const xs = d.empresas.map((e) => {
+    const atual = e.serie[fim] ?? null;
+    const anterior = e.serie[fim - 1] ?? null;
+    return { ...e, atual, anterior, medio: atual != null && e.transacoes ? atual / e.transacoes : null };
+  });
+  const somaMes = (i: number) => {
+    const v = xs.flatMap((e) => (e.serie[i] == null ? [] : [e.serie[i] as number]));
+    return v.length ? v.reduce((a, b) => a + b, 0) : null;
+  };
+  const total = somaMes(fim) ?? 0;
+  const um = xs.find((e) => e.id === alvo);
+  const serie = um ? um.serie : d.meses.map((_, i) => somaMes(i));
+  const atual = serie[fim] ?? null;
+  const contra = variacao(atual, serie[fim - 1] ?? null);
+  const comTx = xs.filter((e) => e.transacoes != null && e.atual != null);
+  const tx = um ? um.transacoes : comTx.length ? comTx.reduce((a, e) => a + (e.transacoes ?? 0), 0) : null;
+  // ticket médio só com quem tem os dois números
+  const baseTicket = um ? um.atual : comTx.reduce((a, e) => a + (e.atual ?? 0), 0);
+  const maiores = [...xs].sort((a, b) => (b.atual ?? 0) - (a.atual ?? 0));
+  const top3 = total ? (maiores.slice(0, 3).reduce((a, e) => a + (e.atual ?? 0), 0) / total) * 100 : 0;
+  const emQueda = xs.filter((e) => e.alerta_queda).length;
+
+  const mudancas = xs
+    .filter((e) => e.atual != null && e.anterior != null && e.atual !== e.anterior)
+    .map((e) => ({ ...e, dif: (e.atual as number) - (e.anterior as number) }))
+    .sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif))
+    .slice(0, 6)
+    .sort((a, b) => b.dif - a.dif);
+  const niveis = d.niveis.map((n, i) => {
+    const dele = xs.filter((e) => e.nivel === n.letra);
+    const v = dele.reduce((a, e) => a + (e.atual ?? 0), 0);
+    return { ...n, i, clientes: dele.length, v, pct: total ? (v / total) * 100 : 0 };
+  });
+
+  const menosInfinito = (v: number | null) => v ?? Number.NEGATIVE_INFINITY;
+  const comparar: Record<Ordem, (a: (typeof xs)[number], b: (typeof xs)[number]) => number> = {
+    tpv: (a, b) => (b.atual ?? -1) - (a.atual ?? -1),
+    queda: (a, b) => (a.vs_media_pct ?? 1e9) - (b.vs_media_pct ?? 1e9),
+    alta: (a, b) => (b.vs_media_pct ?? -1e9) - (a.vs_media_pct ?? -1e9),
+    ticket: (a, b) => (b.medio ?? -1) - (a.medio ?? -1),
+    transacoes: (a, b) => (menosInfinito(b.transacoes) > menosInfinito(a.transacoes) ? 1 : -1),
+    nome: (a, b) => a.nome.localeCompare(b.nome, 'pt-BR'),
+  };
+  const linhas = xs
+    .filter((e) => (!nivel || e.nivel === nivel) && e.nome.toLowerCase().includes(busca.trim().toLowerCase()))
+    .sort(comparar[ordem]);
+  const abrir = (id: string) => {
+    setAlvo(id === alvo ? null : id);
+    document.getElementById('tpv-grafico')?.scrollIntoView({ block: 'nearest' });
   };
 
   return (
-    <section className="cartao" style={{ padding: 0 }}>
-      <div style={{ padding: '18px 24px 8px' }}>
-        <h2 style={{ margin: 0 }}>Níveis</h2>
-        <span className="suave" style={{ fontSize: 12 }}>
-          TPV mínimo no mês (em reais) e peso na prioridade. O de mínimo 0 é o menor nível. Mudar aqui
-          recalcula a prioridade de todas as empresas na hora.
-        </span>
-      </div>
-      <div style={{ overflowX: 'auto' }}>
-        <table className="tabela" style={{ minWidth: 820 }}>
-          <thead>
-            <tr>
-              <th>Nível</th>
-              <th>Nome</th>
-              <th>TPV mínimo / mês (R$)</th>
-              <th>Peso</th>
-              <th>Empresas</th>
-              <th>Exemplo (saúde 40)</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {ns.map((n, i) => {
-              const [fundo, texto] = corNivel(n.letra, letras);
-              const ex = exemplo(n.peso);
-              return (
+    <>
+      <section className="cartao" id="tpv-grafico" style={{ display: 'grid', gap: 20 }}>
+        <div className="numeros-topo">
+          <div>
+            <div className="linha" style={{ minHeight: 40 }}>
+              <h2>{um ? um.nome : 'Carteira toda'}</h2>
+              {um && (
+                <>
+                  <button type="button" className="botao botao-pequeno" onClick={() => setAlvo(null)}>
+                    Ver carteira toda
+                  </button>
+                  <Link to={`/empresas/${um.id}`} style={{ fontSize: 13 }}>
+                    Abrir empresa
+                  </Link>
+                </>
+              )}
+            </div>
+            <div className="numero-grande">{reais(atual)}</div>
+            <div className="suave" style={{ fontSize: 13 }}>
+              em {nomeMesLongo(d.mes)} · <strong>{pct(contra)}</strong> contra {mesAnterior}
+            </div>
+          </div>
+          <dl>
+            {um ? (
+              <Fato
+                rotulo="Nível"
+                valor={um.nivel ?? '—'}
+                nota={um.fixo ? 'fixado em Regras' : 'pelo TPV do mês'}
+              />
+            ) : (
+              <Fato
+                rotulo="Clientes em queda"
+                valor={String(emQueda)}
+                nota={`${d.alerta_queda_pct}% ou mais abaixo da média`}
+              />
+            )}
+            {um ? (
+              <Fato
+                rotulo="Parte da carteira"
+                valor={
+                  total && um.atual != null
+                    ? `${((um.atual / total) * 100).toFixed(1).replace('.', ',')}%`
+                    : '—'
+                }
+                nota="do TPV total"
+              />
+            ) : (
+              <Fato rotulo="3 maiores clientes" valor={`${Math.round(top3)}%`} nota="do TPV total" />
+            )}
+            <Fato
+              rotulo="Transações"
+              valor={tx == null ? '—' : inteiro(tx)}
+              nota={tx == null ? 'ainda não recebidas' : 'no mês'}
+            />
+            <Fato rotulo="Ticket médio" valor={ticket(baseTicket, tx)} nota="por transação" />
+          </dl>
+        </div>
+        <GraficoLinha
+          rotulo={`TPV por mês, ${um ? um.nome : 'carteira toda'}`}
+          pontos={d.meses.map((m, i) => ({
+            nome: nomeMes(m),
+            valor: serie[i] ?? null,
+            nota:
+              i > 0 && variacao(serie[i] ?? null, serie[i - 1] ?? null) != null
+                ? `${pct(variacao(serie[i] ?? null, serie[i - 1] ?? null))} no mês`
+                : undefined,
+          }))}
+          valor={(v) => reais(v)}
+          eixo={eixoReais}
+        />
+      </section>
+
+      <section className="grade" style={{ ['--min' as string]: '360px' }}>
+        <article className="cartao" style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
+          <div>
+            <h2>Quem mais mudou contra {mesAnterior}</h2>
+            <span className="suave" style={{ fontSize: 13 }}>
+              Em R$, para mostrar o que pesa no total
+            </span>
+          </div>
+          {mudancas.length ? (
+            <BarrasDeMudanca
+              itens={mudancas.map((e) => ({
+                id: e.id,
+                nome: e.nome,
+                valor: e.dif,
+                texto: `${e.dif > 0 ? '+' : '−'}${reais(Math.abs(e.dif)).replace('R$ ', '')}`,
+                dica: `${e.nome}: ${pct(variacao(e.atual, e.anterior))} contra ${mesAnterior}`,
+              }))}
+            />
+          ) : (
+            <p className="suave" style={{ margin: 0 }}>
+              Precisa de dois meses seguidos para comparar.
+            </p>
+          )}
+        </article>
+        <article className="cartao" style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
+          <div>
+            <h2>De onde vem o TPV</h2>
+            <span className="suave" style={{ fontSize: 13 }}>
+              Parte de cada nível no total do mês
+            </span>
+          </div>
+          <BarraDividida
+            partes={niveis.map((n) => ({
+              nome: n.letra,
+              pct: n.pct,
+              dica: `Nível ${n.letra} (${n.nome}): ${reais(n.v)}, ${n.pct.toFixed(1).replace('.', ',')}%`,
+            }))}
+          />
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Nível</th>
+                <th className="dir">Clientes</th>
+                <th className="dir">TPV</th>
+              </tr>
+            </thead>
+            <tbody>
+              {niveis.map((n) => (
                 <tr key={n.letra}>
                   <td>
-                    <span className="selo-nivel" style={{ background: fundo, color: texto }}>
-                      {n.letra}
+                    <span className="linha" style={{ gap: 9, flexWrap: 'nowrap' }}>
+                      <i style={{ width: 10, height: 10, borderRadius: 3, background: corDaRampa(n.i)[0] }} />
+                      {n.letra} · {n.nome}
                     </span>
                   </td>
-                  <td>
-                    <input
-                      className="campo"
-                      aria-label={`Nome do nível ${n.letra}`}
-                      value={n.nome}
-                      onChange={(e) => mudar(i, 'nome', e.target.value)}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className="campo"
-                      inputMode="numeric"
-                      aria-label={`TPV mínimo do nível ${n.letra}`}
-                      value={n.minimo}
-                      onChange={(e) => mudar(i, 'minimo', e.target.value)}
-                    />
-                    <div className="suave" style={{ fontSize: 11 }}>
-                      {reais(paraCentavos(n.minimo || '0'))}
-                    </div>
-                  </td>
-                  <td>
-                    <input
-                      className="campo"
-                      inputMode="decimal"
-                      style={{ width: 80 }}
-                      aria-label={`Peso do nível ${n.letra}`}
-                      value={n.peso}
-                      onChange={(e) => mudar(i, 'peso', e.target.value)}
-                    />
-                  </td>
-                  <td>{distrib.get(n.letra)?.empresas ?? 0}</td>
-                  <td>
-                    <span
-                      className="selo-prioridade"
-                      style={{ background: CORES_PRIORIDADE[ex.c][0], color: CORES_PRIORIDADE[ex.c][1] }}
-                    >
-                      {ex.c} · {ex.v}
-                    </span>
-                  </td>
-                  <td>
-                    {ns.length > 2 && (
-                      <button
-                        type="button"
-                        className="botao"
-                        aria-label={`Remover nível ${n.letra}`}
-                        onClick={() => setNs((xs) => xs.filter((_, j) => j !== i))}
-                      >
-                        Remover
-                      </button>
-                    )}
-                  </td>
+                  <td className="dir">{n.clientes}</td>
+                  <td className="dir">{reais(n.v)}</td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="linha" style={{ padding: '12px 24px 20px' }}>
-        <button
-          type="button"
-          className="botao primario"
-          disabled={salvar.isPending}
-          onClick={() =>
-            salvar.mutate({
-              caminho: 'niveis',
-              metodo: 'PUT',
-              // do maior mínimo para o menor
-              corpo: [...ns]
-                .sort((a, b) => paraCentavos(b.minimo || '0') - paraCentavos(a.minimo || '0'))
-                .map((n) => ({
-                  letra: n.letra,
-                  nome: n.nome.trim(),
-                  minimo_centavos: paraCentavos(n.minimo || '0'),
-                  peso: numero(n.peso),
-                })),
-            })
-          }
-        >
-          Salvar níveis
-        </button>
-        {ns.length < 8 && (
-          <button
-            type="button"
-            className="botao"
-            onClick={() => {
-              const livre = LETRAS.find((l) => !ns.some((n) => n.letra === l)) ?? 'H';
-              setNs((xs) => [...xs, { letra: livre, nome: 'Novo', minimo: '0', peso: '1' }]);
-            }}
-          >
-            Adicionar nível
-          </button>
-        )}
-        <button type="button" className="botao" onClick={() => setNs(inicial())}>
-          Descartar
-        </button>
-        {salvar.error && <span className="erro">{mensagemErro(salvar.error)}</span>}
-        {salvar.isSuccess && <span style={{ color: '#067647', fontWeight: 600 }}>Salvo.</span>}
-      </div>
-    </section>
-  );
-}
+              ))}
+            </tbody>
+          </table>
+        </article>
+      </section>
 
-function Regras({ d }: { d: PainelTpv }) {
-  const salvar = useSalvarTpv();
-  const [c, setC] = useState({
-    janela: d.config.janela,
-    alerta: String(d.config.alerta_queda_pct),
-    p1: String(d.config.limites.p1),
-    p2: String(d.config.limites.p2),
-    p3: String(d.config.limites.p3),
-    p4: String(d.config.limites.p4),
-  });
-  const mudar = (k: keyof typeof c) => (v: string) => setC((x) => ({ ...x, [k]: v }));
-  return (
-    <article className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <h2 style={{ margin: 0 }}>Como calcular</h2>
-      <fieldset className="escolha-gravidade">
-        <legend>Janela do TPV que define o nível</legend>
-        {(
-          [
-            ['mes_fechado', 'Último mês fechado'],
-            ['media_3m', 'Média dos últimos 3 meses (mais estável)'],
-          ] as const
-        ).map(([v, r]) => (
-          <label key={v} className="linha" style={{ gap: 8, fontSize: 14, minHeight: 32 }}>
-            <input
-              type="radio"
-              name="janela"
-              checked={c.janela === v}
-              onChange={() => setC((x) => ({ ...x, janela: v }))}
-            />
-            {r}
-          </label>
-        ))}
-      </fieldset>
-      <Rotulo texto="Alerta de queda: TPV do mês abaixo da média dos 3 anteriores em (%)" largura="1 1 auto">
-        <input
-          className="campo"
-          inputMode="numeric"
-          style={{ width: 100, alignSelf: 'flex-start' }}
-          value={c.alerta}
-          onChange={(e) => mudar('alerta')(e.target.value)}
-        />
-      </Rotulo>
-      <div>
-        <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--texto-2)', marginBottom: 6 }}>
-          Prioridade mínima de cada classe (abaixo de P4 é P5)
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 90px))', gap: 10 }}>
-          {(['p1', 'p2', 'p3', 'p4'] as const).map((k) => (
-            <Rotulo key={k} texto={k.toUpperCase()} largura="1 1 auto">
+      <section className="cartao" style={{ padding: 0 }}>
+        <div className="filtros-linha">
+          <div>
+            <h2>Clientes</h2>
+            <span className="suave" style={{ fontSize: 13 }}>
+              Clique no nome para ver o histórico no gráfico
+            </span>
+          </div>
+          <div className="linha" style={{ alignItems: 'flex-end' }}>
+            <label className="rotulo-campo">
+              Buscar
               <input
                 className="campo"
-                inputMode="numeric"
-                value={c[k]}
-                onChange={(e) => mudar(k)(e.target.value)}
+                type="search"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
               />
-            </Rotulo>
-          ))}
-        </div>
-      </div>
-      <div className="linha">
-        <button
-          type="button"
-          className="botao primario"
-          disabled={salvar.isPending}
-          onClick={() =>
-            salvar.mutate({
-              caminho: 'config',
-              metodo: 'PUT',
-              corpo: {
-                janela: c.janela,
-                alerta_queda_pct: Number(c.alerta),
-                limites: { p1: Number(c.p1), p2: Number(c.p2), p3: Number(c.p3), p4: Number(c.p4) },
-              },
-            })
-          }
-        >
-          Salvar regras
-        </button>
-        {salvar.error && <span className="erro">{mensagemErro(salvar.error)}</span>}
-        {salvar.isSuccess && <span style={{ color: '#067647', fontWeight: 600 }}>Salvo.</span>}
-      </div>
-      {d.config.atualizado_por && (
-        <span className="suave" style={{ fontSize: 12 }}>
-          Última mudança: {d.config.atualizado_por},{' '}
-          {new Date(d.config.atualizado_em).toLocaleString('pt-BR', {
-            dateStyle: 'short',
-            timeStyle: 'short',
-          })}
-        </span>
-      )}
-    </article>
-  );
-}
-
-function Excecoes({ d }: { d: PainelTpv }) {
-  const salvar = useSalvarTpv();
-  const empresas = useEmpresasCadastro('', false);
-  const letras = d.niveis.map((n) => n.letra);
-  const vazio = { empresa_id: '', letra: letras[0] ?? 'A', motivo: '', valido_ate: '', por: '' };
-  const [nova, setNova] = useState<typeof vazio | null>(null);
-
-  return (
-    <article className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div className="linha entre">
-        <div>
-          <h2 style={{ margin: 0 }}>Exceções</h2>
-          <span className="suave" style={{ fontSize: 12 }}>
-            Empresa com nível fixo, independente do TPV, sempre com motivo
-          </span>
-        </div>
-        {!nova && (
-          <button type="button" className="botao" onClick={() => setNova(vazio)}>
-            Adicionar exceção
-          </button>
-        )}
-      </div>
-
-      {nova && (
-        <form
-          className="aprovacao"
-          onSubmit={(e) => {
-            e.preventDefault();
-            salvar.mutate(
-              {
-                caminho: 'excecoes',
-                metodo: 'POST',
-                corpo: {
-                  empresa_id: nova.empresa_id,
-                  letra: nova.letra,
-                  motivo: nova.motivo.trim(),
-                  valido_ate: nova.valido_ate || null,
-                  por: nova.por.trim() || undefined,
-                },
-              },
-              { onSuccess: () => setNova(null) },
-            );
-          }}
-        >
-          <div className="linha" style={{ alignItems: 'flex-end' }}>
-            <Rotulo texto="Empresa *">
-              <select
-                className="campo"
-                required
-                value={nova.empresa_id}
-                onChange={(e) => setNova({ ...nova, empresa_id: e.target.value })}
-              >
-                <option value="">Selecione</option>
-                {empresas.data?.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.nome}
-                  </option>
-                ))}
-              </select>
-            </Rotulo>
-            <Rotulo texto="Nível *" largura="0 1 110px">
-              <select
-                className="campo"
-                value={nova.letra}
-                onChange={(e) => setNova({ ...nova, letra: e.target.value })}
-              >
+            </label>
+            <label className="rotulo-campo">
+              Nível
+              <select className="campo" value={nivel} onChange={(e) => setNivel(e.target.value)}>
+                <option value="">Todos</option>
                 {d.niveis.map((n) => (
                   <option key={n.letra} value={n.letra}>
                     {n.letra} · {n.nome}
                   </option>
                 ))}
               </select>
-            </Rotulo>
-            <Rotulo texto="Vale até" largura="0 1 170px">
-              <input
-                className="campo"
-                type="date"
-                value={nova.valido_ate}
-                onChange={(e) => setNova({ ...nova, valido_ate: e.target.value })}
-              />
-            </Rotulo>
+            </label>
+            <label className="rotulo-campo">
+              Ordem
+              <select className="campo" value={ordem} onChange={(e) => setOrdem(e.target.value as Ordem)}>
+                {Object.entries(ORDENS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-          <Rotulo texto="Motivo *" largura="1 1 auto">
-            <input
-              className="campo"
-              required
-              minLength={3}
-              value={nova.motivo}
-              placeholder="Ex.: contrato novo; TPV deve triplicar em janeiro"
-              onChange={(e) => setNova({ ...nova, motivo: e.target.value })}
-            />
-          </Rotulo>
-          <Rotulo texto="Lançado por" largura="0 1 240px">
-            <input
-              className="campo"
-              value={nova.por}
-              onChange={(e) => setNova({ ...nova, por: e.target.value })}
-            />
-          </Rotulo>
-          <div className="linha">
-            <button type="submit" className="botao primario" disabled={salvar.isPending}>
-              Salvar exceção
-            </button>
-            <button type="button" className="botao" onClick={() => setNova(null)}>
-              Cancelar
-            </button>
-            {salvar.error && <span className="erro">{mensagemErro(salvar.error)}</span>}
-          </div>
-        </form>
-      )}
+        </div>
+        <div className="rolagem">
+          <table className="tabela" style={{ minWidth: 860 }}>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Nível</th>
+                <th className="dir">TPV</th>
+                <th className="dir">Contra a média de 3 meses</th>
+                <th className="dir">Parte do total</th>
+                <th className="dir">Transações</th>
+                <th className="dir">Ticket médio</th>
+              </tr>
+            </thead>
+            <tbody>
+              {linhas.map((e) => (
+                <tr key={e.id}>
+                  <td>
+                    <button
+                      type="button"
+                      className="botao-link"
+                      aria-pressed={e.id === alvo}
+                      style={{
+                        color: 'var(--primaria)',
+                        fontWeight: e.id === alvo ? 700 : 500,
+                        textAlign: 'left',
+                      }}
+                      onClick={() => abrir(e.id)}
+                    >
+                      {e.nome}
+                    </button>
+                  </td>
+                  <td>
+                    {e.nivel ?? '—'}
+                    {e.fixo ? ' (fixo)' : ''}
+                  </td>
+                  <td className="dir">
+                    <strong>{reais(e.atual)}</strong>
+                  </td>
+                  <td className="dir">
+                    {e.alerta_queda ? (
+                      <span className="badge risco">{pct(e.vs_media_pct)}</span>
+                    ) : (
+                      pct(e.vs_media_pct)
+                    )}
+                  </td>
+                  <td className="dir">
+                    {total && e.atual != null
+                      ? `${((e.atual / total) * 100).toFixed(1).replace('.', ',')}%`
+                      : '—'}
+                  </td>
+                  <td className="dir">{e.transacoes == null ? '—' : inteiro(e.transacoes)}</td>
+                  <td className="dir">{ticket(e.atual, e.transacoes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="suave" style={{ margin: 0, padding: '14px 24px', fontSize: 13 }}>
+          {linhas.length === 0 && 'Nenhum cliente com esse filtro. '}
+          {d.sem_tpv > 0 && `${d.sem_tpv} clientes do cadastro sem TPV nos últimos 12 meses. `}
+          {d.ultimo_envio.em &&
+            `Último envio: ${new Date(d.ultimo_envio.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.`}
+        </p>
+      </section>
+    </>
+  );
+}
 
-      {d.excecoes.length === 0 && !nova && <p className="suave">Nenhuma exceção.</p>}
-      {d.excecoes.map((x) => {
-        const [fundo, texto] = corNivel(x.letra, letras);
-        return (
-          <div key={x.empresa_id} className="lancamento-item" style={{ opacity: x.vencida ? 0.55 : 1 }}>
-            <span className="selo-nivel" style={{ background: fundo, color: texto }}>
-              {x.letra}
-            </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <Link to={`/empresas/${x.empresa_id}`} style={{ fontWeight: 600 }}>
-                {x.empresa_nome}
-              </Link>
-              <div style={{ fontSize: 13, color: 'var(--texto-2)' }}>{x.motivo}</div>
-              <div className="suave" style={{ fontSize: 12 }}>
-                {x.valido_ate
-                  ? `${x.vencida ? 'venceu em' : 'até'} ${new Date(`${x.valido_ate}T12:00:00`).toLocaleDateString('pt-BR')}`
-                  : 'sem data para acabar'}{' '}
-                · por {x.criado_por}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="botao perigo"
-              disabled={salvar.isPending}
-              onClick={() => salvar.mutate({ caminho: `excecoes/${x.empresa_id}`, metodo: 'DELETE' })}
-            >
-              Remover
-            </button>
-          </div>
-        );
-      })}
-    </article>
+export function Fato({ rotulo, valor, nota }: { rotulo: string; valor: string; nota: string }) {
+  return (
+    <div>
+      <dt>{rotulo}</dt>
+      <dd>
+        <strong>{valor}</strong>
+      </dd>
+      <dd>{nota}</dd>
+    </div>
   );
 }

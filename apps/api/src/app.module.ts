@@ -27,6 +27,9 @@ import { SuporteService } from './modulos/suporte/suporte.service';
 import { SyncController } from './modulos/sync/sync.controller';
 import { TpvController } from './modulos/tpv/tpv.controller';
 import { TpvService } from './modulos/tpv/tpv.service';
+import { RegrasService } from './modulos/uso/regras.service';
+import { UsoController } from './modulos/uso/uso.controller';
+import { UsoService } from './modulos/uso/uso.service';
 
 /**
  * Para adicionar um módulo: crie a pasta em `modulos/`, com controller + service,
@@ -47,6 +50,7 @@ import { TpvService } from './modulos/tpv/tpv.service';
     SyncController,
     LancamentosController,
     TpvController,
+    UsoController,
     AuthController,
     ContasController,
     LogsController,
@@ -62,6 +66,8 @@ import { TpvService } from './modulos/tpv/tpv.service';
     EntradaService,
     LancamentosService,
     TpvService,
+    UsoService,
+    RegrasService,
     ContasService,
     EmailService,
     SuporteService,

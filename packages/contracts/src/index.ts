@@ -10,6 +10,7 @@ export * from './jira';
 export * from './sync';
 export * from './lancamentos';
 export * from './tpv';
+export * from './uso';
 export * from './contas';
 export * from './logs';
 export * from './suporte';

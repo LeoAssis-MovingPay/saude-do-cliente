@@ -11,13 +11,22 @@ import { SobreTpv } from '../componentes/SobreTpv';
 
 const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
-type Fonte = 'Jira · SUP' | 'Jira · DSMM' | 'WhatsApp' | 'WhatsApp + Jira' | 'Manual';
+type Fonte =
+  | 'Console'
+  | 'Registradora'
+  | 'Jira · SUP'
+  | 'Jira · DSMM'
+  | 'WhatsApp'
+  | 'WhatsApp + Jira'
+  | 'Manual';
 const COR_FONTE: Record<Fonte, string> = {
   'Jira · SUP': 'tom-b',
   'Jira · DSMM': 'tom-roxo',
   WhatsApp: 'tom-g',
   'WhatsApp + Jira': 'tom-cinza',
   Manual: 'tom-a',
+  Console: 'tom-b',
+  Registradora: 'tom-roxo',
 };
 
 interface Regra {
@@ -103,6 +112,20 @@ const REGRAS: Regra[] = [
     bonus: true,
   },
   {
+    icone: 'tpv',
+    sinal: 'Queda de uso',
+    fonte: 'Console',
+    regra: `Transações do mês mais de ${C.quedaUso.inicioPct}% abaixo da média dos 3 anteriores do próprio cliente, descontada a variação da carteira: −${C.quedaUso.pontos}, e mais 1 a cada ${C.quedaUso.pctPorPonto}%.`,
+    maximo: C.quedaUso.maximo,
+  },
+  {
+    icone: 'registradora',
+    sinal: 'Registradora crítica',
+    fonte: 'Registradora',
+    regra: `−${C.registradora.descontoSaude} quando o cliente vende, mas as URs não chegam à registradora: credencial recusada, ${C.registradora.paradasCriticoPct}% ou mais das URs paradas, ou mais de ${C.registradora.toleranciaDiasSemUr} dias úteis sem UR.`,
+    maximo: C.registradora.descontoSaude,
+  },
+  {
     icone: 'usuarios',
     sinal: 'Ajuste manual',
     fonte: 'Manual',
@@ -152,6 +175,8 @@ const NOME_REGRA: Record<string, string> = {
   entregas: 'Entrega',
   elogios: 'Elogio',
   ajuste_manual: 'Ajuste',
+  queda_uso: 'Uso',
+  registradora: 'Registradora',
 };
 
 function Cartao({ children, estilo }: { children: ReactNode; estilo?: React.CSSProperties }) {
@@ -356,7 +381,8 @@ export function Sobre() {
           <h2>Todas as regras</h2>
           <span className="suave">
             Janela móvel de 30 dias (volume compara com as 12 semanas anteriores), recalculada todo dia às
-            08:00 e a cada lote novo. Versão das regras: {C.versao}.
+            08:00 e a cada lote novo. Valores padrão ({C.versao}); o que um admin mudar em Regras vale por
+            cima.
           </span>
         </div>
         <div className="rolagem">

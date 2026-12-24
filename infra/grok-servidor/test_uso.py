@@ -1,0 +1,68 @@
+import os
+import sys
+import unittest
+from datetime import date
+
+sys.path.insert(0, os.path.dirname(__file__))
+import uso as u  # noqa: E402
+
+
+class Datas(unittest.TestCase):
+    def test_meses_fechados(self):
+        self.assertEqual(u.meses_fechados(date(2026, 12, 24)), ["2026-08", "2026-09", "2026-10", "2026-11"])
+        self.assertEqual(u.meses_fechados(date(2027, 2, 1)), ["2026-10", "2026-11", "2026-12", "2027-01"])
+
+    def test_limites(self):
+        self.assertEqual(u.limites_do_mes("2026-12"), (date(2026, 12, 1), date(2027, 1, 1)))
+        self.assertEqual(len(u.dias_entre(*u.limites_do_mes("2026-02"))), 28)
+
+    def test_so_le_o_que_falta_e_os_recentes(self):
+        lidos = {d: {} for d in u.dias_entre(date(2026, 11, 1), date(2026, 12, 1))}
+        self.assertEqual(u.dias_a_ler(lidos, ["2026-11"], date(2026, 12, 24)), [])
+        self.assertEqual(u.dias_a_ler(lidos, ["2026-11"], date(2026, 12, 2)), ["2026-11-29", "2026-11-30"])
+
+
+class Uso(unittest.TestCase):
+    def test_mes_incompleto_fica_de_fora(self):
+        dias = {d: {"1": 2} for d in u.dias_entre(date(2026, 11, 1), date(2026, 12, 1))}
+        self.assertEqual(u.somar_meses(dias, ["2026-10", "2026-11"]), {"2026-11": {"1": 60}})
+
+    def test_cliente_que_sumiu_vira_zero(self):
+        r = u.itens_de_uso({"2026-10": {"1": 5}, "2026-11": {}}, {"2026-11": {"2": 7}})
+        self.assertEqual(
+            r,
+            [
+                {"customer_id": "1", "mes": "2026-10", "transacoes": 5},
+                {"customer_id": "1", "mes": "2026-11", "transacoes": 0},
+                {"customer_id": "2", "mes": "2026-11", "urs": 7},
+            ],
+        )
+
+
+class Registradora(unittest.TestCase):
+    def test_credencial(self):
+        e = lambda status, http=None, sem=False: {"status": status, "http": http, "sem_token": sem, "n": 1}  # noqa: E731
+        self.assertEqual(u.credencial([e("failed", 401)], 0), "recusada")
+        self.assertEqual(u.credencial([e("failed", 401), e("success", 207)], 0), "ok")
+        self.assertEqual(u.credencial([e("pending", None, True)], 0), "sem_token")
+        self.assertEqual(u.credencial([e("pending", None, True)], 9), "ok")  # voltou a funcionar
+        self.assertEqual(u.credencial([e("failed", 207)], 0), "ok")  # erro de uma loja, não da credencial
+        self.assertEqual(u.credencial([], 0), "ok")
+
+    def test_montar(self):
+        refs = {
+            "a": {"cliente": "223", "registradora": "CERC", "ultima": None},
+            "b": {"cliente": "223", "registradora": "CERC", "ultima": None},
+        }
+        envios = {"2026-12-22": [{"ref": "a", "categoria": "aceita", "n": 8}, {"ref": "a", "categoria": "loja_sem_cadastro", "n": 2}]}
+        r = u.montar_registradora(refs, ["2026-12-21", "2026-12-22"], envios, {"2026-12-21": {}, "2026-12-22": {"223": [50, 48]}}, {})
+        self.assertEqual(r[0]["dias"][0], {"dia": "2026-12-21", "parcelas": 0, "parcelas_com_ur": 0, "urs": 0, "aceitas": 0})
+        self.assertEqual(r[0]["dias"][1], {"dia": "2026-12-22", "parcelas": 50, "parcelas_com_ur": 48, "urs": 10, "aceitas": 8})
+        self.assertEqual(r[0]["motivos"], [{"codigo": "loja_sem_cadastro", "urs": 2, "desde": "2026-12-22"}])
+        self.assertIsNone(r[1]["dias"][1]["parcelas"])  # segunda referência não conta as parcelas de novo
+        sem_mysql = u.montar_registradora(refs, ["2026-12-22"], envios, None, {})
+        self.assertIsNone(sem_mysql[0]["dias"][0]["parcelas"])
+
+
+if __name__ == "__main__":
+    unittest.main()

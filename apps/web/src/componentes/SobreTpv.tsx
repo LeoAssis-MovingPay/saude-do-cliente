@@ -36,7 +36,7 @@ export function SobreTpv() {
           </span>
         </div>
         <Link to="/tpv" style={{ fontSize: 13 }}>
-          Ver e ajustar os níveis
+          Ver o TPV da carteira
         </Link>
       </div>
 

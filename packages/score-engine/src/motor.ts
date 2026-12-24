@@ -50,6 +50,7 @@ export function semDados(s: SinaisSaude): boolean {
     s.entregas.length === 0 &&
     s.elogios.length === 0 &&
     s.primeiraRespostaJira.n === 0 &&
-    !s.ajusteManual
+    !s.ajusteManual &&
+    !s.registradoraCritica
   );
 }

@@ -70,6 +70,7 @@ const CAMINHOS = {
   ),
   mensagem: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />,
   regras: <path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5" />,
+  registradora: <path d="M6 3h8l5 5v13H6zM14 3v5h5M9 14l2 2 4-4" />,
   copiar: (
     <>
       <rect x="9" y="9" width="11" height="11" rx="2" />

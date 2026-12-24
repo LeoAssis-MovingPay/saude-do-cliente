@@ -12,6 +12,12 @@ export function reais(centavos: number | null | undefined, casas = 1): string {
   return `R$ ${f(r, 0)}`;
 }
 
+/** Rótulo curto do eixo: 25 mi, 500 mil, 0. */
+export const eixoReais = (centavos: number) =>
+  centavos === 0
+    ? '0'
+    : reais(centavos, (centavos / 1e8) % 1 ? (((centavos / 1e8) * 10) % 1 ? 2 : 1) : 0).replace('R$ ', '');
+
 export const pct = (v: number | null | undefined) =>
   v == null
     ? '—'
@@ -57,7 +63,7 @@ export function SeloPrioridade({ tpv, grande = false }: { tpv: TpvEmpresa | null
     <span
       className={grande ? 'selo-prioridade grande' : 'selo-prioridade'}
       style={{ background: fundo, color: texto }}
-      title={`Prioridade ${valor}: (100 − saúde) × peso ${tpv.peso.toLocaleString('pt-BR')} do nível de TPV`}
+      title={`Prioridade ${valor}: (100 − saúde) × peso ${tpv.peso.toLocaleString('pt-BR')} do nível de ${tpv.prioridadePor === 'uso' ? 'uso' : 'TPV'}`}
     >
       {grande ? (
         <>

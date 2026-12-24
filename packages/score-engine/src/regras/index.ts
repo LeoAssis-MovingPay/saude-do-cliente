@@ -6,7 +6,9 @@ import { regraElogios } from './elogios';
 import { regraEntregas } from './entregas';
 import { regraPrimeiraResposta } from './primeira-resposta';
 import { regraPrimeiraRespostaJira } from './primeira-resposta-jira';
+import { regraQuedaUso } from './queda-uso';
 import { regraReaberturas } from './reaberturas';
+import { regraRegistradora } from './registradora';
 import { regraSupParado } from './sup-parado';
 import { regraTicketsAbertos } from './tickets-abertos';
 import { regraVolume } from './volume';
@@ -28,6 +30,8 @@ export const REGRAS: readonly RegraSaude[] = [
   regraDsmm,
   regraEntregas,
   regraElogios,
+  regraQuedaUso,
+  regraRegistradora,
   regraAjusteManual,
 ];
 
@@ -40,7 +44,9 @@ export {
   regraPrimeiraResposta,
   regraPrimeiraRespostaJira,
   regraSupParado,
+  regraQuedaUso,
   regraReaberturas,
+  regraRegistradora,
   regraTicketsAbertos,
   regraVolume,
 };

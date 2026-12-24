@@ -97,6 +97,9 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `POST /sugestoes/:id/aprovar\|rejeitar`, `POST /painel/atritos`… | `painel:write` | Ações do time |
 | `POST /lancamentos/atritos\|interacoes\|notas\|elogios`, `GET /lancamentos/recentes` | `painel:write` / `painel:read` | Tela Lançar manualmente: atrito (gravidade baixa a altíssima), interação fora do WhatsApp/Jira (conta como atendimento), nota e elogio/feedback (elogio soma pontos no usuário e na empresa) |
 | `POST /ingest/tpv` | `ingest:write` | TPV mensal por empresa (Grok/sync); não mexe na saúde, só na prioridade ([docs](docs/tpv.md)) |
+| `POST /ingest/uso` | `ingest:write` | Transações e URs por empresa e mês ([docs](docs/uso-e-registradora.md)) |
+| `POST /ingest/registradora` | `ingest:write` | Parcelas e URs por dia, credencial e motivos ([docs](docs/uso-e-registradora.md)) |
+| `GET/PUT /painel/regras` | `painel:write` | Todas as regras da Saúde, com simulação e exceções ([docs](docs/uso-e-registradora.md)) |
 | `GET /painel/tpv`, `PUT /painel/tpv/niveis\|config`, `POST/DELETE /painel/tpv/excecoes` | `painel:read` / `painel:write` | Tela Níveis de TPV |
 | `POST /auth/login`, `POST /auth/sair`, `GET/PUT /auth/eu`, `PUT /auth/eu/senha` | público / sessão | Login do painel (cookie httpOnly) e a própria conta |
 | `POST /auth/esqueci`, `GET /auth/link/:token`, `POST /auth/definir-senha`, `GET /auth/config` | público | Convite e redefinição de senha por e-mail (SMTP do WorkMail; links de uso único) |

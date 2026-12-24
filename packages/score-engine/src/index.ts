@@ -6,3 +6,5 @@ export * from './atendimento';
 export * from './util/tempo';
 export { REGRAS } from './regras';
 export * from './prioridade';
+export * from './uso';
+export * from './registradora';
