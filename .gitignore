@@ -3,9 +3,14 @@ dist/
 .turbo/
 coverage/
 .env
+.env.*
+!.env.example
 *.log
 dump.rdb
 *.timestamp-*.mjs
+
+# cópias do banco têm dados de clientes
+*.dump
 
 # planilhas com dados de clientes nunca vão para o git
 *.csv

@@ -19,7 +19,7 @@ pergunta ao painel se é hora de rodar.
 2. **Copiar os arquivos** (como root):
 
    ```bash
-   cd /home/administrador/docker/saude-do-cliente/infra/grok-servidor
+   cd /opt/saude-clientes/infra/grok-servidor
    install -m 755 -o root -g grokbot run-demandas.sh demandas.py mascarar.py /opt/grok-servidor/scripts/
    install -m 640 -o root -g grokbot demandas.md /opt/grok-servidor/prompts/
    install -d -m 750 -o grokbot -g grokbot /opt/grok-servidor/estado
@@ -78,7 +78,7 @@ Só instale depois que o painel estiver com a migração `0023`.
 ## Instalar (como root)
 
 ```bash
-cd /home/administrador/docker/saude-do-cliente/infra/grok-servidor
+cd /opt/saude-clientes/infra/grok-servidor
 install -m 755 -o root -g grokbot run-encerrar.sh encerrar.py demandas.py mascarar.py /opt/grok-servidor/scripts/
 install -m 640 -o root -g grokbot encerrar.md /opt/grok-servidor/prompts/
 ```
@@ -130,7 +130,7 @@ No `.env` do grok-servidor: `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PAS
 apt-get install -y python3-venv
 python3 -m venv /opt/grok-servidor/venv-uso
 /opt/grok-servidor/venv-uso/bin/pip install mysql-connector-python pymongo
-cd /home/administrador/docker/saude-do-cliente/infra/grok-servidor
+cd /opt/saude-clientes/infra/grok-servidor
 install -m 755 -o root -g grokbot run-uso.sh uso.py /opt/grok-servidor/scripts/
 install -d -m 750 -o grokbot -g grokbot /opt/grok-servidor/estado
 ```
