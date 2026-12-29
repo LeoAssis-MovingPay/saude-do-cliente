@@ -57,8 +57,9 @@ export class RegrasService {
     if (r.score) {
       const versao = `painel.${new Date().toISOString().slice(0, 19)}`;
       await uso.salvarConfigScore(this.db, versao, { ...r.score, versao }, por);
-      await this.saudeService.recalcularTudo(0, por);
     }
+    // o nível de uso também pesa na saúde
+    if (r.score || r.uso) await this.saudeService.recalcularTudo(0, por);
     const partes = [r.score && 'score de saúde', (r.uso || r.limites) && 'uso e prioridade'].filter(Boolean);
     await logs.gravar(this.db, [
       {
@@ -124,12 +125,14 @@ export class RegrasService {
     if (x.valido_ate && x.valido_ate < this.usoService.hoje())
       throw new BadRequestException({ erro: 'validade_no_passado', mensagem: 'A validade já passou.' });
     await uso.salvarExcecao(this.db, { ...x, valido_ate: x.valido_ate ?? null, criado_por: por });
+    await this.saudeService.recalcularTudo(0, por);
     return this.ler();
   }
 
   async removerExcecao(empresaId: string) {
     if (!(await uso.removerExcecao(this.db, empresaId)))
       throw new NotFoundException({ erro: 'excecao_nao_encontrada' });
+    await this.saudeService.recalcularTudo(0, 'painel');
     return this.ler();
   }
 }

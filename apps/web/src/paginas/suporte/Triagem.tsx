@@ -34,8 +34,9 @@ export function Triagem() {
         </span>
         <h1>Triagem</h1>
         <p className="suave" style={{ margin: '4px 0 0', maxWidth: 760 }}>
-          O que chegou pelo Slack e pelo Grok e ainda não virou trabalho. Ligue à empresa, escolha o dono e
-          aceite; sem dono, a demanda vai para "Sem dono" na Fila. Mais antigas primeiro.
+          O que chegou pelo Slack, pelo Grok ou por caso crítico da Saúde e ainda não virou trabalho. Ligue à
+          empresa, escolha o dono e aceite; sem dono, a demanda vai para "Sem dono" na Fila. Mais antigas
+          primeiro.
         </p>
       </header>
 

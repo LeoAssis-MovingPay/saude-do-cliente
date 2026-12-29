@@ -143,6 +143,7 @@ const EXEMPLO: SinaisSaude = {
   elogios: [],
   ajusteManual: null,
   variacaoUso: { pct: -31, medianaCarteira: -1 },
+  nivelUso: 'A',
 };
 
 const PARTES = [
@@ -341,6 +342,8 @@ function Saude({ c }: { c: ConfigScore }) {
         </p>
       </div>
 
+      <PesoPeloUso c={c} />
+
       <div>
         <h3>Tudo o que mexe na saúde</h3>
         <div className="rolagem">
@@ -387,6 +390,43 @@ function Saude({ c }: { c: ConfigScore }) {
         </div>
       </div>
     </Parte>
+  );
+}
+
+const NOME_SINAL: Record<keyof ConfigScore['pesoUso']['sinais'], string> = {
+  tickets_abertos: 'SUP aberto',
+  sup_parado: 'SUP parado',
+  dsmm: 'bug em DSMM',
+  reaberturas: 'SUP reaberto',
+  primeira_resposta: '1ª resposta no WhatsApp',
+  primeira_resposta_jira: '1ª resposta nos SUP',
+  volume: 'conversas acima do normal',
+  atritos: 'atritos',
+  queda_uso: 'queda de uso',
+  registradora: 'caso crítico na registradora',
+};
+
+function PesoPeloUso({ c }: { c: ConfigScore }) {
+  const { niveis, sinais } = c.pesoUso;
+  const valem = (Object.keys(NOME_SINAL) as (keyof typeof NOME_SINAL)[]).filter((k) => sinais[k]);
+  if (!valem.length) return null;
+  return (
+    <div>
+      <h3>O mesmo problema pesa mais em quem usa mais</h3>
+      <p>
+        Antes de entrar na conta, os pontos são multiplicados pelo nível de uso do cliente. O limite de cada
+        sinal não muda, e quem não tem dado de uso fica com peso 1. O usuário segue o nível da empresa dele.
+      </p>
+      <dl className="pesos-uso">
+        {(['A', 'B', 'C', 'D', 'E'] as const).map((l) => (
+          <div key={l}>
+            <dt>Nível {l}</dt>
+            <dd>× {f(niveis[l])}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>Vale para: {valem.map((k) => NOME_SINAL[k]).join(', ')}.</p>
+    </div>
   );
 }
 
@@ -594,7 +634,8 @@ function Registradora({ c }: { c: ConfigScore }) {
       </div>
       <p className="suave">
         Olha os últimos 21 dias, menos os {f(r.carenciaDiasUteis)} dias úteis mais recentes: a UR deles ainda
-        pode estar a caminho. Quem não usa registradora não tem nota. Veja a{' '}
+        pode estar a caminho. Cliente marcado como "Não usa UR" no cadastro fica de fora e não tem nota. Caso
+        crítico entra sozinho na Triagem do Suporte, se isso estiver ligado nas Regras de lá. Veja a{' '}
         <Link to="/registradora">Registradora da carteira</Link>.
       </p>
     </Parte>

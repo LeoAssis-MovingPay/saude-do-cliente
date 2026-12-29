@@ -27,6 +27,15 @@ export interface EmpresasTable {
   oculta_por: string | null;
   oculta_motivo: string | null;
   interna: Generated<boolean>;
+  /** Não registra URs: fora da registradora. */
+  nao_usa_ur: Generated<boolean>;
+}
+
+/** Quem está em caso crítico na registradora e a demanda aberta por isso. */
+export interface RegistradoraCriticosTable {
+  empresa_id: string;
+  demanda_id: string | null;
+  desde: CriadoEm;
 }
 
 export interface UsuariosTable {
@@ -705,6 +714,7 @@ export interface DB {
   relatorios_semanais: RelatoriosSemanaisTable;
   demandas: DemandasTable;
   demanda_eventos: DemandaEventosTable;
+  registradora_criticos: RegistradoraCriticosTable;
   impedimentos: ImpedimentosTable;
   demanda_impedimentos: DemandaImpedimentosTable;
   problemas_massa: ProblemasMassaTable;

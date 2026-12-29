@@ -132,6 +132,7 @@ export type ExcecaoUso = z.infer<typeof ExcecaoUso>;
 
 const n = z.number().min(0).max(1000);
 const pct = z.number().min(0).max(100);
+const mult = z.number().min(0).max(5);
 const divisor = z.number().positive().max(1000);
 const porGravidade = z.object({ altissima: n, alta: n, media: n, baixa: n });
 const porPrioridade = z.object({ critica: n, alta: n, media: n, baixa: n });
@@ -171,6 +172,21 @@ export const RegrasScore = z.object({
     paradasCriticoPct: pct,
     notaMaximaCritico: pct,
     descontoSaude: pct,
+  }),
+  pesoUso: z.object({
+    niveis: z.object({ A: mult, B: mult, C: mult, D: mult, E: mult }),
+    sinais: z.object({
+      tickets_abertos: z.boolean(),
+      sup_parado: z.boolean(),
+      dsmm: z.boolean(),
+      reaberturas: z.boolean(),
+      primeira_resposta: z.boolean(),
+      primeira_resposta_jira: z.boolean(),
+      volume: z.boolean(),
+      atritos: z.boolean(),
+      queda_uso: z.boolean(),
+      registradora: z.boolean(),
+    }),
   }),
 });
 export type RegrasScore = z.infer<typeof RegrasScore>;

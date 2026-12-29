@@ -144,7 +144,7 @@ export interface RegistradoraEmpresa extends NotaRegistradora {
 }
 /** Página de URs da empresa. registradora null = não usa, ou a rotina ainda não leu. */
 export interface UrsDaEmpresa {
-  empresa: { id: string; nome: string };
+  empresa: { id: string; nome: string; nao_usa_ur: boolean };
   registradora:
     | (Omit<RegistradoraEmpresa, 'dias'> & {
         dias: {
@@ -288,6 +288,7 @@ export interface DetalheEmpresa {
     jira_organizacao: string | null;
     ativo: boolean;
     interna?: boolean;
+    nao_usa_ur?: boolean;
     oculta?: boolean;
     oculta_motivo?: string | null;
   };
@@ -449,6 +450,7 @@ export interface EmpresaCadastro {
   jira_organizacao: string | null;
   ativo: boolean;
   interna?: boolean;
+  nao_usa_ur?: boolean;
   usuarios: number;
   grupos: number;
 }

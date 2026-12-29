@@ -3439,3 +3439,37 @@ label.botao {
     padding: 0 12px;
   }
 }
+.marcas-regra {
+  display: grid;
+  gap: 12px;
+}
+.marcas-regra .mudou {
+  color: var(--primaria);
+  font-weight: 600;
+}
+.pesos-uso {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 560px;
+  margin: 12px 0 0;
+}
+.pesos-uso > div {
+  padding: 8px 12px;
+  border-radius: var(--raio-m);
+  background: var(--azul-fundo);
+  color: var(--azul-texto);
+}
+.pesos-uso dt {
+  font-size: 12px;
+}
+.pesos-uso dd {
+  margin: 0;
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .pesos-uso > div {
+    padding: 8px 6px;
+    text-align: center;
+  }
+}

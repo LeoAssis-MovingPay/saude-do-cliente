@@ -39,7 +39,11 @@ export interface SinaisSaude {
   variacaoUso?: { pct: number; medianaCarteira: number } | null;
   /** Registradora em caso crítico (ver `registradora.ts`). Só empresa. */
   registradoraCritica?: { motivo: string } | null;
+  /** Nível de uso (A a E) do cliente. Sem dado, os sinais pesam o normal. No usuário, é o da empresa dele. */
+  nivelUso?: LetraUso | null;
 }
+
+export type LetraUso = 'A' | 'B' | 'C' | 'D' | 'E';
 
 /** Pesos e limites. Valores padrão em `config-padrao.ts`; a versão ativa fica no banco. */
 export interface ConfigScore {
@@ -70,7 +74,27 @@ export interface ConfigScore {
   /** Queda de uso, já descontada a variação típica da carteira. */
   quedaUso: { inicioPct: number; pontos: number; pctPorPonto: number; maximo: number };
   registradora: ConfigRegistradora;
+  /** O mesmo problema pesa mais em quem mais usa o sistema. */
+  pesoUso: {
+    /** Por quanto os pontos são multiplicados em cada nível. 1 = não muda. */
+    niveis: Record<LetraUso, number>;
+    /** Em quais sinais vale (o id da regra). O limite de cada sinal continua o mesmo. */
+    sinais: Record<SinalComPeso, boolean>;
+  };
 }
+
+/** Sinais que podem pesar conforme o uso. Bônus e ajuste manual ficam de fora: são decisão de gente. */
+export type SinalComPeso =
+  | 'tickets_abertos'
+  | 'sup_parado'
+  | 'dsmm'
+  | 'reaberturas'
+  | 'primeira_resposta'
+  | 'primeira_resposta_jira'
+  | 'volume'
+  | 'atritos'
+  | 'queda_uso'
+  | 'registradora';
 
 /** Nota da registradora (0 a 100) e quando ela vira caso crítico. */
 export interface ConfigRegistradora {

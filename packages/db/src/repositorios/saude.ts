@@ -121,3 +121,8 @@ export async function* idsAtivos(db: Banco, tipo: EntidadeTipo, pagina = 1000): 
     ultimo = linhas[linhas.length - 1]?.id ?? ultimo;
   }
 }
+
+export async function empresasDosUsuarios(db: Banco, ids: string[]): Promise<Map<string, string>> {
+  const r = await db.selectFrom('usuarios').select(['id', 'empresa_id']).where('id', 'in', ids).execute();
+  return new Map(r.map((u) => [u.id, u.empresa_id]));
+}

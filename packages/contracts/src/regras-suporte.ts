@@ -94,6 +94,14 @@ export const RegrasSuporte = z.object({
       empresas: z.number().int().min(2).max(100).default(3),
     })
     .default({}),
+  /** Casos críticos do painel de Saúde que entram sozinhos na Triagem. */
+  criticos: z
+    .object({
+      registradora: z.boolean().default(true),
+      /** Concluída e o cliente continua crítico: volta depois de tantos dias. 0 = não volta. */
+      voltar_dias: z.number().int().min(0).max(60).default(7),
+    })
+    .default({}),
 });
 export type RegrasSuporte = z.infer<typeof RegrasSuporte>;
 export const REGRAS_PADRAO: RegrasSuporte = RegrasSuporte.parse({});

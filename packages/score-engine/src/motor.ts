@@ -9,9 +9,14 @@ export function faixaDoScore(score: number, config: ConfigScore = CONFIG_PADRAO)
   return 'saudavel';
 }
 
+function pesoDoUso(regra: string, s: SinaisSaude, c: ConfigScore): number {
+  if (!s.nivelUso || !(c.pesoUso.sinais as Record<string, boolean>)[regra]) return 1;
+  return c.pesoUso.niveis[s.nivelUso];
+}
+
 /**
  * Score = 100 − soma das penalidades. Cada regra é arredondada e limitada ao seu máximo
- * antes de somar, para nenhum sinal sozinho derrubar o score inteiro.
+ * antes de somar, para nenhum sinal sozinho derrubar o score inteiro. O peso pelo uso entra antes do limite.
  */
 export function calcularSaude(
   sinais: SinaisSaude,
@@ -23,9 +28,14 @@ export function calcularSaude(
     const r = regra.avaliar(sinais, config);
     if (!r) continue;
     const maximo = regra.maximo(config);
-    const pontos = Math.max(-maximo, Math.min(maximo, Math.round(r.pontos)));
+    const peso = r.pontos > 0 ? pesoDoUso(regra.id, sinais, config) : 1;
+    const pontos = Math.max(-maximo, Math.min(maximo, Math.round(r.pontos * peso)));
     if (pontos === 0) continue;
-    componentes.push({ regra: regra.id, fonte: regra.fonte, texto: r.texto, pontos, maximo });
+    const texto =
+      peso === 1
+        ? r.texto
+        : `${r.texto} · peso ${peso.toLocaleString('pt-BR')} pelo uso (nível ${sinais.nivelUso})`;
+    componentes.push({ regra: regra.id, fonte: regra.fonte, texto, pontos, maximo });
   }
   componentes.sort((a, b) => b.pontos - a.pontos);
   const penalidade = componentes.reduce((soma, c) => soma + c.pontos, 0);

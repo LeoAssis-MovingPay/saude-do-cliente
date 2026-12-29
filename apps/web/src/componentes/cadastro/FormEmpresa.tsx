@@ -14,6 +14,7 @@ export interface DadosEmpresa {
   ativo: boolean;
   /** Da própria MovingPay (teste, homologação, grupo interno). */
   interna?: boolean;
+  nao_usa_ur?: boolean;
 }
 
 interface Props {
@@ -34,6 +35,7 @@ export function FormEmpresa({ empresa, aoFechar, aoExcluir }: Props) {
     ativo: empresa?.ativo ?? true,
     // empresa sem o campo carregado: undefined não vai no PUT, e a API não mexe
     interna: empresa ? empresa.interna : false,
+    nao_usa_ur: empresa ? empresa.nao_usa_ur : false,
   });
   const salvar = useSalvarEmpresa();
   const excluir = useExcluirEmpresa();
@@ -71,6 +73,17 @@ export function FormEmpresa({ empresa, aoFechar, aoExcluir }: Props) {
           Interna da MovingPay
           <span className="suave" style={{ fontSize: 12 }}>
             (teste, homologação, grupo interno: sai da lista principal, da visão geral e da prioridade)
+          </span>
+        </label>
+        <label className="linha" style={{ gap: 6 }}>
+          <input
+            type="checkbox"
+            checked={!!d.nao_usa_ur}
+            onChange={(e) => mudar('nao_usa_ur')(e.target.checked)}
+          />{' '}
+          Não usa UR
+          <span className="suave" style={{ fontSize: 12 }}>
+            (sai da Registradora: sem nota, sem caso crítico e sem desconto na saúde)
           </span>
         </label>
         {salvar.error ? <p className="erro">{mensagemErro(salvar.error)}</p> : null}

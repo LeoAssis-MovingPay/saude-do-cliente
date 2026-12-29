@@ -27,6 +27,7 @@ import { SuporteService } from './modulos/suporte/suporte.service';
 import { SyncController } from './modulos/sync/sync.controller';
 import { TpvController } from './modulos/tpv/tpv.controller';
 import { TpvService } from './modulos/tpv/tpv.service';
+import { CriticosService } from './modulos/uso/criticos.service';
 import { RegrasService } from './modulos/uso/regras.service';
 import { RotinasService } from './modulos/uso/rotinas.service';
 import { UsoController } from './modulos/uso/uso.controller';
@@ -69,6 +70,7 @@ import { UsoService } from './modulos/uso/uso.service';
     TpvService,
     RotinasService,
     UsoService,
+    CriticosService,
     RegrasService,
     ContasService,
     EmailService,

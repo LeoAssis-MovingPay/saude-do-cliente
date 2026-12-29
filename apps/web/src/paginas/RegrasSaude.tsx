@@ -24,6 +24,8 @@ interface Grupo {
   t: string;
   frases?: string[];
   tabela?: { colunas: string[]; linhas: [string, ...string[]][] };
+  /** Liga e desliga: [nome, chave]. */
+  marcas?: [string, string][];
   /** Um caso concreto com os números que estão na tela. */
   exemplo?: (s: RegrasScore) => string;
 }
@@ -216,6 +218,50 @@ const TOPICOS: Topico[] = [
     ],
   },
   {
+    id: 'peso_uso',
+    nome: 'Peso pelo uso',
+    sobre:
+      'O mesmo problema tira mais pontos de quem mais usa o sistema. Os pontos do sinal são multiplicados pelo peso do nível de uso do cliente; o limite de cada sinal continua o mesmo.',
+    resumo: ({ score: { pesoUso: p } }) =>
+      Object.values(p.sinais).some(Boolean)
+        ? `de ${f(Math.min(...Object.values(p.niveis)))} a ${f(Math.max(...Object.values(p.niveis)))} vezes`
+        : 'desligado',
+    g: [
+      {
+        t: 'Multiplicador por nível',
+        tabela: {
+          colunas: ['Multiplica por'],
+          linhas: [
+            ['A (usa mais)', 'score.pesoUso.niveis.A'],
+            ['B', 'score.pesoUso.niveis.B'],
+            ['C', 'score.pesoUso.niveis.C'],
+            ['D', 'score.pesoUso.niveis.D'],
+            ['E (usa menos)', 'score.pesoUso.niveis.E'],
+          ],
+        },
+        exemplo: ({ atritos: a, pesoUso: { niveis: n, sinais } }) =>
+          sinais.atritos
+            ? `o mesmo atrito de gravidade Alta tira ${pts(teto(a.pesos.alta * n.A, a.maximo))} de um cliente nível A e ${pts(teto(a.pesos.alta * n.E, a.maximo))} de um nível E.`
+            : 'atritos estão desmarcados ao lado, então pesam igual para todos.',
+      },
+      {
+        t: 'Em quais sinais vale',
+        marcas: [
+          ['Tickets SUP abertos', 'score.pesoUso.sinais.tickets_abertos'],
+          ['SUP parado', 'score.pesoUso.sinais.sup_parado'],
+          ['Bug em DSMM', 'score.pesoUso.sinais.dsmm'],
+          ['SUP reaberto', 'score.pesoUso.sinais.reaberturas'],
+          ['Demora na 1ª resposta do WhatsApp', 'score.pesoUso.sinais.primeira_resposta'],
+          ['Demora na 1ª resposta dos SUP', 'score.pesoUso.sinais.primeira_resposta_jira'],
+          ['Conversas acima do normal', 'score.pesoUso.sinais.volume'],
+          ['Atritos', 'score.pesoUso.sinais.atritos'],
+          ['Queda de uso', 'score.pesoUso.sinais.queda_uso'],
+          ['Caso crítico na registradora', 'score.pesoUso.sinais.registradora'],
+        ],
+      },
+    ],
+  },
+  {
     id: 'uso',
     nome: 'Uso e classes P1 a P5',
     grupo: 'Prioridade',
@@ -314,6 +360,7 @@ const chavesDaFrase = (t: string) => [...t.matchAll(CAMPO)].map((m) => m[1] as s
 const chaves = (g: Grupo) => [
   ...(g.frases ?? []).flatMap(chavesDaFrase),
   ...(g.tabela?.linhas ?? []).flatMap(([, ...ks]) => ks),
+  ...(g.marcas ?? []).map(([, k]) => k),
 ];
 const numero = (t: string) => (t.trim() === '' ? Number.NaN : Number(t.trim().replace(',', '.')));
 const texto = (v: unknown) => String(v ?? '').replace('.', ',');
@@ -326,6 +373,7 @@ function achatar(d: {
   const r: Valores = { 'uso.prioridade_por': d.uso.prioridade_por };
   const andar = (v: unknown, caminho: string) => {
     if (typeof v === 'number') r[caminho] = texto(v);
+    else if (typeof v === 'boolean') r[caminho] = v ? '1' : '0';
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) andar(x, `${caminho}.${k}`);
   };
   andar(d.score, 'score');
@@ -338,6 +386,7 @@ const doPainel = (d: PainelRegras) => achatar({ score: d.score, uso: d.uso, limi
 /** Volta dos textos para os números, por cima do que veio do servidor. */
 function montar<T>(base: T, v: Valores, caminho: string): T {
   if (typeof base === 'number') return (caminho in v ? numero(v[caminho] as string) : base) as T;
+  if (typeof base === 'boolean') return (caminho in v ? v[caminho] === '1' : base) as T;
   if (Array.isArray(base)) return base.map((x, i) => montar(x, v, `${caminho}.${i}`)) as T;
   if (base && typeof base === 'object')
     return Object.fromEntries(
@@ -358,6 +407,8 @@ function nomeDoCampo(k: string): { topico: string; nome: string } | null {
           topico: t.id,
           nome: `${g.t}: ${frase.replace(CAMPO, (_, c) => (c === k ? '…' : '')).replace(/ +/g, ' ')}`,
         };
+      const marca = g.marcas?.find(([, c]) => c === k);
+      if (marca) return { topico: t.id, nome: `${t.nome}: ${marca[0]}` };
       const linha = g.tabela?.linhas.find(([, ...ks]) => ks.includes(k));
       if (linha)
         return {
@@ -367,6 +418,10 @@ function nomeDoCampo(k: string): { topico: string; nome: string } | null {
     }
   return null;
 }
+
+const MARCAS = new Set(TOPICOS.flatMap((t) => t.g.flatMap((g) => (g.marcas ?? []).map(([, k]) => k))));
+const mostrar = (k: string, x?: string) =>
+  MARCAS.has(k) ? (x === '1' ? 'ligado' : 'desligado') : x || 'vazio';
 
 export function RegrasSaude() {
   const { data, isLoading, error } = usePainelRegras();
@@ -541,7 +596,7 @@ function Conteudo({ d }: { d: PainelRegras }) {
                     <li key={k}>
                       {nomeDoCampo(k)?.nome ?? k}{' '}
                       <strong>
-                        {base[k]} → {v[k] || 'vazio'}
+                        {mostrar(k, base[k])} → {mostrar(k, v[k])}
                       </strong>
                     </li>
                   ))}
@@ -634,7 +689,21 @@ function CartaoGrupo({
           </tbody>
         </table>
       )}
-      {g.frases && (
+      {g.marcas && (
+        <div className="marcas-regra">
+          {g.marcas.map(([nome, k]) => (
+            <label key={k} className={`regras-marcar${mudou(k) ? ' mudou' : ''}`}>
+              <input
+                type="checkbox"
+                checked={v[k] === '1'}
+                onChange={(e) => mudar({ [k]: e.target.checked ? '1' : '0' })}
+              />
+              <span>{nome}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {!!g.frases?.length && (
         <ul className="frases-regra">
           {g.frases.map((frase) => (
             <li key={frase}>
@@ -658,7 +727,7 @@ function CartaoGrupo({
           style={{ justifySelf: 'start' }}
           onClick={() => mudar(Object.fromEntries(diferentes.map((k) => [k, padrao[k] as string])))}
         >
-          Voltar ao padrão ({diferentes.length === 1 ? '1 número' : `${diferentes.length} números`})
+          Voltar ao padrão ({diferentes.length === 1 ? '1 item' : `${diferentes.length} itens`})
         </button>
       )}
     </section>
@@ -699,8 +768,8 @@ function VisaoDasRegras({
   return (
     <>
       <CabecalhoTopico titulo="Visão geral">
-        A saúde entra na conta da prioridade, então mexer nela pode mudar a fila. A registradora tem nota
-        própria e só tira pontos da saúde em caso crítico.
+        O uso do cliente pesa na saúde e na prioridade. A saúde entra na conta da prioridade, então mexer nela
+        pode mudar a fila. A registradora tem nota própria e só tira pontos da saúde em caso crítico.
       </CabecalhoTopico>
       <div className="regras-grade">
         <CartaoResumo
@@ -710,6 +779,12 @@ function VisaoDasRegras({
             ['Saudável', `${f(s.faixas.saudavel)} ou mais`],
             ['Atenção', `${f(s.faixas.atencao)} a ${f(s.faixas.saudavel - 1)}`],
             ['O que mais pode tirar', `atritos, até ${pts(s.atritos.maximo)}`],
+            [
+              'Peso pelo uso',
+              Object.values(s.pesoUso.sinais).some(Boolean)
+                ? `A × ${f(s.pesoUso.niveis.A)}, E × ${f(s.pesoUso.niveis.E)}`
+                : 'desligado',
+            ],
           ]}
           aoAbrir={() => abrir('saude')}
         />

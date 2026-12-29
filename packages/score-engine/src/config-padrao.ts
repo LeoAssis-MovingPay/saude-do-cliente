@@ -5,7 +5,7 @@ import type { ConfigScore } from './tipos';
  * Ao mudar qualquer valor, suba a `versao`: cada snapshot guarda a versão usada.
  */
 export const CONFIG_PADRAO: ConfigScore = {
-  versao: '2026-12-24.v4',
+  versao: '2026-12-29.v5',
   faixas: { atencao: 50, saudavel: 75 },
   ticketsAbertos: { porCritico: 7.5, porAlto: 3, maximo: 20 },
   volume: { inicio: 1.2, passo: 0.5, pontosPorPasso: 5, maximo: 15 },
@@ -41,6 +41,21 @@ export const CONFIG_PADRAO: ConfigScore = {
     paradasCriticoPct: 80,
     notaMaximaCritico: 25,
     descontoSaude: 15,
+  },
+  pesoUso: {
+    niveis: { A: 1.3, B: 1.15, C: 1, D: 0.9, E: 0.8 },
+    sinais: {
+      tickets_abertos: true,
+      sup_parado: true,
+      dsmm: true,
+      reaberturas: true,
+      primeira_resposta: true,
+      primeira_resposta_jira: true,
+      volume: true,
+      atritos: true,
+      queda_uso: false,
+      registradora: false,
+    },
   },
 };
 

@@ -41,7 +41,9 @@ export function UrsEmpresa() {
         <section className="cartao">
           <h1>{data.empresa.nome}</h1>
           <p className="suave">
-            Esta empresa não usa registradora, ou a rotina do servidor ainda não leu os dados dela.
+            {data.empresa.nao_usa_ur
+              ? 'Marcada como "Não usa UR". Para voltar a acompanhar, desmarque em Editar empresa.'
+              : 'A rotina do servidor ainda não leu URs desta empresa. Se ela não registra recebíveis, marque "Não usa UR" em Editar empresa.'}
           </p>
         </section>
       )}

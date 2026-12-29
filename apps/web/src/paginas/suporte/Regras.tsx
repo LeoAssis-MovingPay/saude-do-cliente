@@ -56,6 +56,7 @@ export function Regras() {
 const TOPICOS = [
   { id: 'equipe', nome: 'Quem é do time', grupo: 'O que é lido' },
   { id: 'demanda', nome: 'O que vira demanda' },
+  { id: 'criticos', nome: 'Casos críticos' },
   { id: 'massa', nome: 'Problema em massa' },
   { id: 'rotina', nome: 'Horário da leitura', grupo: 'Quando roda' },
   { id: 'encerramento', nome: 'Encerrar o que acabou' },
@@ -88,6 +89,7 @@ const RESUMO: Record<Topico, (d: TelaRegras) => string> = {
       ? `${d.equipe.length} telefones, ${d.candidatos.length} para confirmar`
       : `${d.equipe.length} telefones`,
   demanda: (d) => `parado há ${minutos(d.regras.demanda.espera_min)}`,
+  criticos: (d) => (d.regras.criticos.registradora ? 'entram na Triagem' : 'desligado'),
   massa: (d) => `${d.regras.massa.empresas} empresas no mesmo dia`,
   rotina: ({ regras: { rotina: r } }) => (r.ativa ? `a cada ${minutos(r.intervalo_min)}` : 'desligada'),
   encerramento: ({ regras: { encerramento: e } }) => (e.ativa ? `a cada ${e.intervalo_h} h` : 'desligado'),
@@ -420,6 +422,8 @@ function Formulario({
   const rotina = (x: Partial<RegrasSuporte['rotina']>) =>
     setR((a) => ({ ...a, rotina: { ...a.rotina, ...x } }));
   const massa = (x: Partial<RegrasSuporte['massa']>) => setR((a) => ({ ...a, massa: { ...a.massa, ...x } }));
+  const criticos = (x: Partial<RegrasSuporte['criticos']>) =>
+    setR((a) => ({ ...a, criticos: { ...a.criticos, ...x } }));
   const encerramento = (x: Partial<RegrasSuporte['encerramento']>) =>
     setR((a) => ({ ...a, encerramento: { ...a.encerramento, ...x } }));
   const links = (x: Partial<RegrasSuporte['links']>) => setR((a) => ({ ...a, links: { ...a.links, ...x } }));
@@ -433,8 +437,10 @@ function Formulario({
         ? 'Horário da leitura: escolha pelo menos um dia.'
         : NUMERO_RUIM(r.massa.demandas, 2, 500) || NUMERO_RUIM(r.massa.empresas, 2, 100)
           ? 'Problema em massa: use de 2 a 500 demandas e de 2 a 100 empresas.'
-          : null;
-  const secoes = (['demanda', 'rotina', 'encerramento', 'massa', 'links'] as const)
+          : NUMERO_RUIM(r.criticos.voltar_dias, 0, 60)
+            ? 'Casos críticos: use de 0 a 60 dias.'
+            : null;
+  const secoes = (['demanda', 'criticos', 'rotina', 'encerramento', 'massa', 'links'] as const)
     .filter((k) => JSON.stringify(r[k]) !== JSON.stringify(d.regras[k]))
     .join();
   useEffect(() => aoMudar(secoes ? (secoes.split(',') as Topico[]) : []), [secoes, aoMudar]);
@@ -655,6 +661,48 @@ function Formulario({
               </label>
             ))}
           </div>
+        </section>
+
+        <section className="cartao regras-secao" hidden={topico !== 'criticos'}>
+          <div>
+            <h2>Casos críticos</h2>
+            <p className="suave">
+              O que é grave no painel de Saúde entra sozinho na Triagem, já preenchido com motivo, números e
+              próximo passo. Não repete enquanto a demanda estiver aberta.
+            </p>
+          </div>
+          <label className="regras-marcar">
+            <input
+              type="checkbox"
+              checked={r.criticos.registradora}
+              onChange={(e) => criticos({ registradora: e.target.checked })}
+            />
+            <span>
+              <strong>Registradora</strong>
+              <span className="suave">
+                Credencial recusada, cliente sem token, URs paradas ou vendas sem UR. O limite de cada um fica
+                em Regras da Saúde.
+              </span>
+            </span>
+          </label>
+          <label className="regras-numero">
+            Concluída e o cliente continua crítico: abre de novo depois de
+            <input
+              className="campo"
+              type="number"
+              required
+              min={0}
+              max={60}
+              value={r.criticos.voltar_dias}
+              onChange={(e) => criticos({ voltar_dias: e.target.valueAsNumber })}
+            />
+            dias
+          </label>
+          <p className="exemplo-regra">
+            {r.criticos.voltar_dias === 0
+              ? 'Zero: não abre de novo enquanto o cliente não sair do caso crítico e voltar.'
+              : 'Descartada, só abre de novo se o cliente sair do caso crítico e voltar.'}
+          </p>
         </section>
 
         <section className="cartao regras-secao" hidden={topico !== 'massa'}>

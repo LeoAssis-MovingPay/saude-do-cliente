@@ -32,3 +32,18 @@ parcelas que precisam de UR e têm uma ligada (`payables.chave_registro`).
 
 Rotina que alimenta: `infra/grok-servidor/uso.py` ([como instalar](../infra/grok-servidor/LEIA-ME.md)).
 Tabelas: migração `0020_uso_registradora`.
+
+## Peso pelo uso na saúde (29/12/2026)
+- Os pontos de cada sinal são multiplicados pelo nível de uso do cliente (`pesoUso` no `ConfigScore`): A 1,3 · B 1,15 ·
+  C 1 · D 0,9 · E 0,8. O limite de cada sinal não muda; bônus e ajuste manual ficam de fora; sem dado de uso, peso 1.
+- Edita-se em **Regras > Peso pelo uso**, com a escolha dos sinais. Queda de uso e caso crítico começam desligados.
+- Usa o nível de uso, e não a prioridade: a prioridade já sai da saúde, e a conta andaria em círculo.
+
+## Não usa UR
+`empresas.nao_usa_ur` (Cadastro > Editar empresa). Tira da nota, dos casos críticos, da carteira da Registradora e do
+índice de uso (só transações contam). O que a rotina mandar continua gravado: desmarcar traz tudo de volta.
+
+## Caso crítico vira demanda
+A cada `POST /ingest/registradora`, quem está em caso crítico ganha uma demanda na Triagem (`CriticosService`), já
+preenchida. `registradora_criticos` guarda o que já foi aberto: não repete com a demanda aberta ou descartada;
+concluída e ainda crítico, volta depois de N dias (**Regras do Suporte > Casos críticos**, padrão 7).

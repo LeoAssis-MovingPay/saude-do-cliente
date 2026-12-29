@@ -22,7 +22,7 @@ import {
   normalizarNome,
   normalizarTelefone,
 } from '@saude/contracts';
-import { type Banco, SEM_VINCULO } from '@saude/db';
+import { type Banco, SEM_VINCULO, uso } from '@saude/db';
 import * as ingestao from '@saude/ingestao';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
@@ -279,6 +279,7 @@ export class CadastroService {
         'e.jira_organizacao',
         'e.ativo',
         'e.interna',
+        'e.nao_usa_ur',
         (eb) =>
           eb
             .selectFrom('usuarios as u')
@@ -324,6 +325,15 @@ export class CadastroService {
         .returning('id')
         .executeTakeFirst();
       if (!r) throw new NotFoundException({ erro: 'empresa_nao_encontrada' });
+      if (e.nao_usa_ur !== undefined) {
+        if (e.nao_usa_ur) await uso.tirarCriticos(this.db, [id]);
+        // o caso crítico entra ou sai da saúde na hora
+        await this.filaSaude.add(
+          'recalcular',
+          { usuarios: [], empresas: [id] },
+          { removeOnComplete: 1000, removeOnFail: 5000 },
+        );
+      }
       return r;
     } catch (err) {
       if (err instanceof NotFoundException) throw err;

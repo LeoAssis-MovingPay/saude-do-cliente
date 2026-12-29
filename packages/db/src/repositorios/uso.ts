@@ -31,9 +31,10 @@ export async function usoPorMes(db: Banco, desdeMes: string) {
     SELECT coalesce(u.empresa_id, t.empresa_id) AS empresa_id,
            to_char(coalesce(u.mes, t.mes), 'YYYY-MM') AS mes,
            coalesce(u.transacoes, t.transacoes) AS transacoes,
-           u.urs
+           CASE WHEN e.nao_usa_ur THEN NULL ELSE u.urs END AS urs
       FROM uso_mensal u
       FULL JOIN tpv_mensal t ON t.empresa_id = u.empresa_id AND t.mes = u.mes
+      JOIN empresas e ON e.id = coalesce(u.empresa_id, t.empresa_id)
      WHERE coalesce(u.mes, t.mes) >= ${`${desdeMes}-01`}::date`.execute(db);
   const m = new Map<string, Map<string, UsoDoMes>>();
   for (const l of r.rows) {
@@ -263,7 +264,7 @@ export async function gravarRegistradora(
   });
 }
 
-/** A registradora de cada empresa nos últimos dias. Quem usa mais de uma tem os números somados. */
+/** A registradora de cada empresa nos últimos dias. Quem usa mais de uma tem os números somados. Sem quem não usa UR. */
 export async function registradora(db: Banco, desde: string, empresaIds?: string[]) {
   const r = new Map<string, RegistradoraDaEmpresa>();
   if (empresaIds && !empresaIds.length) return r;
@@ -271,6 +272,9 @@ export async function registradora(db: Banco, desde: string, empresaIds?: string
     db
       .selectFrom('registradora_situacao')
       .selectAll()
+      .where((eb) =>
+        eb('empresa_id', 'not in', eb.selectFrom('empresas').select('id').where('nao_usa_ur', '=', true)),
+      )
       .$if(!!empresaIds, (q) => q.where('empresa_id', 'in', empresaIds as string[]))
       .orderBy('registradora')
       .execute(),
@@ -364,4 +368,33 @@ export async function ultimaLeituraRegistradora(db: Banco): Promise<Date | null>
     .select((eb) => eb.fn.max('lido_em').as('em'))
     .executeTakeFirst();
   return (r?.em as Date | null) ?? null;
+}
+
+// ---------------- Casos críticos ----------------
+
+/** Os casos críticos já conhecidos destas empresas, com a situação da demanda que cada um abriu. */
+export async function criticosConhecidos(db: Banco, empresaIds: string[]) {
+  if (!empresaIds.length) return new Map<string, { status: string | null; fechada_em: Date | null }>();
+  const r = await db
+    .selectFrom('registradora_criticos as c')
+    .leftJoin('demandas as d', 'd.id', 'c.demanda_id')
+    .select(['c.empresa_id', 'd.status', 'd.concluida_em', 'd.status_desde'])
+    .where('c.empresa_id', 'in', empresaIds)
+    .execute();
+  return new Map(
+    r.map((x) => [x.empresa_id, { status: x.status, fechada_em: x.concluida_em ?? x.status_desde }]),
+  );
+}
+
+export async function gravarCritico(db: Banco, empresaId: string, demandaId: string | null) {
+  await db
+    .insertInto('registradora_criticos')
+    .values({ empresa_id: empresaId, demanda_id: demandaId })
+    .onConflict((oc) => oc.column('empresa_id').doUpdateSet({ demanda_id: demandaId }))
+    .execute();
+}
+
+export async function tirarCriticos(db: Banco, empresaIds: string[]) {
+  if (empresaIds.length)
+    await db.deleteFrom('registradora_criticos').where('empresa_id', 'in', empresaIds).execute();
 }

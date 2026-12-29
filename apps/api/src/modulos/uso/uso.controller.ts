@@ -11,6 +11,7 @@ import {
 } from '@saude/contracts';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
 import { ZodPipe } from '../../comum/zod.pipe';
+import { CriticosService } from './criticos.service';
 import { RegrasService } from './regras.service';
 import { RotinasService } from './rotinas.service';
 import { UsoService } from './uso.service';
@@ -22,6 +23,7 @@ export class UsoController {
     private readonly service: UsoService,
     private readonly regrasService: RegrasService,
     private readonly rotinas: RotinasService,
+    private readonly criticos: CriticosService,
   ) {}
 
   @Post('ingest/uso')
@@ -34,8 +36,9 @@ export class UsoController {
   @Post('ingest/registradora')
   @HttpCode(200)
   @Escopos('ingest:write')
-  ingerirRegistradora(@Body(new ZodPipe(LoteRegistradora)) lote: LoteRegistradora) {
-    return this.service.ingerirRegistradora(lote);
+  async ingerirRegistradora(@Body(new ZodPipe(LoteRegistradora)) lote: LoteRegistradora) {
+    const { ids, ...r } = await this.service.ingerirRegistradora(lote);
+    return { ...r, demandas_abertas: await this.criticos.registradora(ids) };
   }
 
   /** Situação da conexão com o MySQL e o MongoDB, contada pelo grok-servidor (cartões da tela Logs). */

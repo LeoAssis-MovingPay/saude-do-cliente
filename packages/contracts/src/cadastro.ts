@@ -31,6 +31,8 @@ export const EmpresaEntrada = z.object({
   ativo: z.boolean().default(true),
   /** Empresa da própria MovingPay (teste, homologação, grupos internos). Sem o campo, não muda. */
   interna: z.boolean().optional(),
+  /** Não registra URs: fora da nota, dos casos críticos e da carteira da registradora. Sem o campo, não muda. */
+  nao_usa_ur: z.boolean().optional(),
 });
 export type EmpresaEntrada = z.infer<typeof EmpresaEntrada>;
 

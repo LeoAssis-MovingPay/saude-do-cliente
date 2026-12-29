@@ -241,7 +241,7 @@ export class UsoService {
       `Registradora lida: ${r.empresas} empresas, ${criticas.length} em caso crítico${fora.size ? `, ${fora.size} fora do cadastro` : ''}.`,
       { ...r, criticas: criticas.map((c) => ({ empresa: c.nome, motivo: c.critico })).slice(0, 30) },
     );
-    return r;
+    return { ...r, ids: empresas };
   }
 
   /** Só vira log quando cai ou volta; a verificação roda a cada 15 min. */
@@ -427,7 +427,7 @@ export class UsoService {
       painel.obterEmpresa(this.db, id),
     ]);
     if (!empresa) return null;
-    const base = { empresa: { id: empresa.id, nome: empresa.nome } };
+    const base = { empresa: { id: empresa.id, nome: empresa.nome, nao_usa_ur: empresa.nao_usa_ur } };
     const x = regs.get(id);
     if (!x) return { ...base, registradora: null };
     const { inicio, limite } = janelaRegistradora(this.hoje(), c.registradora.carenciaDiasUteis);

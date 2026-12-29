@@ -44,13 +44,14 @@ export function Empresa() {
       <header className="cartao linha entre">
         <div style={{ flex: '1 1 280px', minWidth: 0 }}>
           <h1>{empresa.nome}</h1>
-          {(empresa.interna || empresa.oculta) && (
+          {(empresa.interna || empresa.oculta || empresa.nao_usa_ur) && (
             <div className="linha" style={{ gap: 6, marginTop: 6 }}>
               {empresa.interna && (
                 <Link to="/empresas/internas" className="badge neutro">
                   Interna da MovingPay
                 </Link>
               )}
+              {empresa.nao_usa_ur && <span className="badge neutro">Não usa UR</span>}
               {empresa.oculta && (
                 <Link to="/empresas/ocultas" className="badge neutro">
                   Oculta{empresa.oculta_motivo ? ` · ${empresa.oculta_motivo}` : ''}
