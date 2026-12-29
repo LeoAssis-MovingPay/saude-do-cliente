@@ -507,7 +507,7 @@ function PrecisamDeAtencao({ itens, dias }: { itens: Inicio['atencao']; dias: nu
         <div>
           <h2>Precisam de atenção</h2>
           <span className="suave" style={{ fontSize: 12 }}>
-            As 5 de maior prioridade: saúde baixa pesando mais em quem movimenta mais (TPV)
+            As 5 de maior prioridade: saúde baixa pesando mais em quem mais usa o sistema
           </span>
         </div>
         <Link to="/empresas">Ver todas as empresas →</Link>

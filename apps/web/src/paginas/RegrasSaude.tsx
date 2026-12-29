@@ -1,4 +1,5 @@
-import { RegrasScore, RegrasUso, SimularUso } from '@saude/contracts';
+import { REGRAS_USO_PADRAO, RegrasScore, RegrasUso, SimularUso } from '@saude/contracts';
+import { type ConfigScore, PRIORIDADE_PADRAO } from '@saude/score-engine';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -10,279 +11,318 @@ import {
 import type { ClassePrioridade, PainelRegras } from '../api/tipos';
 import { Carregando, Falha } from '../componentes/Estado';
 import { ExcecoesTpv, NiveisTpv, RegrasTpv } from '../componentes/RegrasTpv';
-import { CORES_PRIORIDADE, nomeMesLongo } from '../componentes/tpv';
+import { CabecalhoTopico, CartaoResumo, type ItemMenu, MenuRegras } from '../componentes/regras/pecas';
+import { SimuladorPrioridade, SimuladorRegistradora } from '../componentes/regras/simuladores';
+import { CORES_PRIORIDADE, nomeMesLongo, reais } from '../componentes/tpv';
 import { mensagemErro } from './cadastro/comum';
 
 /**
  * Tudo o que define a saúde, a prioridade e os avisos, por tópico. Só admin (a API recusa os outros).
- * Cada campo aponta para um número das regras pelo caminho ("score.faixas.atencao").
+ * Cada regra é uma frase com os números dentro: "{score.faixas.atencao}" vira o campo daquele número.
  */
-interface Campo {
-  k: string;
-  r: string;
-  u?: string;
-  a?: string;
-}
 interface Grupo {
   t: string;
-  c?: Campo[];
-  m?: { colunas: string[]; linhas: [string, ...string[]][] };
+  frases?: string[];
+  tabela?: { colunas: string[]; linhas: [string, ...string[]][] };
+  /** Um caso concreto com os números que estão na tela. */
+  exemplo?: (s: RegrasScore) => string;
 }
+interface Topico {
+  id: string;
+  nome: string;
+  grupo?: string;
+  sobre: string;
+  resumo: (d: PainelRegras) => string;
+  g: Grupo[];
+}
+
+const f = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const pts = (n: number) => `${f(n)} ${n === 1 ? 'ponto' : 'pontos'}`;
+/** Como o motor fecha cada sinal: arredonda e respeita o teto. */
+const teto = (pontos: number, maximo: number) => Math.min(maximo, Math.max(0, Math.round(pontos)));
+
 const GRAV: [string, string][] = [
   ['Altíssima', 'altissima'],
   ['Alta', 'alta'],
   ['Média', 'media'],
   ['Baixa', 'baixa'],
 ];
-const PRIO: [string, string][] = [['Crítica', 'critica'], ...GRAV.slice(1)];
-const TOPICOS: { id: string; nome: string; sobre: string; g: Grupo[] }[] = [
+const PRIO: [string, string][] = [['Altíssima', 'critica'], ...GRAV.slice(1)];
+
+const TOPICOS: Topico[] = [
   {
     id: 'saude',
-    nome: 'Saúde geral',
-    sobre: 'As faixas da nota de 0 a 100 e o ajuste de quem cuida da conta.',
+    nome: 'Faixas da nota',
+    grupo: 'Saúde (0 a 100)',
+    sobre:
+      'Todo cliente começa em 100 e perde pontos pelos sinais dos próximos tópicos. Aqui fica o corte de cada cor.',
+    resumo: (d) => `Saudável ${d.score.faixas.saudavel}, atenção ${d.score.faixas.atencao}`,
     g: [
       {
-        t: 'Faixas da nota',
-        c: [
-          { k: 'score.faixas.saudavel', r: 'Saudável a partir de', u: 'pontos' },
-          { k: 'score.faixas.atencao', r: 'Atenção a partir de', u: 'pontos', a: 'Abaixo disso é Risco' },
+        t: 'Cores',
+        frases: [
+          'Saudável a partir de {score.faixas.saudavel} pontos.',
+          'Atenção a partir de {score.faixas.atencao} pontos. Abaixo disso é Risco.',
         ],
+        exemplo: (s) =>
+          `Risco vai de 0 a ${f(s.faixas.atencao - 1)}, Atenção de ${f(s.faixas.atencao)} a ${f(s.faixas.saudavel - 1)} e Saudável de ${f(s.faixas.saudavel)} a 100.`,
       },
       {
-        t: 'Ajuste manual',
-        c: [
-          { k: 'score.ajusteManual.maximo', r: 'Ajuste máximo', u: 'pontos', a: 'Para mais ou para menos' },
-        ],
+        t: 'Ajuste de quem cuida da conta',
+        frases: ['A pessoa pode somar ou tirar até {score.ajusteManual.maximo} pontos, sempre com uma nota.'],
       },
     ],
   },
   {
     id: 'tickets',
     nome: 'Tickets e DSMM',
-    sobre: 'Quanto cada ticket pesa na saúde.',
+    sobre: 'Quanto cada ticket do Jira tira da saúde enquanto está aberto.',
+    resumo: (d) =>
+      `até −${f(d.score.ticketsAbertos.maximo + d.score.supParado.maximo + d.score.dsmm.maximo + d.score.reaberturas.maximo)} somados`,
     g: [
       {
-        t: 'Tickets abertos',
-        c: [
-          { k: 'score.ticketsAbertos.porCritico', r: 'Cada crítico tira', u: 'pontos' },
-          { k: 'score.ticketsAbertos.porAlto', r: 'Cada alto tira', u: 'pontos' },
-          { k: 'score.ticketsAbertos.maximo', r: 'No máximo', u: 'pontos' },
+        t: 'Tickets SUP abertos',
+        frases: [
+          'Cada SUP de prioridade Altíssima tira {score.ticketsAbertos.porCritico} pontos.',
+          'Cada SUP de prioridade Alta tira {score.ticketsAbertos.porAlto} pontos.',
+          'Somados, tiram no máximo {score.ticketsAbertos.maximo} pontos.',
         ],
+        exemplo: ({ ticketsAbertos: t }) =>
+          `2 SUPs Altíssima e 1 Alta abertos tiram ${pts(teto(2 * t.porCritico + t.porAlto, t.maximo))}.`,
       },
       {
         t: 'SUP parado',
-        c: [
-          { k: 'score.supParado.diasLimite', r: 'Conta depois de', u: 'dias' },
-          { k: 'score.supParado.porTicket', r: 'Cada ticket tira', u: 'pontos' },
-          { k: 'score.supParado.maximo', r: 'No máximo', u: 'pontos' },
+        frases: [
+          'Conta quando está em andamento há mais de {score.supParado.diasLimite} dias.',
+          'Cada um tira {score.supParado.porTicket} pontos.',
+          'Somados, tiram no máximo {score.supParado.maximo} pontos.',
         ],
+        exemplo: ({ supParado: t }) =>
+          `3 SUPs abertos há ${f(t.diasLimite + 2)} dias tiram ${pts(teto(3 * t.porTicket, t.maximo))}.`,
       },
       {
         t: 'Bug em DSMM',
-        m: {
-          colunas: ['Pontos', 'Conta depois de (dias)'],
+        tabela: {
+          colunas: ['Tira (pontos)', 'Só depois de (dias)'],
           linhas: PRIO.map(([n, k]) => [n, `score.dsmm.pesos.${k}`, `score.dsmm.carenciaDias.${k}`]),
         },
-        c: [{ k: 'score.dsmm.maximo', r: 'No máximo', u: 'pontos' }],
+        frases: ['Somados, tiram no máximo {score.dsmm.maximo} pontos.'],
+        exemplo: ({ dsmm: t }) =>
+          `Um bug de prioridade Alta não pesa nos primeiros ${f(t.carenciaDias.alta)} dias; depois tira ${pts(teto(t.pesos.alta, t.maximo))}.`,
       },
       {
-        t: 'Reaberturas em 30 dias',
-        c: [
-          { k: 'score.reaberturas.porReabertura', r: 'Cada reabertura tira', u: 'pontos' },
-          { k: 'score.reaberturas.maximo', r: 'No máximo', u: 'pontos' },
+        t: 'SUP reaberto',
+        frases: [
+          'Cada SUP reaberto nos últimos 30 dias tira {score.reaberturas.porReabertura} pontos.',
+          'Somados, tiram no máximo {score.reaberturas.maximo} pontos.',
         ],
+        exemplo: ({ reaberturas: t }) =>
+          `2 reaberturas no mês tiram ${pts(teto(2 * t.porReabertura, t.maximo))}.`,
       },
     ],
   },
   {
     id: 'atendimento',
     nome: 'Atendimento',
-    sobre: 'Tempo de resposta e volume de conversas.',
+    sobre: 'Quanto a demora para responder e o excesso de conversas tiram da saúde.',
+    resumo: (d) =>
+      `até −${f(d.score.primeiraResposta.maximo + d.score.primeiraRespostaJira.maximo + d.score.volume.maximo)} somados`,
     g: [
       {
         t: '1ª resposta no WhatsApp',
-        c: [
-          {
-            k: 'score.primeiraResposta.minutosPorPonto',
-            r: 'Tira 1 ponto a cada',
-            u: 'minutos',
-            a: 'Acima da média da carteira',
-          },
-          { k: 'score.primeiraResposta.maximo', r: 'No máximo', u: 'pontos' },
+        frases: [
+          'Tira 1 ponto a cada {score.primeiraResposta.minutosPorPonto} minutos acima da média da carteira.',
+          'Tira no máximo {score.primeiraResposta.maximo} pontos.',
         ],
+        exemplo: ({ primeiraResposta: t }) =>
+          `Quem espera 30 minutos a mais que a média perde ${pts(teto(30 / t.minutosPorPonto, t.maximo))}.`,
       },
       {
-        t: '1ª resposta no Jira',
-        c: [
-          {
-            k: 'score.primeiraRespostaJira.horasPorPonto',
-            r: 'Tira 1 ponto a cada',
-            u: 'horas',
-            a: 'Acima da média da carteira',
-          },
-          { k: 'score.primeiraRespostaJira.minimoTickets', r: 'Só com pelo menos', u: 'tickets' },
-          { k: 'score.primeiraRespostaJira.maximo', r: 'No máximo', u: 'pontos' },
+        t: '1ª resposta nos SUP',
+        frases: [
+          'Tira 1 ponto a cada {score.primeiraRespostaJira.horasPorPonto} horas acima da média da carteira.',
+          'Só vale com pelo menos {score.primeiraRespostaJira.minimoTickets} SUPs em 30 dias.',
+          'Tira no máximo {score.primeiraRespostaJira.maximo} pontos.',
         ],
+        exemplo: ({ primeiraRespostaJira: t }) =>
+          `6 horas a mais que a média tiram ${pts(teto(6 / t.horasPorPonto, t.maximo))}.`,
       },
       {
-        t: 'Volume acima do normal',
-        c: [
-          { k: 'score.volume.inicio', r: 'Começa em', u: 'vezes', a: 'A média do próprio cliente' },
-          { k: 'score.volume.passo', r: 'E a cada', u: 'vezes' },
-          { k: 'score.volume.pontosPorPasso', r: 'Tira', u: 'pontos' },
-          { k: 'score.volume.maximo', r: 'No máximo', u: 'pontos' },
+        t: 'Conversas acima do normal',
+        frases: [
+          'Conta a partir de {score.volume.inicio} vezes a média do próprio cliente.',
+          'A cada {score.volume.passo} vezes a mais, tira {score.volume.pontosPorPasso} pontos.',
+          'Tira no máximo {score.volume.maximo} pontos.',
         ],
+        exemplo: ({ volume: t }) =>
+          `Quem fala 2 vezes o normal perde ${pts(teto(((2 - t.inicio) / t.passo) * t.pontosPorPasso, t.maximo))}.`,
       },
     ],
   },
   {
     id: 'atritos',
     nome: 'Atritos e elogios',
-    sobre: 'O que tira e o que devolve pontos pela relação com o cliente.',
+    sobre: 'O que a relação com o cliente tira e o que ela devolve.',
+    resumo: (d) =>
+      `até −${f(d.score.atritos.maximo)} e +${f(d.score.elogios.maximo + d.score.entregas.maximo)}`,
     g: [
       {
-        t: 'Atritos por gravidade',
-        m: {
-          colunas: ['Pontos', 'Perde o peso em (dias)'],
+        t: 'Atritos',
+        tabela: {
+          colunas: ['Tira no dia (pontos)', 'Some em (dias)'],
           linhas: GRAV.map(([n, k]) => [n, `score.atritos.pesos.${k}`, `score.atritos.diasAteZerar.${k}`]),
         },
-        c: [{ k: 'score.atritos.maximo', r: 'No máximo', u: 'pontos' }],
+        frases: ['Somados, tiram no máximo {score.atritos.maximo} pontos.'],
+        exemplo: ({ atritos: t }) =>
+          `Um atrito de gravidade Alta tira ${pts(teto(t.pesos.alta, t.maximo))} no dia, ${pts(teto(t.pesos.alta / 2, t.maximo))} depois de ${f(t.diasAteZerar.alta / 2)} dias e some em ${f(t.diasAteZerar.alta)}.`,
       },
       {
         t: 'Elogios',
-        c: [
-          { k: 'score.elogios.porElogio', r: 'Cada elogio devolve', u: 'pontos' },
-          { k: 'score.elogios.dias', r: 'Vale por', u: 'dias' },
-          { k: 'score.elogios.maximo', r: 'No máximo', u: 'pontos' },
+        frases: [
+          'Cada elogio devolve {score.elogios.porElogio} pontos e vale por {score.elogios.dias} dias.',
+          'Somados, devolvem no máximo {score.elogios.maximo} pontos.',
         ],
+        exemplo: ({ elogios: t }) => `2 elogios devolvem ${pts(teto(2 * t.porElogio, t.maximo))}.`,
       },
       {
         t: 'Pedidos entregues',
-        c: [
-          { k: 'score.entregas.porEntrega', r: 'Cada entrega devolve', u: 'pontos' },
-          { k: 'score.entregas.dias', r: 'Vale por', u: 'dias' },
-          { k: 'score.entregas.maximo', r: 'No máximo', u: 'pontos' },
+        frases: [
+          'Cada pedido do cliente entregue devolve {score.entregas.porEntrega} pontos e vale por {score.entregas.dias} dias.',
+          'Somados, devolvem no máximo {score.entregas.maximo} pontos.',
         ],
+        exemplo: ({ entregas: t }) => `3 entregas devolvem ${pts(teto(3 * t.porEntrega, t.maximo))}.`,
+      },
+    ],
+  },
+  {
+    id: 'queda',
+    nome: 'Queda de uso',
+    sobre:
+      'Cliente que passa a transacionar bem menos pode estar saindo. A conta é contra a média dele mesmo nos 3 meses anteriores, já descontado o que a carteira toda variou.',
+    resumo: (d) => `a partir de ${f(d.score.quedaUso.inicioPct)}% de queda`,
+    g: [
+      {
+        t: 'Queda nas transações do mês',
+        frases: [
+          'Conta a partir de {score.quedaUso.inicioPct} % de queda e já tira {score.quedaUso.pontos} pontos.',
+          'Tira mais 1 ponto a cada {score.quedaUso.pctPorPonto} % a mais de queda.',
+          'Tira no máximo {score.quedaUso.maximo} pontos.',
+        ],
+        exemplo: ({ quedaUso: t }) =>
+          40 < t.inicioPct
+            ? 'Uma queda de 40% ainda não tira pontos.'
+            : `Uma queda de 40% tira ${pts(teto(t.pontos + (40 - t.inicioPct) / t.pctPorPonto, t.maximo))}.`,
       },
     ],
   },
   {
     id: 'uso',
-    nome: 'Uso e prioridade',
-    sobre: 'Quem usa mais o sistema sobe na fila quando a saúde cai.',
+    nome: 'Uso e classes P1 a P5',
+    grupo: 'Prioridade',
+    sobre:
+      'Quem atender primeiro. A prioridade é o que falta de saúde vezes o peso do nível de uso: com a mesma saúde, quem mais usa o sistema vem antes.',
+    resumo: (d) => (d.uso.prioridade_por === 'uso' ? 'pelo uso do sistema' : 'pelo TPV'),
     g: [
       {
-        t: 'Níveis de uso',
-        m: {
-          colunas: ['Índice mínimo', 'Peso na prioridade'],
+        t: 'Nível de uso',
+        tabela: {
+          colunas: ['A partir do índice', 'Peso na prioridade'],
           linhas: ['A', 'B', 'C', 'D', 'E'].map((l, i) => [
             l,
             `uso.niveis.${i}.minimo`,
             `uso.niveis.${i}.peso`,
           ]),
         },
-        c: [
-          {
-            k: 'uso.peso_transacoes',
-            r: 'Peso das transações no índice',
-            u: '%',
-            a: 'O resto é das URs, que só podem somar',
-          },
-        ],
+        frases: ['No índice, as transações do mês valem {uso.peso_transacoes} % e as URs, o resto.'],
       },
       {
-        t: 'Classes de prioridade',
-        c: [
-          { k: 'limites.p1', r: 'P1 a partir de' },
-          { k: 'limites.p2', r: 'P2 a partir de' },
-          { k: 'limites.p3', r: 'P3 a partir de' },
-          { k: 'limites.p4', r: 'P4 a partir de', a: 'Abaixo disso é P5' },
-        ],
-      },
-      {
-        t: 'Queda de uso, na saúde',
-        c: [
-          {
-            k: 'score.quedaUso.inicioPct',
-            r: 'Conta a partir de',
-            u: '%',
-            a: 'Contra a média dos 3 meses do próprio cliente',
-          },
-          { k: 'score.quedaUso.pontos', r: 'Tira de início', u: 'pontos' },
-          { k: 'score.quedaUso.pctPorPonto', r: 'Mais 1 ponto a cada', u: '%' },
-          { k: 'score.quedaUso.maximo', r: 'No máximo', u: 'pontos' },
+        t: 'Classes',
+        frases: [
+          'P1 a partir de {limites.p1} de prioridade.',
+          'P2 a partir de {limites.p2} de prioridade.',
+          'P3 a partir de {limites.p3} de prioridade.',
+          'P4 a partir de {limites.p4} de prioridade. Abaixo disso é P5.',
         ],
       },
     ],
   },
   {
     id: 'registradora',
-    nome: 'Registradora',
-    sobre: 'A nota separada da registradora e quando ela vira caso crítico.',
+    nome: 'Nota da registradora',
+    grupo: 'Registradora',
+    sobre:
+      'Nota separada, de 0 a 100, sobre as vendas que viram UR e chegam à registradora. Só mexe na saúde quando é caso crítico.',
+    resumo: (d) => `caso crítico tira ${f(d.score.registradora.descontoSaude)} da saúde`,
     g: [
       {
-        t: 'Parcelas sem UR',
-        c: [
-          { k: 'score.registradora.carenciaDiasUteis', r: 'Espera antes de cobrar', u: 'dias úteis' },
-          { k: 'score.registradora.coberturaMinima', r: 'Cobertura esperada', u: '%' },
-          { k: 'score.registradora.pontosPorPctCobertura', r: 'Cada 1% abaixo tira', u: 'pontos' },
-          { k: 'score.registradora.maximoCobertura', r: 'No máximo', u: 'pontos' },
+        t: 'Vendas sem UR',
+        frases: [
+          'Espera {score.registradora.carenciaDiasUteis} dias úteis antes de cobrar a UR de uma venda.',
+          'O esperado é {score.registradora.coberturaMinima} % das parcelas com UR.',
+          'Cada 1% abaixo disso tira {score.registradora.pontosPorPctCobertura} pontos da nota, no máximo {score.registradora.maximoCobertura} pontos.',
         ],
       },
       {
         t: 'URs paradas',
-        c: [
-          { k: 'score.registradora.toleranciaParadasPct', r: 'Tolerância', u: '%' },
-          { k: 'score.registradora.pontosPorPctParadas', r: 'Cada 1% acima tira', u: 'pontos' },
-          { k: 'score.registradora.maximoParadas', r: 'No máximo', u: 'pontos' },
+        frases: [
+          'Até {score.registradora.toleranciaParadasPct} % de URs paradas não desconta.',
+          'Cada 1% acima tira {score.registradora.pontosPorPctParadas} pontos da nota, no máximo {score.registradora.maximoParadas} pontos.',
         ],
       },
       {
-        t: 'Vendendo sem UR nova',
-        c: [
-          {
-            k: 'score.registradora.toleranciaDiasSemUr',
-            r: 'Tolerância',
-            u: 'dias úteis',
-            a: 'Passou disso, é caso crítico',
-          },
-          { k: 'score.registradora.pontosPorDiaSemUr', r: 'Cada dia a mais tira', u: 'pontos' },
-          { k: 'score.registradora.maximoDiasSemUr', r: 'No máximo', u: 'pontos' },
+        t: 'Vende e não gera UR nova',
+        frases: [
+          'Até {score.registradora.toleranciaDiasSemUr} dias úteis é tolerado. Passou disso, é caso crítico.',
+          'Cada dia a mais tira {score.registradora.pontosPorDiaSemUr} pontos da nota, no máximo {score.registradora.maximoDiasSemUr} pontos.',
         ],
       },
       {
         t: 'Caso crítico',
-        c: [
-          {
-            k: 'score.registradora.paradasCriticoPct',
-            r: 'URs paradas a partir de',
-            u: '%',
-            a: 'Credencial recusada ou sem token também é crítico',
-          },
-          { k: 'score.registradora.notaMaximaCritico', r: 'Limita a nota a', u: 'pontos' },
-          {
-            k: 'score.registradora.descontoSaude',
-            r: 'Tira da saúde geral',
-            u: 'pontos',
-            a: 'Zero = não mexe na saúde',
-          },
+        frases: [
+          'É crítico com {score.registradora.paradasCriticoPct} % ou mais das URs paradas, credencial recusada ou cliente sem token.',
+          'A nota fica em no máximo {score.registradora.notaMaximaCritico} pontos.',
+          'A saúde do cliente perde {score.registradora.descontoSaude} pontos (zero = não mexe na saúde).',
         ],
       },
     ],
   },
-  { id: 'tpv', nome: 'TPV', sobre: 'Os níveis que organizam a carteira e o aviso de queda.', g: [] },
-  { id: 'excecoes', nome: 'Exceções', sobre: 'Clientes com nível fixo, sempre com motivo.', g: [] },
+  {
+    id: 'tpv',
+    nome: 'Níveis e alerta de queda',
+    grupo: 'TPV (consulta)',
+    sobre:
+      'Quanto o cliente movimenta em dinheiro. Serve para consulta, filtro e alerta de queda: não muda a saúde.',
+    resumo: (d) => `avisa com ${d.tpv.config.alerta_queda_pct}% de queda`,
+    g: [],
+  },
+  {
+    id: 'excecoes',
+    nome: 'Clientes com nível fixo',
+    grupo: 'Exceções',
+    sobre: 'Para quando o nível calculado não representa o cliente. Sempre com motivo.',
+    resumo: (d) => {
+      const n = [...d.excecoes_uso, ...d.tpv.excecoes].filter((x) => !x.vencida).length;
+      return n ? `${n} valendo` : 'nenhum';
+    },
+    g: [],
+  },
 ];
 
 type Valores = Record<string, string>;
+const CAMPO = /\{([^}]+)\}/g;
+const chavesDaFrase = (t: string) => [...t.matchAll(CAMPO)].map((m) => m[1] as string);
 const chaves = (g: Grupo) => [
-  ...(g.c ?? []).map((c) => c.k),
-  ...(g.m?.linhas ?? []).flatMap(([, ...ks]) => ks),
+  ...(g.frases ?? []).flatMap(chavesDaFrase),
+  ...(g.tabela?.linhas ?? []).flatMap(([, ...ks]) => ks),
 ];
 const numero = (t: string) => (t.trim() === '' ? Number.NaN : Number(t.trim().replace(',', '.')));
 const texto = (v: unknown) => String(v ?? '').replace('.', ',');
 
-function achatar(d: PainelRegras): Valores {
+function achatar(d: {
+  score: RegrasScore;
+  uso: RegrasUso;
+  limites: SimularUso['limites'];
+}): Valores {
   const r: Valores = { 'uso.prioridade_por': d.uso.prioridade_por };
   const andar = (v: unknown, caminho: string) => {
     if (typeof v === 'number') r[caminho] = texto(v);
@@ -290,9 +330,11 @@ function achatar(d: PainelRegras): Valores {
   };
   andar(d.score, 'score');
   andar(d.uso, 'uso');
-  andar(d.tpv.config.limites, 'limites');
+  andar(d.limites, 'limites');
   return r;
 }
+const doPainel = (d: PainelRegras) => achatar({ score: d.score, uso: d.uso, limites: d.tpv.config.limites });
+
 /** Volta dos textos para os números, por cima do que veio do servidor. */
 function montar<T>(base: T, v: Valores, caminho: string): T {
   if (typeof base === 'number') return (caminho in v ? numero(v[caminho] as string) : base) as T;
@@ -304,15 +346,43 @@ function montar<T>(base: T, v: Valores, caminho: string): T {
   return base;
 }
 
+/** O nome de um número para quem lê: a frase dele, com o campo marcado, ou "linha, coluna" da tabela. */
+function nomeDoCampo(k: string): { topico: string; nome: string } | null {
+  if (k === 'uso.prioridade_por') return { topico: 'uso', nome: 'Quem dá o peso da prioridade' };
+  for (const t of TOPICOS)
+    for (const g of t.g) {
+      const frase = g.frases?.find((x) => chavesDaFrase(x).includes(k));
+      // vários números na mesma frase: o que está em jogo vira "…", os outros somem
+      if (frase)
+        return {
+          topico: t.id,
+          nome: `${g.t}: ${frase.replace(CAMPO, (_, c) => (c === k ? '…' : '')).replace(/ +/g, ' ')}`,
+        };
+      const linha = g.tabela?.linhas.find(([, ...ks]) => ks.includes(k));
+      if (linha)
+        return {
+          topico: t.id,
+          nome: `${g.t}: ${linha[0]}, ${g.tabela?.colunas[linha.indexOf(k) - 1]?.toLowerCase()}`,
+        };
+    }
+  return null;
+}
+
 export function RegrasSaude() {
   const { data, isLoading, error } = usePainelRegras();
   return (
     <>
-      <header>
-        <h1>Regras</h1>
-        <p className="suave" style={{ margin: '4px 0 0' }}>
-          Tudo o que define a saúde, a prioridade e os avisos. Só administradores veem esta página.
-        </p>
+      <header className="linha entre">
+        <div>
+          <h1>Regras da Saúde</h1>
+          <p className="suave" style={{ margin: '4px 0 0', maxWidth: 720 }}>
+            Os números que definem a saúde, a prioridade e a nota da registradora. Só administradores veem
+            esta página.
+          </p>
+        </div>
+        <Link className="botao" to="/sobre">
+          Como o score funciona
+        </Link>
       </header>
       {isLoading ? <Carregando /> : error || !data ? <Falha erro={error} /> : <Conteudo d={data} />}
     </>
@@ -322,14 +392,19 @@ export function RegrasSaude() {
 function Conteudo({ d }: { d: PainelRegras }) {
   const [busca, setBusca] = useSearchParams();
   const salvar = useSalvarRegrasSaude();
-  const [base, setBase] = useState(() => achatar(d));
+  const [base, setBase] = useState(() => doPainel(d));
   const [v, setV] = useState(base);
-  const topico =
-    TOPICOS.find((t) => t.id === busca.get('topico')) ?? (TOPICOS[0] as (typeof TOPICOS)[number]);
-  const mudou = (k: string) => v[k] !== base[k];
-  const mudar = (k: string, x: string) => {
+  const padrao = achatar({
+    score: d.score_padrao,
+    uso: REGRAS_USO_PADRAO,
+    limites: PRIORIDADE_PADRAO.limites,
+  });
+  const topico = TOPICOS.find((t) => t.id === busca.get('topico'));
+  const abrir = (id: string) => setBusca(id === 'inicio' ? {} : { topico: id }, { replace: true });
+  const mudou = (k: string) => numeroOuTexto(v[k]) !== numeroOuTexto(base[k]);
+  const mudar = (novos: Valores) => {
     salvar.reset();
-    setV((a) => ({ ...a, [k]: x }));
+    setV((a) => ({ ...a, ...novos }));
   };
 
   const score = montar(d.score, v, 'score');
@@ -344,20 +419,20 @@ function Conteudo({ d }: { d: PainelRegras }) {
   // onde está o erro: o primeiro campo que a regra recusou
   const problema =
     (vScore.success ? null : vScore.error.issues[0]) ?? (vUso.success ? null : vUso.error.issues[0]);
-  const prefixo = !vScore.success ? 'score.' : '';
-  const caminhoErro = problema ? prefixo + problema.path.join('.') : '';
+  const caminhoErro = problema ? (vScore.success ? '' : 'score.') + problema.path.join('.') : '';
   const topicoErro =
     problema &&
     TOPICOS.find((t) =>
       t.g.some((g) => chaves(g).some((k) => k === caminhoErro || k.startsWith(`${caminhoErro}.`))),
     );
-  const conta = (t: (typeof TOPICOS)[number]) =>
-    t.g.flatMap(chaves).filter(mudou).length + (t.id === 'uso' && mudou('uso.prioridade_por') ? 1 : 0);
-  const total = TOPICOS.reduce((a, t) => a + conta(t), 0);
+  const mudancas = Object.keys(v).filter(mudou);
+  const noTopico = (t: Topico) => mudancas.filter((k) => nomeDoCampo(k)?.topico === t.id).length;
+  const foraDoPadrao = (t: Topico) =>
+    t.g.flatMap(chaves).filter((k) => numeroOuTexto(base[k]) !== numeroOuTexto(padrao[k])).length;
 
   const enviar = () => {
     if (!vScore.success || !vUso.success) return;
-    const em = (p: string) => Object.keys(v).some((k) => k.startsWith(p) && mudou(k));
+    const em = (p: string) => mudancas.some((k) => k.startsWith(p));
     salvar.mutate(
       {
         metodo: 'PUT',
@@ -369,177 +444,139 @@ function Conteudo({ d }: { d: PainelRegras }) {
       },
       {
         onSuccess: (r) => {
-          const n = achatar(r);
+          const n = doPainel(r);
           setBase(n);
           setV(n);
         },
       },
     );
   };
-  const ultima = d.historico[0];
+
+  const itens: ItemMenu[] = [
+    { id: 'inicio', nome: 'Visão geral', resumo: 'como está tudo hoje' },
+    ...TOPICOS.map((t) => ({
+      id: t.id,
+      nome: t.nome,
+      grupo: t.grupo,
+      resumo: t.resumo(d),
+      marca: noTopico(t) ? `${noTopico(t)} não salva${noTopico(t) > 1 ? 's' : ''}` : undefined,
+    })),
+  ];
 
   return (
     <div className="regras-pagina">
-      <div className="cartao regras-topicos" role="group" aria-label="Tópicos">
-        {TOPICOS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-pressed={t === topico}
-            onClick={() => setBusca({ topico: t.id }, { replace: true })}
-          >
-            {t.nome}
-            {conta(t) > 0 && (
-              <small aria-label={conta(t) === 1 ? '1 mudança não salva' : `${conta(t)} mudanças não salvas`}>
-                {conta(t)}
-              </small>
-            )}
-          </button>
-        ))}
-      </div>
+      <MenuRegras itens={itens} atual={topico?.id ?? 'inicio'} aoEscolher={abrir} />
       <div className="regras-conteudo">
-        <div className="linha entre" style={{ alignItems: 'flex-end' }}>
-          <div>
-            <h2 style={{ fontSize: 20 }}>{topico.nome}</h2>
-            <span className="suave" style={{ fontSize: 14 }}>
-              {topico.sobre}
-            </span>
-          </div>
-          {ultima?.criada_por && (
-            <span className="suave" style={{ fontSize: 12 }}>
-              Score mudado por {ultima.criada_por} em {new Date(ultima.criada_em).toLocaleDateString('pt-BR')}
-            </span>
-          )}
-        </div>
-
-        {topico.id === 'uso' && (
-          <div role="radiogroup" aria-label="Quem dá o peso da prioridade" className="cartao">
-            <h2 style={{ marginBottom: 8 }}>Quem dá o peso da prioridade</h2>
-            {(
-              [
-                ['tpv', 'TPV', 'Como é hoje: quem movimenta mais dinheiro sobe na fila'],
-                ['uso', 'Uso do sistema', 'Transações e URs; o TPV fica só para consulta'],
-              ] as const
-            ).map(([id, nome, nota]) => (
-              <label key={id} className="linha" style={{ gap: 10, fontSize: 14, minHeight: 40 }}>
-                <input
-                  type="radio"
-                  name="prioridade_por"
-                  checked={v['uso.prioridade_por'] === id}
-                  onChange={() => mudar('uso.prioridade_por', id)}
-                />
-                <span>
-                  <strong>{nome}</strong> <span className="suave">{nota}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
-
-        {topico.g.length > 0 && (
-          <div className="regras-grade">
-            {topico.g.map((g) => (
-              <section
-                key={g.t}
-                className="cartao"
-                style={{ display: 'grid', gap: 14, alignContent: 'start' }}
-              >
-                <h2>{g.t}</h2>
-                {g.m && (
-                  <table className="tabela">
-                    <thead>
-                      <tr>
-                        <th aria-label={g.t} />
-                        {g.m.colunas.map((c) => (
-                          <th key={c}>{c}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {g.m.linhas.map(([nome, ...ks]) => (
-                        <tr key={nome}>
-                          <td style={{ fontWeight: 600 }}>{nome}</td>
-                          {ks.map((k, i) => (
-                            <td key={k} style={{ padding: '6px 16px' }}>
-                              <Numero
-                                k={k}
-                                v={v}
-                                mudou={mudou(k)}
-                                mudar={mudar}
-                                rotulo={`${nome}, ${g.m?.colunas[i]}`}
-                              />
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-                {g.c?.map((c) => (
-                  <div key={c.k} className="regra-campo">
-                    <label htmlFor={c.k}>
-                      {c.r}
-                      {c.a && <small>{c.a}</small>}
-                    </label>
-                    <span>
-                      <Numero id={c.k} k={c.k} v={v} mudou={mudou(c.k)} mudar={mudar} />
-                      <em>{c.u ?? ''}</em>
-                    </span>
-                  </div>
+        {!topico ? (
+          <VisaoDasRegras d={d} abrir={abrir} foraDoPadrao={foraDoPadrao} />
+        ) : (
+          <>
+            <CabecalhoTopico titulo={topico.nome}>{topico.sobre}</CabecalhoTopico>
+            {topico.id === 'uso' && uso.prioridade_por === 'tpv' && (
+              <p className="aviso-leitura" role="note">
+                A prioridade está pelo TPV. Os níveis de uso abaixo só valem depois de voltar para o uso, no
+                fim da página.
+              </p>
+            )}
+            {topico.g.length > 0 && (
+              <div className="regras-grade">
+                {topico.g.map((g) => (
+                  <CartaoGrupo
+                    key={g.t}
+                    g={g}
+                    v={v}
+                    padrao={padrao}
+                    mudou={mudou}
+                    mudar={mudar}
+                    score={vScore.success ? vScore.data : null}
+                  />
                 ))}
-              </section>
-            ))}
-          </div>
-        )}
-        {topico.id === 'uso' && <Simulacao uso={uso} limites={limites} valido={vUso.success} />}
-        {topico.id === 'tpv' && (
-          <>
-            <NiveisTpv d={d.tpv} />
-            <RegrasTpv d={d.tpv} />
-          </>
-        )}
-        {topico.id === 'excecoes' && (
-          <>
-            <ExcecoesUso d={d} />
-            <ExcecoesTpv d={d.tpv} />
+                {topico.id === 'uso' && vUso.success && (
+                  <div className="cartao">
+                    <SimuladorPrioridade uso={vUso.data.uso} limites={vUso.data.limites} />
+                  </div>
+                )}
+                {topico.id === 'registradora' && vScore.success && (
+                  <div className="cartao">
+                    <SimuladorRegistradora config={{ versao: '', ...vScore.data } as ConfigScore} />
+                  </div>
+                )}
+              </div>
+            )}
+            {topico.id === 'uso' && (
+              <>
+                <Simulacao
+                  uso={uso}
+                  limites={limites}
+                  valido={vUso.success}
+                  temMudanca={mudancas.length > 0}
+                />
+                <QuemDaOPeso valor={uso.prioridade_por} aoMudar={(x) => mudar({ 'uso.prioridade_por': x })} />
+              </>
+            )}
+            {topico.id === 'tpv' && (
+              <>
+                <NiveisTpv d={d.tpv} comPeso={d.uso.prioridade_por === 'tpv'} />
+                <RegrasTpv d={d.tpv} />
+              </>
+            )}
+            {topico.id === 'excecoes' && (
+              <>
+                <ExcecoesUso d={d} />
+                <ExcecoesTpv d={d.tpv} />
+              </>
+            )}
           </>
         )}
 
-        {(topico.g.length > 0 || total > 0) && (
-          <div className="regras-salvar">
-            <span
-              role="status"
-              style={{ marginRight: 'auto', fontSize: 14 }}
-              className={problema || salvar.error ? 'erro' : ''}
-            >
+        {(mudancas.length > 0 || salvar.isSuccess || salvar.error) && (
+          <div className={`regras-salvar ${mudancas.length ? 'mudou' : ''}`}>
+            {mudancas.length > 0 && (
+              <details className="lista-mudancas">
+                <summary>
+                  {mudancas.length === 1 ? '1 mudança não salva' : `${mudancas.length} mudanças não salvas`}
+                </summary>
+                <ul>
+                  {mudancas.map((k) => (
+                    <li key={k}>
+                      {nomeDoCampo(k)?.nome ?? k}{' '}
+                      <strong>
+                        {base[k]} → {v[k] || 'vazio'}
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <span role="status" className={problema || salvar.error ? 'erro' : ''}>
               {problema
                 ? `${topicoErro ? `Em ${topicoErro.nome}: ` : ''}${problema.code === 'custom' ? problema.message : 'confira os números; há campo vazio ou fora do limite'}.`
                 : salvar.error
                   ? mensagemErro(salvar.error)
-                  : total
-                    ? total === 1
-                      ? '1 mudança não salva'
-                      : `${total} mudanças não salvas`
-                    : salvar.isSuccess
-                      ? 'Salvo. A saúde de todos é recalculada em alguns minutos.'
-                      : 'Nenhuma mudança'}
+                  : salvar.isSuccess
+                    ? 'Salvo. A saúde de todos é recalculada em alguns minutos.'
+                    : ''}
             </span>
-            <button
-              type="button"
-              className="botao"
-              disabled={!total || salvar.isPending}
-              onClick={() => setV(base)}
-            >
-              Descartar
-            </button>
-            <button
-              type="button"
-              className="botao primario"
-              disabled={!total || !!problema || salvar.isPending}
-              onClick={enviar}
-            >
-              Salvar regras
-            </button>
+            {mudancas.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="botao"
+                  disabled={salvar.isPending}
+                  onClick={() => setV(base)}
+                >
+                  Descartar
+                </button>
+                <button
+                  type="button"
+                  className="botao primario"
+                  disabled={!!problema || salvar.isPending}
+                  onClick={enviar}
+                >
+                  {salvar.isPending ? 'Salvando…' : 'Salvar regras'}
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -547,31 +584,236 @@ function Conteudo({ d }: { d: PainelRegras }) {
   );
 }
 
-function Numero({
-  id,
-  k,
+/** "7,50" e "7,5" são o mesmo número: não conta como mudança. */
+const numeroOuTexto = (t: string | undefined) => {
+  const n = numero(t ?? '');
+  return Number.isNaN(n) ? (t ?? '') : n;
+};
+
+function CartaoGrupo({
+  g,
   v,
+  padrao,
   mudou,
   mudar,
-  rotulo,
+  score,
 }: {
-  id?: string;
-  k: string;
+  g: Grupo;
   v: Valores;
-  mudou: boolean;
-  mudar: (k: string, x: string) => void;
-  rotulo?: string;
+  padrao: Valores;
+  mudou: (k: string) => boolean;
+  mudar: (novos: Valores) => void;
+  score: RegrasScore | null;
 }) {
+  const diferentes = chaves(g).filter((k) => numeroOuTexto(v[k]) !== numeroOuTexto(padrao[k]));
+  const campo = (k: string) => (
+    <Numero k={k} v={v} padrao={padrao[k]} mudou={mudou(k)} mudar={(x) => mudar({ [k]: x })} />
+  );
+  return (
+    <section className="cartao grupo-regra">
+      <h2>{g.t}</h2>
+      {g.tabela && (
+        <table className="tabela">
+          <thead>
+            <tr>
+              <th aria-label={g.t} />
+              {g.tabela.colunas.map((c) => (
+                <th key={c}>{c}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {g.tabela.linhas.map(([nome, ...ks]) => (
+              <tr key={nome}>
+                <td style={{ fontWeight: 600 }}>{nome}</td>
+                {ks.map((k) => (
+                  <td key={k}>{campo(k)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {g.frases && (
+        <ul className="frases-regra">
+          {g.frases.map((frase) => (
+            <li key={frase}>
+              {/* pedaços ímpares são os campos */}
+              {frase.split(/\{([^}]+)\}/).map((p, i) => (
+                <span key={`${frase}-${p}`}>{i % 2 ? campo(p) : p}</span>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      {g.exemplo && score && (
+        <p className="exemplo-regra">
+          <strong>Exemplo:</strong> {g.exemplo(score)}
+        </p>
+      )}
+      {diferentes.length > 0 && (
+        <button
+          type="button"
+          className="botao-link"
+          style={{ justifySelf: 'start' }}
+          onClick={() => mudar(Object.fromEntries(diferentes.map((k) => [k, padrao[k] as string])))}
+        >
+          Voltar ao padrão ({diferentes.length === 1 ? '1 número' : `${diferentes.length} números`})
+        </button>
+      )}
+    </section>
+  );
+}
+
+function Numero({
+  k,
+  v,
+  padrao,
+  mudou,
+  mudar,
+}: { k: string; v: Valores; padrao?: string; mudou: boolean; mudar: (x: string) => void }) {
   return (
     <input
-      id={id}
-      aria-label={rotulo}
+      aria-label={nomeDoCampo(k)?.nome ?? k}
+      title={padrao ? `Padrão: ${padrao}` : undefined}
       className={`campo curto${mudou ? ' mudou' : ''}`}
       inputMode="decimal"
       value={v[k] ?? ''}
       aria-invalid={Number.isNaN(numero(v[k] ?? ''))}
-      onChange={(e) => mudar(k, e.target.value)}
+      onChange={(e) => mudar(e.target.value)}
     />
+  );
+}
+
+/** Primeira tela: cada conta com os números de hoje, e o que já foi mudado. */
+function VisaoDasRegras({
+  d,
+  abrir,
+  foraDoPadrao,
+}: { d: PainelRegras; abrir: (id: string) => void; foraDoPadrao: (t: Topico) => number }) {
+  const { score: s, uso: u } = d;
+  const l = d.tpv.config.limites;
+  const pelo = u.prioridade_por;
+  const mexidos = TOPICOS.map((t) => [t, foraDoPadrao(t)] as const).filter(([, n]) => n > 0);
+  const excecoes = [...d.excecoes_uso, ...d.tpv.excecoes].filter((x) => !x.vencida).length;
+  return (
+    <>
+      <CabecalhoTopico titulo="Visão geral">
+        A saúde entra na conta da prioridade, então mexer nela pode mudar a fila. A registradora tem nota
+        própria e só tira pontos da saúde em caso crítico.
+      </CabecalhoTopico>
+      <div className="regras-grade">
+        <CartaoResumo
+          titulo="Saúde"
+          sobre="O cliente está bem? De 0 a 100."
+          linhas={[
+            ['Saudável', `${f(s.faixas.saudavel)} ou mais`],
+            ['Atenção', `${f(s.faixas.atencao)} a ${f(s.faixas.saudavel - 1)}`],
+            ['O que mais pode tirar', `atritos, até ${pts(s.atritos.maximo)}`],
+          ]}
+          aoAbrir={() => abrir('saude')}
+        />
+        <CartaoResumo
+          titulo="Prioridade"
+          sobre="Quem atender primeiro? De P1 a P5."
+          linhas={[
+            ['Peso vem do', pelo === 'uso' ? 'uso do sistema' : 'TPV'],
+            ['P1', `${f(l.p1)} ou mais de prioridade`],
+            ['Uso', `${f(u.peso_transacoes)}% transações, ${f(100 - u.peso_transacoes)}% URs`],
+          ]}
+          aoAbrir={() => abrir('uso')}
+        />
+        <CartaoResumo
+          titulo="Registradora"
+          sobre="As vendas estão virando UR? De 0 a 100."
+          linhas={[
+            ['Esperado', `${f(s.registradora.coberturaMinima)}% das parcelas com UR`],
+            ['Crítico', `${f(s.registradora.paradasCriticoPct)}% das URs paradas ou credencial recusada`],
+            ['Tira da saúde', s.registradora.descontoSaude ? pts(s.registradora.descontoSaude) : 'nada'],
+          ]}
+          aoAbrir={() => abrir('registradora')}
+        />
+        <CartaoResumo
+          titulo="TPV"
+          sobre={pelo === 'uso' ? 'Quanto o cliente movimenta. Só consulta.' : 'Quanto o cliente movimenta.'}
+          linhas={[
+            [
+              'Nível mais alto',
+              `${d.tpv.niveis[0]?.nome}, de ${reais(d.tpv.niveis[0]?.minimo_centavos)} por mês`,
+            ],
+            ['Alerta', `queda de ${d.tpv.config.alerta_queda_pct}% ou mais`],
+            ['Níveis fixos', excecoes ? `${excecoes} valendo` : 'nenhum'],
+          ]}
+          aoAbrir={() => abrir('tpv')}
+        />
+      </div>
+      <section className="cartao" style={{ display: 'grid', gap: 12 }}>
+        <h2>O que já foi mudado</h2>
+        {mexidos.length ? (
+          <p style={{ margin: 0 }}>
+            Diferente do padrão:{' '}
+            {mexidos.map(([t, n], i) => (
+              <span key={t.id}>
+                {i > 0 && ', '}
+                <button type="button" className="botao-link" onClick={() => abrir(t.id)}>
+                  {t.nome} ({n})
+                </button>
+              </span>
+            ))}
+            .
+          </p>
+        ) : (
+          <p className="suave" style={{ margin: 0 }}>
+            Todos os números estão no padrão.
+          </p>
+        )}
+        {(d.historico.some((h) => h.criada_por) || d.uso_por) && (
+          <ul className="historico-regras">
+            {d.uso_por && d.uso_em && (
+              <li>
+                Uso e prioridade: {d.uso_por}, {new Date(d.uso_em).toLocaleString('pt-BR', CURTO)}
+              </li>
+            )}
+            {d.historico
+              .filter((h) => h.criada_por)
+              .map((h) => (
+                <li key={h.versao}>
+                  Saúde e registradora: {h.criada_por}, {new Date(h.criada_em).toLocaleString('pt-BR', CURTO)}
+                  {h.ativa && <span className="etiqueta tom-g">em vigor</span>}
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
+const CURTO = { dateStyle: 'short', timeStyle: 'short' } as const;
+
+function QuemDaOPeso({
+  valor,
+  aoMudar,
+}: { valor: RegrasUso['prioridade_por']; aoMudar: (v: RegrasUso['prioridade_por']) => void }) {
+  return (
+    <details className="cartao" open={valor === 'tpv'}>
+      <summary className="resumo-link">Trocar quem dá o peso da prioridade</summary>
+      <div role="radiogroup" aria-label="Quem dá o peso da prioridade" style={{ display: 'grid', gap: 12 }}>
+        {(
+          [
+            ['uso', 'Uso do sistema', 'Transações e URs do mês. É a regra atual.'],
+            ['tpv', 'TPV', 'A regra antiga: quem movimenta mais dinheiro sobe na fila.'],
+          ] as const
+        ).map(([id, nome, nota]) => (
+          <label key={id} className="regras-marcar">
+            <input type="radio" name="prioridade_por" checked={valor === id} onChange={() => aoMudar(id)} />
+            <span>
+              <strong>{nome}</strong>
+              <span className="suave">{nota}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -584,12 +826,15 @@ function Selo({ p }: { p: { classe: ClassePrioridade; valor: number } }) {
   );
 }
 
-/** Como a carteira fica com o que está na tela, antes de salvar. */
+const CLASSES: ClassePrioridade[] = ['P1', 'P2', 'P3', 'P4', 'P5'];
+
+/** A carteira com o que está na tela, contra como está hoje. */
 function Simulacao({
   uso,
   limites,
   valido,
-}: { uso: RegrasUso; limites: SimularUso['limites']; valido: boolean }) {
+  temMudanca,
+}: { uso: RegrasUso; limites: SimularUso['limites']; valido: boolean; temMudanca: boolean }) {
   const [pedido, setPedido] = useState({ uso, limites });
   const [soMuda, setSoMuda] = useState(true);
   const chave = JSON.stringify({ uso, limites });
@@ -601,31 +846,49 @@ function Simulacao({
   const { data, error, isLoading } = useSimulacaoUso(pedido.uso, pedido.limites, true);
   if (isLoading) return <Carregando />;
   if (error || !data) return <Falha erro={error} />;
+  const muda = data.linhas.filter((l) => l.antes.classe !== l.depois.classe);
+  const sobem = muda.filter((l) => l.depois.classe < l.antes.classe).length;
+  const linhas = (temMudanca && soMuda ? muda : data.linhas).slice(0, 100);
+  const conta = (c: ClassePrioridade, q: 'antes' | 'depois') =>
+    data.linhas.filter((l) => l[q].classe === c).length;
   const semUso = data.com_transacoes === 0 && data.com_urs === 0;
-  const muda = data.linhas.filter((l) => l.por_tpv.classe !== l.por_uso.classe);
-  const sobem = muda.filter((l) => l.por_uso.valor > l.por_tpv.valor).length;
-  const linhas = (soMuda ? muda : data.linhas).slice(0, 100);
   return (
     <section className="cartao" style={{ padding: 0 }}>
       <div className="filtros-linha">
         <div>
-          <h2>Como a carteira ficaria pelo uso</h2>
+          <h2>{temMudanca ? 'Como a carteira ficaria' : 'Como a carteira está'}</h2>
           <span className="suave" style={{ fontSize: 13 }}>
             {semUso
-              ? 'Ainda não chegaram transações nem URs. A simulação aparece depois da primeira rodada da rotina de uso.'
-              : `${muda.length} clientes mudam de classe: ${sobem} sobem e ${muda.length - sobem} descem. Dados de ${nomeMesLongo(data.mes)}: ${data.com_transacoes} com transações, ${data.com_urs} com URs.`}
+              ? 'Ainda não chegaram transações nem URs: todos com peso neutro.'
+              : `Uso de ${nomeMesLongo(data.mes)}: ${data.com_transacoes} clientes com transações e ${data.com_urs} com URs.`}{' '}
+            {temMudanca &&
+              (muda.length
+                ? `${muda.length} mudam de classe: ${sobem} sobem e ${muda.length - sobem} descem.`
+                : 'Ninguém muda de classe com o que está na tela.')}
           </span>
         </div>
-        {!semUso && (
+        {temMudanca && (
           <label className="linha" style={{ gap: 8, fontSize: 14, minHeight: 40 }}>
             <input type="checkbox" checked={soMuda} onChange={(e) => setSoMuda(e.target.checked)} />
             Só quem muda
           </label>
         )}
       </div>
-      {!semUso && (
-        <div className="rolagem">
-          <table className="tabela" style={{ minWidth: 760 }}>
+      <dl className="contagem-classes">
+        {CLASSES.map((c) => (
+          <div key={c} style={{ background: CORES_PRIORIDADE[c][0], color: CORES_PRIORIDADE[c][1] }}>
+            <dt>{c}</dt>
+            <dd>
+              {temMudanca && conta(c, 'antes') !== conta(c, 'depois')
+                ? `${conta(c, 'antes')} → ${conta(c, 'depois')}`
+                : conta(c, 'depois')}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {linhas.length > 0 && (
+        <div className="rolagem" style={{ maxHeight: 460 }}>
+          <table className="tabela" style={{ minWidth: 700 }}>
             <thead>
               <tr>
                 <th>Cliente</th>
@@ -633,8 +896,8 @@ function Simulacao({
                 <th className="dir">Transações</th>
                 <th className="dir">URs</th>
                 <th className="dir">Índice de uso</th>
-                <th>Nível TPV → uso</th>
-                <th>Prioridade TPV → uso</th>
+                <th>Nível</th>
+                <th>Prioridade</th>
               </tr>
             </thead>
             <tbody>
@@ -646,21 +909,22 @@ function Simulacao({
                   <td className="dir">{l.urs?.toLocaleString('pt-BR') ?? '—'}</td>
                   <td className="dir">{l.indice ?? '—'}</td>
                   <td>
-                    {l.nivel_tpv ?? '—'} → <strong>{l.nivel_uso ?? '—'}</strong>
+                    {l.nivel_antes !== l.nivel_depois && `${l.nivel_antes ?? '—'} → `}
+                    <strong>{l.nivel_depois ?? '—'}</strong>
                     {l.fixo ? ' (fixo)' : ''}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <Selo p={l.por_tpv} /> → <Selo p={l.por_uso} />
+                    {(l.antes.valor !== l.depois.valor || l.antes.classe !== l.depois.classe) && (
+                      <>
+                        <Selo p={l.antes} /> →{' '}
+                      </>
+                    )}
+                    <Selo p={l.depois} />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {linhas.length === 0 && (
-            <p className="suave" style={{ padding: '0 24px' }}>
-              Ninguém muda de classe com estas regras.
-            </p>
-          )}
         </div>
       )}
     </section>
@@ -677,7 +941,7 @@ function ExcecoesUso({ d }: { d: PainelRegras }) {
       <div>
         <h2>Nível de uso fixo</h2>
         <span className="suave" style={{ fontSize: 13 }}>
-          Para quem é estratégico, mas usa pouco o sistema. Vale na prioridade quando ela é pelo uso.
+          Para quem é estratégico, mas usa pouco o sistema. Muda o peso dele na prioridade.
         </span>
       </div>
       {d.excecoes_uso.map((x) => (

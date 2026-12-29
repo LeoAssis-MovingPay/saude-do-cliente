@@ -1,4 +1,5 @@
 import type { RegrasUso, ResolverPendencias, ResultadoImportacao, SimularUso } from '@saude/contracts';
+import type { ConfigScore } from '@saude/score-engine';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api } from './cliente';
@@ -288,6 +289,13 @@ export const useCarteiraRegistradora = () =>
 export const usePainelRegras = () =>
   useQuery({ queryKey: ['regras-saude'], queryFn: () => api<PainelRegras>('/painel/regras') });
 
+/** Regras em vigor, sem precisar ser admin. */
+export const useRegrasEmVigor = () =>
+  useQuery({
+    queryKey: ['regras-em-vigor'],
+    queryFn: () => api<{ score: ConfigScore; uso: RegrasUso }>('/painel/regras/em-vigor'),
+  });
+
 /** Salvar regras ou exceção de uso: a resposta já é a página atualizada. O score é recalculado em segundo plano. */
 export function useSalvarRegrasSaude() {
   const qc = useQueryClient();
@@ -300,7 +308,7 @@ export function useSalvarRegrasSaude() {
     onSuccess: (d) => {
       qc.setQueryData(['regras-saude'], d);
       qc.setQueryData(['tpv'], d.tpv);
-      for (const k of ['simulacao', 'empresas', 'empresa', 'inicio', 'registradora'])
+      for (const k of ['regras-em-vigor', 'simulacao', 'empresas', 'empresa', 'inicio', 'registradora'])
         void qc.invalidateQueries({ queryKey: [k] });
     },
   });

@@ -92,8 +92,8 @@ export const NivelUsoRegra = z.object({
 
 /** Regras > Uso e prioridade. */
 export const RegrasUso = z.object({
-  /** Quem dá o peso da prioridade. Começa em TPV; trocar para uso depois de conferir a simulação. */
-  prioridade_por: z.enum(['tpv', 'uso']).default('tpv'),
+  /** Quem dá o peso da prioridade. É o uso; TPV fica como opção para voltar atrás. */
+  prioridade_por: z.enum(['tpv', 'uso']).default('uso'),
   /** Parte das transações no índice, em %. O resto é das URs. */
   peso_transacoes: z.number().min(0).max(100).default(60),
   niveis: z

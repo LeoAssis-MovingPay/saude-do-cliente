@@ -41,6 +41,12 @@ export class RegrasService {
     };
   }
 
+  async emVigor() {
+    const [score, u] = await Promise.all([this.usoService.configScore(), uso.regras(this.db)]);
+    const { por: _por, em: _em, ...regrasUso } = u;
+    return { score, uso: regrasUso };
+  }
+
   async salvar(r: SalvarRegras, por: string) {
     if (r.limites) {
       const { config } = await tpv.carregarRegras(this.db, this.usoService.hoje());
@@ -65,7 +71,7 @@ export class RegrasService {
     return this.ler();
   }
 
-  /** Nível e prioridade de cada empresa: pelo TPV, e pelo uso com as regras do rascunho. */
+  /** Nível e prioridade de cada empresa: com as regras salvas, e com as do rascunho. */
   async simular(s: SimularUso) {
     const carteira = await uso.carteira(this.db);
     const ids = carteira.map((e) => e.id);
@@ -75,13 +81,16 @@ export class RegrasService {
       this.tpvService.calcular(scores),
       this.usoService.calcular(s.uso),
     ]);
-    const { config } = await tpv.carregarRegras(this.db, this.usoService.hoje());
     const linhas = carteira.map((e) => {
       const score = scores.get(e.id) ?? null;
       const t = porTpv.get(e.id);
       const u = porUso.get(e.id);
-      const pr = (peso: number | undefined, limites: SimularUso['limites']) =>
-        calcularPrioridade(score, peso ?? PRIORIDADE_PADRAO.pesoSemTpv, { ...PRIORIDADE_PADRAO, limites });
+      const nivelNovo = s.uso.prioridade_por === 'uso' ? u?.nivel : t?.nivel;
+      const nivelAtual = t?.prioridadePor === 'uso' ? t.uso?.nivel : t?.nivel;
+      const depois = calcularPrioridade(score, nivelNovo?.peso ?? PRIORIDADE_PADRAO.pesoSemTpv, {
+        ...PRIORIDADE_PADRAO,
+        limites: s.limites,
+      });
       return {
         id: e.id,
         nome: e.nome,
@@ -89,14 +98,14 @@ export class RegrasService {
         indice: u?.indice ?? null,
         transacoes: u?.transacoes ?? null,
         urs: u?.urs ?? null,
-        nivel_tpv: t?.nivel?.letra ?? null,
-        nivel_uso: u?.nivel?.letra ?? null,
-        fixo: !!u?.excecao,
-        por_tpv: pr(t?.nivel?.peso, config.limites),
-        por_uso: pr(u?.nivel?.peso, s.limites),
+        fixo: s.uso.prioridade_por === 'uso' ? !!u?.excecao : !!t?.excecao,
+        nivel_antes: nivelAtual?.letra ?? null,
+        nivel_depois: nivelNovo?.letra ?? null,
+        antes: t?.prioridade ?? depois,
+        depois,
       };
     });
-    linhas.sort((a, b) => b.por_uso.valor - a.por_uso.valor || a.nome.localeCompare(b.nome, 'pt-BR'));
+    linhas.sort((a, b) => b.depois.valor - a.depois.valor || a.nome.localeCompare(b.nome, 'pt-BR'));
     return {
       mes,
       linhas,

@@ -14,6 +14,7 @@ import {
   useTirarDaEquipe,
 } from '../../api/suporte';
 import { Carregando, Falha } from '../../componentes/Estado';
+import { CabecalhoTopico, CartaoResumo, type ItemMenu, MenuRegras } from '../../componentes/regras/pecas';
 import { mensagemErro } from '../../componentes/suporte/comum';
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -30,7 +31,7 @@ export function Regras() {
         <span className="suave" style={{ fontSize: 13 }}>
           Suporte
         </span>
-        <h1>Regras</h1>
+        <h1>Regras do Suporte</h1>
         <p className="suave" style={{ margin: '4px 0 0', maxWidth: 760 }}>
           Como o painel lê o WhatsApp e decide o que é demanda. O que você mudar aqui vale na próxima rodada,
           sem mexer no servidor.
@@ -53,38 +54,69 @@ export function Regras() {
 }
 
 const TOPICOS = [
-  { id: 'equipe', nome: 'Quem é do time' },
+  { id: 'equipe', nome: 'Quem é do time', grupo: 'O que é lido' },
   { id: 'demanda', nome: 'O que vira demanda' },
-  { id: 'rotina', nome: 'Quando a rotina roda' },
-  { id: 'encerramento', nome: 'Encerramento' },
   { id: 'massa', nome: 'Problema em massa' },
-  { id: 'links', nome: 'Link das conversas' },
+  { id: 'rotina', nome: 'Horário da leitura', grupo: 'Quando roda' },
+  { id: 'encerramento', nome: 'Encerrar o que acabou' },
+  { id: 'links', nome: 'Link das conversas', grupo: 'Ligações' },
 ] as const;
 type Topico = (typeof TOPICOS)[number]['id'];
+
+const minutos = (m: number) =>
+  m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+/** "todos os dias", "seg a sex" ou a lista. */
+function diasPorExtenso(dias: number[]): string {
+  const d = [...dias].sort().join('');
+  if (d === '0123456') return 'todos os dias';
+  if (d === '12345') return 'de segunda a sexta';
+  if (d === '123456') return 'de segunda a sábado';
+  return (
+    [...dias]
+      .sort()
+      .map((x) => DIAS[x]?.toLowerCase())
+      .join(', ') || 'nenhum dia'
+  );
+}
+const horarioPorExtenso = (r: RegrasSuporte['rotina']) =>
+  r.inicio_h === 0 && r.fim_h === 24 ? 'o dia todo' : `das ${hora(r.inicio_h)} às ${hora(r.fim_h)}`;
+
+/** Como está cada tópico, em poucas palavras. */
+const RESUMO: Record<Topico, (d: TelaRegras) => string> = {
+  equipe: (d) =>
+    d.candidatos.length
+      ? `${d.equipe.length} telefones, ${d.candidatos.length} para confirmar`
+      : `${d.equipe.length} telefones`,
+  demanda: (d) => `parado há ${minutos(d.regras.demanda.espera_min)}`,
+  massa: (d) => `${d.regras.massa.empresas} empresas no mesmo dia`,
+  rotina: ({ regras: { rotina: r } }) => (r.ativa ? `a cada ${minutos(r.intervalo_min)}` : 'desligada'),
+  encerramento: ({ regras: { encerramento: e } }) => (e.ativa ? `a cada ${e.intervalo_h} h` : 'desligado'),
+  links: (d) => d.regras.links.chatwoot.replace(/^https?:\/\//, ''),
+};
 
 /** Um tópico por vez. O formulário é um só: dá para mudar de tópico sem perder o que ainda não foi salvo. */
 function Conteudo({ d, admin }: { d: TelaRegras; admin: boolean }) {
   const [params, setParams] = useSearchParams();
-  const topico: Topico = TOPICOS.find((t) => t.id === params.get('topico'))?.id ?? 'equipe';
+  const topico = TOPICOS.find((t) => t.id === params.get('topico'))?.id ?? null;
   const [mudados, setMudados] = useState<Topico[]>([]);
   const rodar = useRodarAgora();
   const encerrar = useEncerrarAgora();
+  const abrir = (id: string) => setParams(id === 'inicio' ? {} : { topico: id }, { replace: true });
+  const itens: ItemMenu[] = [
+    { id: 'inicio', nome: 'Visão geral', resumo: 'como está tudo hoje' },
+    ...TOPICOS.map((t) => ({
+      id: t.id,
+      nome: t.nome,
+      grupo: 'grupo' in t ? t.grupo : undefined,
+      resumo: RESUMO[t.id](d),
+      marca: mudados.includes(t.id) ? 'não salvo' : undefined,
+    })),
+  ];
   return (
     <div className="regras-pagina">
-      <div className="cartao regras-topicos" role="group" aria-label="Tópicos">
-        {TOPICOS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-pressed={t.id === topico}
-            onClick={() => setParams({ topico: t.id }, { replace: true })}
-          >
-            {t.nome}
-            {mudados.includes(t.id) && <small>não salvo</small>}
-          </button>
-        ))}
-      </div>
+      <MenuRegras itens={itens} atual={topico ?? 'inicio'} aoEscolher={abrir} />
       <div className="regras-conteudo">
+        {!topico && <VisaoDoSuporte d={d} abrir={abrir} />}
         {topico === 'rotina' && (
           <Rodada ultima={d.ultima_rodada} pedida={d.rodada_pedida} rodar={rodar} espera={5} />
         )}
@@ -95,6 +127,77 @@ function Conteudo({ d, admin }: { d: TelaRegras; admin: boolean }) {
         <Formulario d={d} admin={admin} topico={topico} aoMudar={setMudados} />
       </div>
     </div>
+  );
+}
+
+function VisaoDoSuporte({ d, abrir }: { d: TelaRegras; abrir: (id: string) => void }) {
+  const { demanda, rotina, encerramento, massa } = d.regras;
+  const orientacoes = [demanda.considerar, demanda.nao_considerar, demanda.prioridades].filter(
+    Boolean,
+  ).length;
+  const ha = (v: string | null) => (v ? `há ${idade(v)}` : 'ainda não rodou');
+  return (
+    <>
+      <CabecalhoTopico titulo="Visão geral">
+        O servidor lê o WhatsApp de tempos em tempos. Quem ficou sem resposta vai para Sem resposta, e o que o
+        Grok entende como pedido vai para a Triagem. Nada segue para o Jira sem uma pessoa.
+      </CabecalhoTopico>
+      {d.candidatos.length > 0 && (
+        <p className="aviso-leitura" role="note">
+          {d.candidatos.length === 1
+            ? '1 pessoa parece ser do time e ainda não foi confirmada.'
+            : `${d.candidatos.length} pessoas parecem ser do time e ainda não foram confirmadas.`}{' '}
+          Enquanto isso, a resposta delas conta como mensagem de cliente.{' '}
+          <button type="button" className="botao-link" onClick={() => abrir('equipe')}>
+            Confirmar
+          </button>
+        </p>
+      )}
+      <div className="regras-grade">
+        <CartaoResumo
+          titulo="Leitura do WhatsApp"
+          sobre="Atualiza Sem resposta e Triagem."
+          linhas={[
+            ['Situação', rotina.ativa ? 'Ligada' : 'Desligada'],
+            [
+              'Roda',
+              `a cada ${minutos(rotina.intervalo_min)}, ${diasPorExtenso(rotina.dias)}, ${horarioPorExtenso(rotina)}`,
+            ],
+            ['Última', ha(d.ultima_rodada)],
+          ]}
+          aoAbrir={() => abrir('rotina')}
+        />
+        <CartaoResumo
+          titulo="Encerramento"
+          sobre="Tira das listas o que já foi resolvido."
+          linhas={[
+            ['Situação', encerramento.ativa ? 'Ligado' : 'Desligado'],
+            ['Demandas', ENCERRAR_DEMANDAS.find(([id]) => id === encerramento.demandas)?.[1].toLowerCase()],
+            ['Última', ha(d.ultima_revisao)],
+          ]}
+          aoAbrir={() => abrir('encerramento')}
+        />
+        <CartaoResumo
+          titulo="O que vira demanda"
+          sobre="O critério para um pedido ir à Triagem."
+          linhas={[
+            ['Pedido parado há', minutos(demanda.espera_min)],
+            ['Promessa sem retorno', demanda.promessas ? 'conta' : 'não conta'],
+            ['Orientações ao Grok', orientacoes ? `${orientacoes} de 3 escritas` : 'só os critérios padrão'],
+          ]}
+          aoAbrir={() => abrir('demanda')}
+        />
+        <CartaoResumo
+          titulo="Problema em massa"
+          sobre="O mesmo assunto em vários clientes no dia."
+          linhas={[
+            ['Avisa com', `${massa.empresas} empresas`],
+            ['Vira em massa com', `mais de ${massa.demandas} demandas`],
+          ]}
+          aoAbrir={() => abrir('massa')}
+        />
+      </div>
+    </>
   );
 }
 
@@ -305,7 +408,7 @@ function Formulario({
   admin,
   topico,
   aoMudar,
-}: { d: TelaRegras; admin: boolean; topico: Topico; aoMudar: (t: Topico[]) => void }) {
+}: { d: TelaRegras; admin: boolean; topico: Topico | null; aoMudar: (t: Topico[]) => void }) {
   const [r, setR] = useState<RegrasSuporte>(d.regras);
   const salvar = useSalvarRegras();
   const salvo = JSON.stringify(d.regras);
@@ -325,9 +428,9 @@ function Formulario({
   const problema = NUMERO_RUIM(r.demanda.espera_min, 5, 1440)
     ? 'O que vira demanda: a espera vai de 5 a 1440 minutos.'
     : horarioRuim
-      ? 'Quando a rotina roda: o início tem que ser antes do fim.'
+      ? 'Horário da leitura: o início tem que ser antes do fim.'
       : !r.rotina.dias.length
-        ? 'Quando a rotina roda: escolha pelo menos um dia.'
+        ? 'Horário da leitura: escolha pelo menos um dia.'
         : NUMERO_RUIM(r.massa.demandas, 2, 500) || NUMERO_RUIM(r.massa.empresas, 2, 100)
           ? 'Problema em massa: use de 2 a 500 demandas e de 2 a 100 empresas.'
           : null;
@@ -365,6 +468,13 @@ function Formulario({
             />
             minutos
           </label>
+          {!NUMERO_RUIM(r.demanda.espera_min, 5, 1440) && (
+            <p className="exemplo-regra">
+              <strong>Exemplo:</strong> pedido das 14:00 sem resposta vira demanda a partir das{' '}
+              {new Date(Date.UTC(2026, 0, 1, 14, r.demanda.espera_min)).toISOString().slice(11, 16)}
+              {r.demanda.espera_min >= 600 && ' do dia seguinte'}.
+            </p>
+          )}
           <Marcar
             titulo="Contar promessa sem retorno"
             marcado={r.demanda.promessas}
@@ -394,7 +504,10 @@ function Formulario({
         </section>
 
         <section className="cartao regras-secao" hidden={topico !== 'rotina'}>
-          <h2>Quando a rotina roda</h2>
+          <div>
+            <h2>Horário da leitura</h2>
+            <p className="suave">De quanto em quanto tempo o servidor lê o WhatsApp.</p>
+          </div>
           <Marcar titulo="Rotina ligada" marcado={r.rotina.ativa} aoMudar={(ativa) => rotina({ ativa })}>
             Desligada, Sem resposta e Triagem param de atualizar.
           </Marcar>
@@ -465,14 +578,18 @@ function Formulario({
               );
             })}
           </div>
+          <p className="exemplo-regra">
+            {r.rotina.ativa
+              ? `Vai rodar a cada ${minutos(r.rotina.intervalo_min)}, ${diasPorExtenso(r.rotina.dias)}, ${horarioPorExtenso(r.rotina)}. Fora disso, só com "Rodar agora".`
+              : 'Desligada: só roda com "Rodar agora".'}
+          </p>
         </section>
 
         <section className="cartao regras-secao" hidden={topico !== 'encerramento'}>
           <div>
             <h2>Encerrar o que já acabou</h2>
             <p className="suave">
-              Uma rotina separada relê o que está parado. Usa o mesmo horário e dias de "Quando a rotina
-              roda".
+              Uma rotina separada relê o que está parado, nos mesmos dias e horário da leitura.
             </p>
           </div>
           <Marcar
@@ -571,6 +688,12 @@ function Formulario({
             />
             empresas diferentes
           </label>
+          {!NUMERO_RUIM(r.massa.demandas, 2, 500) && !NUMERO_RUIM(r.massa.empresas, 2, 100) && (
+            <p className="exemplo-regra">
+              <strong>Exemplo:</strong> {r.massa.empresas} clientes reclamando de repasse no mesmo dia geram o
+              aviso "possível". Com {r.massa.demandas + 1} demandas, vira problema em massa.
+            </p>
+          )}
         </section>
 
         <section className="cartao regras-secao" hidden={topico !== 'links'}>
@@ -593,7 +716,7 @@ function Formulario({
         </section>
       </fieldset>
 
-      {admin && (topico !== 'equipe' || mudou) && (
+      {admin && ((topico && topico !== 'equipe') || mudou) && (
         <div className={`regras-salvar ${mudou ? 'mudou' : ''}`}>
           <span className={problema || salvar.error ? 'erro' : 'suave'} role="status">
             {problema ??

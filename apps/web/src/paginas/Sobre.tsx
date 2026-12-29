@@ -1,153 +1,134 @@
-import { CONFIG_PADRAO as C, type SinaisSaude, calcularSaude } from '@saude/score-engine';
+import { type ConfigScore, PRIORIDADE_PADRAO, type SinaisSaude, calcularSaude } from '@saude/score-engine';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { usePainelTpv, useRegrasEmVigor } from '../api/consultas';
+import { useAdmin } from '../api/conta';
+import type { PainelTpv } from '../api/tipos';
+import { Carregando, Falha } from '../componentes/Estado';
 import { Icone, type NomeIcone } from '../componentes/Icone';
-import { SobreTpv } from '../componentes/SobreTpv';
+import { SimuladorPrioridade, SimuladorRegistradora } from '../componentes/regras/simuladores';
+import { CORES_PRIORIDADE, TEXTO_PRIORIDADE, corNivel, nomeMesLongo, reais } from '../componentes/tpv';
 
 /**
- * Tudo nesta tela sai de CONFIG_PADRAO e do próprio motor (packages/score-engine): mudou um peso lá,
- * a explicação e o exemplo mudam junto.
+ * Explica as contas com os números em vigor (os salvos em Regras), nunca com os do código: mudou lá, muda aqui.
+ * O exemplo e os simuladores usam o próprio motor.
  */
-
-const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-
-type Fonte =
-  | 'Console'
-  | 'Registradora'
-  | 'Jira · SUP'
-  | 'Jira · DSMM'
-  | 'WhatsApp'
-  | 'WhatsApp + Jira'
-  | 'Manual';
-const COR_FONTE: Record<Fonte, string> = {
-  'Jira · SUP': 'tom-b',
-  'Jira · DSMM': 'tom-roxo',
-  WhatsApp: 'tom-g',
-  'WhatsApp + Jira': 'tom-cinza',
-  Manual: 'tom-a',
-  Console: 'tom-b',
-  Registradora: 'tom-roxo',
-};
+const f = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
 interface Regra {
   icone: NomeIcone;
   sinal: string;
-  fonte: Fonte;
-  regra: ReactNode;
+  fonte: string;
+  regra: string;
   maximo: number;
   bonus?: boolean;
 }
 
-const REGRAS: Regra[] = [
+const regrasDaSaude = (c: ConfigScore): Regra[] => [
+  {
+    icone: 'alerta',
+    sinal: 'Atritos em aberto',
+    fonte: 'Lançado pelo time',
+    regra: `Tira ${f(c.atritos.pesos.altissima)}, ${f(c.atritos.pesos.alta)}, ${f(c.atritos.pesos.media)} ou ${f(c.atritos.pesos.baixa)} no dia, da gravidade altíssima à baixa, e perde peso até sumir em ${f(c.atritos.diasAteZerar.altissima)}, ${f(c.atritos.diasAteZerar.alta)}, ${f(c.atritos.diasAteZerar.media)} e ${f(c.atritos.diasAteZerar.baixa)} dias. Resolvido, sai na hora.`,
+    maximo: c.atritos.maximo,
+  },
   {
     icone: 'ticket',
-    sinal: 'SUP Altíssima e Alta abertos',
-    fonte: 'Jira · SUP',
-    regra: `−${fmt(C.ticketsAbertos.porCritico)} por Altíssima e −${fmt(C.ticketsAbertos.porAlto)} por Alta em andamento. Não conta se o SUP está esperando um DSMM (quem pesa é o DSMM) nem se está esperando o cliente.`,
-    maximo: C.ticketsAbertos.maximo,
+    sinal: 'SUP aberto com prioridade alta',
+    fonte: 'Jira',
+    regra: `−${f(c.ticketsAbertos.porCritico)} por Altíssima e −${f(c.ticketsAbertos.porAlto)} por Alta. Não conta o que espera o cliente nem o que virou DSMM.`,
+    maximo: c.ticketsAbertos.maximo,
+  },
+  {
+    icone: 'alerta',
+    sinal: 'Bug em DSMM',
+    fonte: 'Jira',
+    regra: `Pesa depois de um prazo: Altíssima −${f(c.dsmm.pesos.critica)} (${prazo(c.dsmm.carenciaDias.critica)}), Alta −${f(c.dsmm.pesos.alta)} (${prazo(c.dsmm.carenciaDias.alta)}), Média −${f(c.dsmm.pesos.media)} (${prazo(c.dsmm.carenciaDias.media)}), Baixa −${f(c.dsmm.pesos.baixa)} (${prazo(c.dsmm.carenciaDias.baixa)}). DSMMs ligados entre si contam uma vez.`,
+    maximo: c.dsmm.maximo,
+  },
+  {
+    icone: 'mensagem',
+    sinal: 'Conversas acima do normal',
+    fonte: 'WhatsApp e Jira',
+    regra: `Contra a média do próprio cliente. A partir de ${f(c.volume.inicio)} vezes, −${f(c.volume.pontosPorPasso)} a cada ${f(c.volume.passo)} vezes a mais.`,
+    maximo: c.volume.maximo,
+  },
+  {
+    icone: 'desce',
+    sinal: 'Queda de uso',
+    fonte: 'Console',
+    regra: `Transações do mês ${f(c.quedaUso.inicioPct)}% ou mais abaixo da média dos 3 meses anteriores do próprio cliente, descontado o que a carteira variou: −${f(c.quedaUso.pontos)}, e mais 1 a cada ${f(c.quedaUso.pctPorPonto)}%.`,
+    maximo: c.quedaUso.maximo,
+  },
+  {
+    icone: 'registradora',
+    sinal: 'Caso crítico na registradora',
+    fonte: 'Registradora',
+    regra: 'O cliente vende, mas as URs não chegam à registradora. Veja a parte da registradora abaixo.',
+    maximo: c.registradora.descontoSaude,
+  },
+  {
+    icone: 'relogio',
+    sinal: '1ª resposta no WhatsApp',
+    fonte: 'WhatsApp',
+    regra: `−1 a cada ${f(c.primeiraResposta.minutosPorPonto)} minutos acima da média da carteira.`,
+    maximo: c.primeiraResposta.maximo,
+  },
+  {
+    icone: 'ticket',
+    sinal: 'SUP reaberto',
+    fonte: 'Jira',
+    regra: `−${f(c.reaberturas.porReabertura)} por SUP reaberto nos últimos 30 dias.`,
+    maximo: c.reaberturas.maximo,
   },
   {
     icone: 'relogio',
     sinal: 'SUP parado',
-    fonte: 'Jira · SUP',
-    regra: `SUP é o primeiro atendimento e tem que ser rápido: em andamento há mais de ${C.supParado.diasLimite} dias, −${C.supParado.porTicket} cada.`,
-    maximo: C.supParado.maximo,
+    fonte: 'Jira',
+    regra: `−${f(c.supParado.porTicket)} por SUP em andamento há mais de ${f(c.supParado.diasLimite)} dias.`,
+    maximo: c.supParado.maximo,
   },
   {
     icone: 'relogio',
     sinal: '1ª resposta nos SUP',
-    fonte: 'Jira · SUP',
-    regra: `−1 a cada ${C.primeiraRespostaJira.horasPorPonto}h acima da média da carteira nos últimos 30 dias (com pelo menos ${C.primeiraRespostaJira.minimoTickets} SUPs).`,
-    maximo: C.primeiraRespostaJira.maximo,
+    fonte: 'Jira',
+    regra: `−1 a cada ${f(c.primeiraRespostaJira.horasPorPonto)} horas acima da média da carteira, com pelo menos ${f(c.primeiraRespostaJira.minimoTickets)} SUPs em 30 dias.`,
+    maximo: c.primeiraRespostaJira.maximo,
   },
   {
-    icone: 'ticket',
-    sinal: 'SUP reabertos',
-    fonte: 'Jira · SUP',
-    regra: `−${C.reaberturas.porReabertura} por SUP reaberto nos últimos 30 dias.`,
-    maximo: C.reaberturas.maximo,
-  },
-  {
-    icone: 'alerta',
-    sinal: 'Bug em desenvolvimento',
-    fonte: 'Jira · DSMM',
-    regra: `Bug DSMM aberto que afeta o cliente. Pesa só depois da carência: Altíssima −${C.dsmm.pesos.critica} desde o ${C.dsmm.carenciaDias.critica ? `${C.dsmm.carenciaDias.critica}º` : '1º'} dia, Alta −${C.dsmm.pesos.alta} após ${C.dsmm.carenciaDias.alta} dias, Média −${C.dsmm.pesos.media} após ${C.dsmm.carenciaDias.media} dias. DSMMs ligados entre si são a mesma falha e contam uma vez.`,
-    maximo: C.dsmm.maximo,
+    icone: 'usuarios',
+    sinal: 'Ajuste de quem cuida da conta',
+    fonte: 'Lançado pelo time',
+    regra: 'Para mais ou para menos, sempre com uma nota.',
+    maximo: c.ajusteManual.maximo,
   },
   {
     icone: 'estrela',
     sinal: 'Pedido entregue',
-    fonte: 'Jira · DSMM',
-    regra: `Melhoria, Feature ou Nova função pedida pelo cliente e entregue: +${C.entregas.porEntrega} por ${C.entregas.dias} dias. Pedido aberto não tira ponto: é pedido, não falha.`,
-    maximo: C.entregas.maximo,
+    fonte: 'Jira',
+    regra: `Melhoria ou função que o cliente pediu e recebeu: +${f(c.entregas.porEntrega)} por ${f(c.entregas.dias)} dias. Pedido aberto não tira ponto.`,
+    maximo: c.entregas.maximo,
     bonus: true,
-  },
-  {
-    icone: 'mensagem',
-    sinal: 'Volume acima do normal',
-    fonte: 'WhatsApp + Jira',
-    regra: `Mensagens + SUPs comparados com a média do próprio cliente nas 12 semanas anteriores. A partir de ${fmt(C.volume.inicio)}×, −${C.volume.pontosPorPasso} a cada ${fmt(C.volume.passo)}× a mais.`,
-    maximo: C.volume.maximo,
-  },
-  {
-    icone: 'mensagem',
-    sinal: '1ª resposta no WhatsApp',
-    fonte: 'WhatsApp',
-    regra: `−1 a cada ${C.primeiraResposta.minutosPorPonto} min acima da média geral.`,
-    maximo: C.primeiraResposta.maximo,
-  },
-  {
-    icone: 'alerta',
-    sinal: 'Atritos ativos',
-    fonte: 'Manual',
-    regra: `Altíssimo −${C.atritos.pesos.altissima}, alto −${C.atritos.pesos.alta}, médio −${C.atritos.pesos.media}, baixo −${C.atritos.pesos.baixa} no dia; perdem peso até zerar em ${C.atritos.diasAteZerar.altissima}, ${C.atritos.diasAteZerar.alta}, ${C.atritos.diasAteZerar.media} e ${C.atritos.diasAteZerar.baixa} dias. Resolvido sai do cálculo.`,
-    maximo: C.atritos.maximo,
   },
   {
     icone: 'estrela',
     sinal: 'Elogio do cliente',
-    fonte: 'Manual',
-    regra: `Elogio lançado à mão: +${C.elogios.porElogio} por ${C.elogios.dias} dias, no usuário que elogiou e na empresa dele. Feedback sem elogio fica só registrado.`,
-    maximo: C.elogios.maximo,
+    fonte: 'Lançado pelo time',
+    regra: `+${f(c.elogios.porElogio)} por ${f(c.elogios.dias)} dias.`,
+    maximo: c.elogios.maximo,
     bonus: true,
   },
-  {
-    icone: 'tpv',
-    sinal: 'Queda de uso',
-    fonte: 'Console',
-    regra: `Transações do mês mais de ${C.quedaUso.inicioPct}% abaixo da média dos 3 anteriores do próprio cliente, descontada a variação da carteira: −${C.quedaUso.pontos}, e mais 1 a cada ${C.quedaUso.pctPorPonto}%.`,
-    maximo: C.quedaUso.maximo,
-  },
-  {
-    icone: 'registradora',
-    sinal: 'Registradora crítica',
-    fonte: 'Registradora',
-    regra: `−${C.registradora.descontoSaude} quando o cliente vende, mas as URs não chegam à registradora: credencial recusada, ${C.registradora.paradasCriticoPct}% ou mais das URs paradas, ou mais de ${C.registradora.toleranciaDiasSemUr} dias úteis sem UR.`,
-    maximo: C.registradora.descontoSaude,
-  },
-  {
-    icone: 'usuarios',
-    sinal: 'Ajuste manual',
-    fonte: 'Manual',
-    regra: `Percepção de quem cuida da conta, de −${C.ajusteManual.maximo} a +${C.ajusteManual.maximo}. Sempre com nota.`,
-    maximo: C.ajusteManual.maximo,
-  },
 ];
-const MAIOR = Math.max(...REGRAS.map((r) => r.maximo));
+const prazo = (d: number) => (d ? `após ${f(d)} dias` : 'desde o 1º dia');
 
-// Exemplo calculado pelo motor de verdade
-const REF = new Date('2026-12-01T11:00:00-03:00');
 const EXEMPLO: SinaisSaude = {
-  referencia: REF,
+  referencia: new Date('2026-12-01T11:00:00-03:00'),
   ticketsAbertos: [{ chave: 'SUP-8806', prioridade: 'critica' }],
-  supParados: [
-    { chave: 'SUP-8806', dias: 6 },
-    { chave: 'SUP-8730', dias: 9 },
-  ],
-  reaberturas30d: 2,
-  volume: { atual: 240, mediaBase: 100 },
-  primeiraResposta: { mediaSeg: 72 * 60, mediaGeralSeg: 38 * 60 },
-  primeiraRespostaJira: { mediaSeg: 9 * 3600, n: 6, mediaGeralSeg: 4 * 3600 },
+  supParados: [{ chave: 'SUP-8806', dias: 6 }],
+  reaberturas30d: 0,
+  volume: { atual: 200, mediaBase: 100 },
+  primeiraResposta: { mediaSeg: 60 * 60, mediaGeralSeg: 38 * 60 },
+  primeiraRespostaJira: { mediaSeg: null, n: 0, mediaGeralSeg: null },
   atritos: [
     {
       id: 'a',
@@ -157,458 +138,589 @@ const EXEMPLO: SinaisSaude = {
       resolvido: false,
     },
   ],
-  dsmmBugs: [{ chave: 'DSMM-1432', prioridade: 'critica', diasAberto: 4, grupo: 'g' }],
+  dsmmBugs: [],
   entregas: [{ chave: 'DSMM-1398', resolvidoEm: new Date('2026-11-20T11:00:00-03:00') }],
   elogios: [],
   ajusteManual: null,
-};
-const RESULTADO = calcularSaude(EXEMPLO);
-const NOME_REGRA: Record<string, string> = {
-  tickets_abertos: 'SUP Altíssima',
-  sup_parado: 'SUP parado',
-  volume: 'Volume 2,4×',
-  atritos: 'Atrito alto',
-  reaberturas: 'Reabertos',
-  primeira_resposta: '1ª resp. Whats',
-  primeira_resposta_jira: '1ª resp. SUP',
-  dsmm: 'Bug DSMM',
-  entregas: 'Entrega',
-  elogios: 'Elogio',
-  ajuste_manual: 'Ajuste',
-  queda_uso: 'Uso',
-  registradora: 'Registradora',
+  variacaoUso: { pct: -31, medianaCarteira: -1 },
 };
 
-function Cartao({ children, estilo }: { children: ReactNode; estilo?: React.CSSProperties }) {
+const PARTES = [
+  ['contas', 'As contas'],
+  ['saude', 'Saúde'],
+  ['prioridade', 'Prioridade'],
+  ['registradora', 'Registradora'],
+  ['tpv', 'TPV'],
+  ['duvidas', 'Dúvidas'],
+] as const;
+
+export function Sobre() {
+  const admin = useAdmin();
+  const regras = useRegrasEmVigor();
+  const tpv = usePainelTpv();
+  const erro = regras.error ?? tpv.error;
   return (
-    <article className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12, ...estilo }}>
-      {children}
-    </article>
+    <>
+      <header className="linha entre">
+        <div>
+          <span className="suave">Ajuda</span>
+          <h1>Como o score funciona</h1>
+          <p className="suave" style={{ margin: '4px 0 0', maxWidth: 720, fontSize: 15 }}>
+            De onde vem cada número do painel, com as regras que estão valendo hoje.
+          </p>
+        </div>
+        {admin && (
+          <Link className="botao" to="/regras">
+            Mudar as regras
+          </Link>
+        )}
+      </header>
+      <nav className="indice-sobre" aria-label="Nesta página">
+        {PARTES.map(([id, nome]) => (
+          <a key={id} href={`#${id}`}>
+            {nome}
+          </a>
+        ))}
+      </nav>
+      {erro ? (
+        <Falha erro={erro} />
+      ) : !regras.data || !tpv.data ? (
+        <Carregando />
+      ) : (
+        <Conteudo c={regras.data.score} uso={regras.data.uso} tpv={tpv.data} />
+      )}
+    </>
   );
 }
 
-export function Sobre() {
-  const passos = [
-    { nome: 'Início', v: 100, total: true },
-    ...RESULTADO.componentes.map((c) => ({
-      nome: NOME_REGRA[c.regra] ?? c.regra,
-      v: c.pontos,
-      total: false,
-    })),
-    { nome: 'Score', v: RESULTADO.score, total: true },
-  ];
-  const esc = 1.8;
-  let nivel = 100;
+type Regras = NonNullable<ReturnType<typeof useRegrasEmVigor>['data']>;
 
+function Conteudo({ c, uso, tpv }: { c: ConfigScore; uso: Regras['uso']; tpv: PainelTpv }) {
+  const peloUso = uso.prioridade_por === 'uso';
   return (
     <>
-      <header style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <span className="suave">Ajuda</span>
-        <h1>Como o score de saúde é calculado</h1>
-        <p style={{ margin: 0, fontSize: 15, color: 'var(--texto-2)', lineHeight: 1.65, maxWidth: 780 }}>
-          Cada empresa e cada usuário começa com 100 pontos. Cada sinal de problema tira pontos, até um limite
-          por tipo; entregar o que o cliente pediu devolve alguns. O que sobra é o score, e dá para ver de
-          onde veio cada ponto.
-        </p>
-      </header>
-
-      <section className="grade" style={{ ['--min' as string]: '220px' }}>
-        <Cartao>
-          <span className="kpi-icone" style={{ background: '#f2f4f7', color: 'var(--texto)' }}>
-            <Icone nome="pulso" tamanho={16} />
-          </span>
-          <strong style={{ fontSize: 32 }}>100</strong>
-          <strong>Ponto de partida</strong>
-          <span className="suave">Sem nenhum sinal negativo, o cliente fica em 100.</span>
-        </Cartao>
-        <Cartao>
-          <span className="kpi-icone tom-r">
-            <Icone nome="desce" tamanho={16} />
-          </span>
-          <strong style={{ fontSize: 32, color: 'var(--risco)' }}>− pontos</strong>
-          <strong>Penalidades com teto</strong>
-          <span className="suave">
-            Cada tipo de sinal tem um máximo: nenhum sozinho derruba o score inteiro.
-          </span>
-        </Cartao>
-        <Cartao>
-          <span className="kpi-icone tom-g">
-            <Icone nome="estrela" tamanho={16} />
-          </span>
-          <strong style={{ fontSize: 32, color: '#067647' }}>+ pontos</strong>
-          <strong>Entregas e elogios contam</strong>
-          <span className="suave">
-            Pedido do cliente entregue devolve até {C.entregas.maximo} pontos e elogio até {C.elogios.maximo}.
-            Nunca passa de 100.
-          </span>
-        </Cartao>
-        <Cartao>
-          <strong>Faixas</strong>
-          <div
-            aria-hidden="true"
-            style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', gap: 2 }}
+      <section id="contas" className="parte-sobre">
+        <div className="contas-sobre">
+          <Conta icone="pulso" nome="Saúde" pergunta="O cliente está bem?" escala="0 a 100" alvo="saude">
+            Começa em 100. Problemas tiram pontos; entregas e elogios devolvem.
+          </Conta>
+          <Conta
+            icone="alerta"
+            nome="Prioridade"
+            pergunta="Quem atender primeiro?"
+            escala="P1 a P5"
+            alvo="prioridade"
           >
-            <div style={{ flex: C.faixas.atencao, background: '#b42318' }} />
-            <div style={{ flex: C.faixas.saudavel - C.faixas.atencao, background: '#f79009' }} />
-            <div style={{ flex: 100 - C.faixas.saudavel, background: '#32d583' }} />
-          </div>
-          <span style={{ fontSize: 13 }}>
-            <strong style={{ color: '#b42318' }}>Risco</strong> · 0 a {C.faixas.atencao - 1}
-          </span>
-          <span style={{ fontSize: 13 }}>
-            <strong style={{ color: '#b54708' }}>Atenção</strong> · {C.faixas.atencao} a{' '}
-            {C.faixas.saudavel - 1}
-          </span>
-          <span style={{ fontSize: 13 }}>
-            <strong style={{ color: '#067647' }}>Saudável</strong> · {C.faixas.saudavel} a 100
-          </span>
-          <span style={{ fontSize: 13 }}>
-            <strong style={{ color: 'var(--texto-3)' }}>Sem dados</strong> · nada para medir em 4 meses
-          </span>
-        </Cartao>
-      </section>
-
-      <section className="grade" style={{ ['--min' as string]: '360px' }}>
-        <Cartao estilo={{ borderColor: '#bfdbfe', background: 'linear-gradient(180deg, #eff6ff, #fff 45%)' }}>
-          <div className="linha" style={{ gap: 10 }}>
-            <span className="kpi-icone tom-b">
-              <Icone nome="ticket" tamanho={16} />
-            </span>
-            <h2>SUP · suporte</h2>
-            <span className="etiqueta tom-b">tem que ser rápido</span>
-          </div>
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--texto-2)', lineHeight: 1.6 }}>
-            Primeiro contato com o cliente. Pesa quando está aberto com prioridade alta, quando fica parado
-            mais de {C.supParado.diasLimite} dias, quando a 1ª resposta demora mais que a média e quando
-            reabre.
-          </p>
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--texto-2)', lineHeight: 1.7 }}>
-            <li>“Aguardando cliente” não conta como parado.</li>
-            <li>SUP que virou DSMM aberto sai da conta do SUP: quem pesa é o DSMM.</li>
-            <li>“Nova função” é pedido, não falha: não pesa aberta.</li>
-          </ul>
-        </Cartao>
-        <Cartao estilo={{ borderColor: '#ddd6fe', background: 'linear-gradient(180deg, #f5f3ff, #fff 45%)' }}>
-          <div className="linha" style={{ gap: 10 }}>
-            <span className="kpi-icone tom-roxo">
-              <Icone nome="alerta" tamanho={16} />
-            </span>
-            <h2>DSMM · desenvolvimento</h2>
-            <span className="etiqueta tom-roxo">pode demorar</span>
-          </div>
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--texto-2)', lineHeight: 1.6 }}>
-            Bug pesa só depois de um prazo de carência que depende da prioridade. Melhoria e Feature abertas
-            não tiram ponto; entregues, devolvem.
-          </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {(['critica', 'alta', 'media'] as const).map((p) => {
-              const nome = { critica: 'Altíssima', alta: 'Alta', media: 'Média' }[p];
-              const car = C.dsmm.carenciaDias[p];
-              return (
-                <div
-                  key={p}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '84px 1fr 40px',
-                    gap: 10,
-                    alignItems: 'center',
-                  }}
-                >
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>{nome}</span>
-                  <div
-                    role="img"
-                    aria-label={`${nome}: carência de ${car} dias, depois −${C.dsmm.pesos[p]}`}
-                    style={{
-                      display: 'flex',
-                      height: 12,
-                      borderRadius: 6,
-                      overflow: 'hidden',
-                      background: '#f2f4f7',
-                    }}
-                  >
-                    <div style={{ width: `${(car / 45) * 100}%`, background: '#e9d5ff' }} />
-                    <div style={{ flex: 1, background: '#7c3aed' }} />
-                  </div>
-                  <strong style={{ fontSize: 13, color: '#6d28d9', textAlign: 'right' }}>
-                    −{C.dsmm.pesos[p]}
-                  </strong>
-                </div>
-              );
-            })}
-            <span className="suave" style={{ fontSize: 12 }}>
-              Lilás claro: carência (0, {C.dsmm.carenciaDias.alta} e {C.dsmm.carenciaDias.media} dias). Roxo:
-              já pesa.
-            </span>
-          </div>
-        </Cartao>
-      </section>
-
-      <Cartao>
-        <h2>Vínculos: quem é afetado por um DSMM</h2>
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--texto-2)', lineHeight: 1.6, maxWidth: 820 }}>
-          O DSMM normalmente não tem o cliente como solicitante. Ele afeta a empresa do SUP ligado a ele,
-          mesmo que o SUP já tenha sido resolvido, e também os DSMMs ligados a esse (até 2 saltos). Um SUP
-          nunca passa a ser de outra empresa por causa de um vínculo.
-        </p>
-        <div className="linha" style={{ gap: 10, alignItems: 'center', padding: '6px 0' }}>
-          <span
-            className="etiqueta"
-            style={{ background: '#f2f4f7', color: 'var(--texto)', fontSize: 13, padding: '6px 12px' }}
+            {peloUso
+              ? 'Junta a saúde com o quanto o cliente usa o sistema.'
+              : 'Junta a saúde com o TPV do cliente.'}
+          </Conta>
+          <Conta
+            icone="registradora"
+            nome="Registradora"
+            pergunta="As vendas estão virando UR?"
+            escala="0 a 100"
+            alvo="registradora"
           >
-            Alfa Pay
-          </span>
-          <span aria-hidden="true">→</span>
-          <span className="etiqueta tom-b" style={{ fontSize: 13, padding: '6px 12px' }}>
-            SUP-8812 · resolvido
-          </span>
-          <span className="suave">relates to</span>
-          <span className="etiqueta tom-roxo" style={{ fontSize: 13, padding: '6px 12px' }}>
-            DSMM-1432 · bug aberto
-          </span>
-          <span className="suave">relates to</span>
-          <span className="etiqueta tom-roxo" style={{ fontSize: 13, padding: '6px 12px', opacity: 0.8 }}>
-            DSMM-1440 · bug aberto
-          </span>
+            {c.registradora.descontoSaude
+              ? `Nota à parte. Em caso crítico, tira ${f(c.registradora.descontoSaude)} pontos da saúde.`
+              : 'Nota à parte, que não mexe na saúde.'}
+          </Conta>
+          <Conta icone="tpv" nome="TPV" pergunta="Quanto ele movimenta?" escala="R$ por mês" alvo="tpv">
+            {peloUso
+              ? 'Só consulta e alerta de queda. Não muda a saúde nem a prioridade.'
+              : 'Dá o peso da prioridade. Não muda a saúde.'}
+          </Conta>
         </div>
-        <span className="suave">
-          Resultado: os dois DSMMs afetam a Alfa Pay e, como estão ligados entre si, contam como uma falha só.
-          Veja na tela <Link to="/tickets">Tickets</Link>.
+      </section>
+
+      <Saude c={c} />
+      <Prioridade uso={uso} tpv={tpv} />
+      <Registradora c={c} />
+      <Tpv tpv={tpv} c={c} peloUso={peloUso} />
+      <Duvidas c={c} />
+    </>
+  );
+}
+
+function Conta({
+  icone,
+  nome,
+  pergunta,
+  escala,
+  alvo,
+  children,
+}: { icone: NomeIcone; nome: string; pergunta: string; escala: string; alvo: string; children: ReactNode }) {
+  return (
+    <a className="cartao" href={`#${alvo}`}>
+      <span className="linha entre">
+        <span className="linha" style={{ gap: 8 }}>
+          <Icone nome={icone} tamanho={18} />
+          <strong>{nome}</strong>
         </span>
-      </Cartao>
+        <span className="etiqueta tom-cinza">{escala}</span>
+      </span>
+      <strong className="pergunta">{pergunta}</strong>
+      <span className="suave">{children}</span>
+    </a>
+  );
+}
 
-      <section className="cartao" style={{ padding: 0 }}>
-        <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--borda)' }}>
-          <h2>Todas as regras</h2>
-          <span className="suave">
-            Janela móvel de 30 dias (volume compara com as 12 semanas anteriores), recalculada todo dia às
-            08:00 e a cada lote novo. Valores padrão ({C.versao}); o que um admin mudar em Regras vale por
-            cima.
-          </span>
+function Parte({
+  id,
+  titulo,
+  children,
+  intro,
+}: { id: string; titulo: string; intro: ReactNode; children: ReactNode }) {
+  return (
+    <section id={id} className="cartao parte-sobre">
+      <div>
+        <h2>{titulo}</h2>
+        <p>{intro}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Saude({ c }: { c: ConfigScore }) {
+  const regras = regrasDaSaude(c);
+  const maior = Math.max(...regras.map((r) => r.maximo), 1);
+  const r = calcularSaude(EXEMPLO, c);
+  const { atencao, saudavel } = c.faixas;
+  return (
+    <Parte
+      id="saude"
+      titulo="Saúde"
+      intro="Todo cliente e todo usuário começa com 100 pontos. Cada sinal de problema tira pontos, até um limite por tipo: nenhum sozinho derruba a nota inteira."
+    >
+      <div className="faixas-sobre">
+        <div aria-hidden="true">
+          <span style={{ flex: atencao, background: '#b42318' }} />
+          <span style={{ flex: saudavel - atencao, background: '#f79009' }} />
+          <span style={{ flex: 100 - saudavel, background: '#32d583' }} />
         </div>
+        <ul>
+          <li>
+            <strong style={{ color: '#b42318' }}>Risco</strong> 0 a {f(atencao - 1)}
+          </li>
+          <li>
+            <strong style={{ color: '#b54708' }}>Atenção</strong> {f(atencao)} a {f(saudavel - 1)}
+          </li>
+          <li>
+            <strong style={{ color: '#067647' }}>Saudável</strong> {f(saudavel)} a 100
+          </li>
+          <li>
+            <strong>Sem dados</strong> nada para medir em 4 meses
+          </li>
+        </ul>
+      </div>
+
+      <div className="exemplo-sobre">
+        <h3>Exemplo: por que um cliente está em {r.score}</h3>
+        <ol>
+          <li>
+            <span>Ponto de partida</span>
+            <strong>100</strong>
+          </li>
+          {r.componentes.map((x) => (
+            <li key={x.regra}>
+              <span>{x.texto}</span>
+              <strong style={{ color: x.pontos > 0 ? 'var(--risco)' : '#067647' }}>
+                {x.pontos > 0 ? `−${x.pontos}` : `+${-x.pontos}`}
+              </strong>
+            </li>
+          ))}
+          <li className="total">
+            <span>Saúde</span>
+            <strong>{r.score}</strong>
+          </li>
+        </ol>
+        <p className="suave">
+          A mesma lista, com os números reais, aparece em cada empresa e em cada usuário.
+        </p>
+      </div>
+
+      <div>
+        <h3>Tudo o que mexe na saúde</h3>
         <div className="rolagem">
-          <table className="tabela">
+          <table className="tabela" style={{ minWidth: 720 }}>
             <thead>
               <tr>
                 <th>Sinal</th>
-                <th>Fonte</th>
-                <th>Regra</th>
-                <th style={{ minWidth: 150 }}>Máximo</th>
+                <th>Como conta</th>
+                <th>Vem de</th>
+                <th style={{ minWidth: 150 }}>Limite</th>
               </tr>
             </thead>
             <tbody>
-              {REGRAS.map((r) => (
-                <tr key={r.sinal}>
-                  <td style={{ minWidth: 190 }}>
+              {regras.map((x) => (
+                <tr key={x.sinal}>
+                  <td style={{ minWidth: 200 }}>
                     <span className="linha" style={{ gap: 10, flexWrap: 'nowrap' }}>
-                      <span className={`kpi-icone ${r.bonus ? 'tom-g' : COR_FONTE[r.fonte]}`}>
-                        <Icone nome={r.icone} tamanho={15} />
-                      </span>
-                      <strong>{r.sinal}</strong>
+                      <Icone nome={x.icone} tamanho={16} />
+                      <strong>{x.sinal}</strong>
                     </span>
                   </td>
+                  <td style={{ color: 'var(--texto-2)', lineHeight: 1.55, minWidth: 300 }}>{x.regra}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{x.fonte}</td>
                   <td>
-                    <span className={`etiqueta ${COR_FONTE[r.fonte]}`} style={{ whiteSpace: 'nowrap' }}>
-                      {r.fonte}
-                    </span>
-                  </td>
-                  <td style={{ color: 'var(--texto-2)', lineHeight: 1.55, minWidth: 320 }}>{r.regra}</td>
-                  <td>
-                    <div className="linha" style={{ gap: 8, flexWrap: 'nowrap' }}>
-                      <div
-                        style={{ flex: 1, height: 8, borderRadius: 4, background: '#f2f4f7', minWidth: 60 }}
-                      >
-                        <div
+                    <span className="limite-sobre">
+                      <span aria-hidden="true">
+                        <span
                           style={{
-                            height: 8,
-                            borderRadius: 4,
-                            width: `${(r.maximo / MAIOR) * 100}%`,
-                            background: r.bonus ? '#32d583' : '#f97066',
+                            width: `${(x.maximo / maior) * 100}%`,
+                            background: x.bonus ? '#32d583' : '#f97066',
                           }}
                         />
-                      </div>
-                      <strong
-                        style={{
-                          color: r.bonus ? '#067647' : 'var(--risco)',
-                          minWidth: 32,
-                          textAlign: 'right',
-                        }}
-                      >
-                        {r.bonus ? '+' : r.sinal === 'Ajuste manual' ? '±' : '−'}
-                        {fmt(r.maximo)}
+                      </span>
+                      <strong>
+                        {x.bonus ? '+' : x.sinal.startsWith('Ajuste') ? '±' : '−'}
+                        {f(x.maximo)}
                       </strong>
-                    </div>
+                    </span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>
+      </div>
+    </Parte>
+  );
+}
 
-      <Cartao>
-        <div className="linha entre" style={{ alignItems: 'baseline' }}>
-          <h2>Exemplo: uma empresa em {RESULTADO.score}</h2>
-          <span className="suave">
-            100{' '}
-            {RESULTADO.componentes.map((c) => (c.pontos > 0 ? `− ${c.pontos} ` : `+ ${-c.pontos} `)).join('')}
-            = {RESULTADO.score} (calculado pelo motor)
-          </span>
-        </div>
-        <div
-          role="img"
-          aria-label={`Cascata do score, de 100 até ${RESULTADO.score}`}
-          style={{
-            display: 'flex',
-            alignItems: 'flex-end',
-            gap: 10,
-            height: 210,
-            borderBottom: '1px solid var(--borda-forte)',
-            padding: '0 4px',
-          }}
-        >
-          {passos.map((p) => {
-            if (p.total) {
-              const cor =
-                p.v < C.faixas.atencao ? '#b42318' : p.v < C.faixas.saudavel ? '#f79009' : '#32d583';
-              return (
-                <div
-                  key={p.nome}
-                  style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}
-                >
-                  <span style={{ fontSize: 12, fontWeight: 700 }}>{p.v}</span>
-                  <div
-                    style={{
-                      width: '100%',
-                      maxWidth: 56,
-                      height: p.v * esc,
-                      borderRadius: '5px 5px 0 0',
-                      background: p.nome === 'Início' ? '#475467' : cor,
-                    }}
-                  />
-                </div>
-              );
-            }
-            const bonus = p.v < 0;
-            const antes = nivel;
-            nivel -= p.v;
-            const base = Math.min(antes, nivel);
-            return (
-              <div
-                key={p.nome}
-                style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}
-              >
-                <span style={{ fontSize: 12, fontWeight: 700, color: bonus ? '#067647' : '#b42318' }}>
-                  {bonus ? `+${-p.v}` : `−${p.v}`}
-                </span>
-                <div
-                  style={{
-                    width: '100%',
-                    maxWidth: 56,
-                    height: Math.abs(p.v) * esc,
-                    borderRadius: 4,
-                    background: bonus ? '#6ce9a6' : '#fda29b',
-                  }}
-                />
-                <div style={{ height: base * esc }} />
-              </div>
-            );
-          })}
-        </div>
-        <div style={{ display: 'flex', gap: 10, padding: '0 4px' }}>
-          {passos.map((p) => (
-            <span
-              key={p.nome}
-              className="suave"
-              style={{ flex: 1, textAlign: 'center', fontSize: 11, lineHeight: 1.35 }}
-            >
-              {p.nome}
-            </span>
-          ))}
-        </div>
-      </Cartao>
+function Prioridade({ uso, tpv }: { uso: Regras['uso']; tpv: PainelTpv }) {
+  const peloUso = uso.prioridade_por === 'uso';
+  const l = tpv.config.limites;
+  const niveis = peloUso ? uso.niveis : tpv.niveis;
+  const pesos = niveis.map((n) => n.peso);
+  const faixa = {
+    P1: `${f(l.p1)} ou mais`,
+    P2: `${f(l.p2)} a ${f(l.p1 - 1)}`,
+    P3: `${f(l.p3)} a ${f(l.p2 - 1)}`,
+    P4: `${f(l.p4)} a ${f(l.p3 - 1)}`,
+    P5: `abaixo de ${f(l.p4)}`,
+  };
+  return (
+    <Parte
+      id="prioridade"
+      titulo="Prioridade"
+      intro={
+        peloUso
+          ? 'Diz quem atender primeiro. Com a mesma saúde ruim, quem mais usa o sistema vem antes, porque o problema dele atinge mais vendas. Antes esse peso vinha do TPV; agora vem do uso: transações e URs.'
+          : 'Diz quem atender primeiro. Com a mesma saúde ruim, quem movimenta mais dinheiro vem antes.'
+      }
+    >
+      <div className="conta-prioridade">
+        <span style={{ background: '#fee4e2', color: '#912018' }}>
+          <small>O que falta de saúde</small>
+          <strong>100 − saúde</strong>
+        </span>
+        <span aria-hidden="true">×</span>
+        <span style={{ background: '#dbeafe', color: '#1e3a8a' }}>
+          <small>Peso do nível de {peloUso ? 'uso' : 'TPV'}</small>
+          <strong>
+            {f(Math.min(...pesos))} a {f(Math.max(...pesos))}
+          </strong>
+        </span>
+        <span aria-hidden="true">=</span>
+        <span style={{ background: '#912018', color: '#fff' }}>
+          <small>Prioridade, até 100</small>
+          <strong>P1 a P5</strong>
+        </span>
+      </div>
 
-      <section className="grade" style={{ ['--min' as string]: '320px' }}>
-        <Cartao>
-          <h2>Atritos perdem peso com o tempo</h2>
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--texto-2)', lineHeight: 1.6 }}>
-            Pesa tudo no dia em que acontece e vai perdendo peso até sumir. Resolvido, sai do cálculo e fica
-            só no histórico.
-          </p>
-          {(['altissima', 'alta', 'media', 'baixa'] as const).map((g) => (
-            <div key={g} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div className="linha entre" style={{ fontSize: 13 }}>
-                <strong>
-                  {{ altissima: 'Altíssimo', alta: 'Alto', media: 'Médio', baixa: 'Baixo' }[g]} ·{' '}
-                  {C.atritos.pesos[g]} pts
-                </strong>
-                <span className="suave">some em {C.atritos.diasAteZerar[g]} dias</span>
-              </div>
-              <div style={{ height: 12, borderRadius: 6, background: '#f2f4f7', overflow: 'hidden' }}>
-                <div
-                  style={{
-                    height: 12,
-                    width: `${(C.atritos.diasAteZerar[g] / C.atritos.diasAteZerar.altissima) * 100}%`,
-                    background: 'linear-gradient(90deg, #b42318, #fee4e2)',
-                    borderRadius: 6,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-        </Cartao>
-        <Cartao>
-          <h2>Empresa × usuário</h2>
-          <div className="grade" style={{ ['--min' as string]: '150px', gap: 12 }}>
-            <div style={{ border: '1px solid var(--borda)', borderRadius: 12, padding: 14 }}>
-              <strong>Score da empresa</strong>
-              <p className="suave" style={{ margin: '6px 0 0', lineHeight: 1.55 }}>
-                Mesmas regras sobre tudo da empresa junto. Não é a média dos usuários: quem fala mais pesa
-                mais.
-              </p>
-            </div>
-            <div style={{ border: '1px solid var(--borda)', borderRadius: 12, padding: 14 }}>
-              <strong>Score do usuário</strong>
-              <p className="suave" style={{ margin: '6px 0 0', lineHeight: 1.55 }}>
-                Só as mensagens, os SUPs dele e os DSMMs ligados a esses SUPs.
-              </p>
-            </div>
+      <div className="grade" style={{ ['--min' as string]: '300px' }}>
+        {peloUso && (
+          <div>
+            <h3>De onde sai o nível de uso</h3>
+            <ol className="passos-sobre">
+              <li>O painel soma as transações e as URs de cada cliente no último mês fechado.</li>
+              <li>
+                Coloca todos em fila. O índice é a porcentagem da carteira que fica abaixo do cliente: 90 quer
+                dizer que ele usa mais que 90% dos outros.
+              </li>
+              <li>
+                Transações valem {f(uso.peso_transacoes)}% e URs {f(100 - uso.peso_transacoes)}%. A UR só pode
+                ajudar: quem não usa registradora não perde posição.
+              </li>
+              <li>O índice dá o nível, e o nível dá o peso.</li>
+            </ol>
           </div>
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--texto-2)', lineHeight: 1.7 }}>
-            <li>Número de WhatsApp sem cadastro conta na empresa do grupo, em nenhum usuário.</li>
-            <li>Usuários internos (MovingPay) aparecem, mas não pesam na empresa.</li>
-          </ul>
-        </Cartao>
-      </section>
+        )}
+        <div>
+          <h3>Níveis de {peloUso ? 'uso' : 'TPV'}</h3>
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Nível</th>
+                <th>{peloUso ? 'Índice' : 'TPV no mês'}</th>
+                <th className="dir">Peso</th>
+              </tr>
+            </thead>
+            <tbody>
+              {peloUso
+                ? uso.niveis.map((n, i) => (
+                    <tr key={n.letra}>
+                      <td>
+                        <strong>{n.letra}</strong>
+                      </td>
+                      <td>
+                        {i === 0
+                          ? `${f(n.minimo)} ou mais`
+                          : `${f(n.minimo)} a ${f((uso.niveis[i - 1]?.minimo ?? 0) - 1)}`}
+                      </td>
+                      <td className="dir">{f(n.peso)}</td>
+                    </tr>
+                  ))
+                : tpv.niveis.map((n) => (
+                    <tr key={n.letra}>
+                      <td>
+                        <strong>{n.letra}</strong> {n.nome}
+                      </td>
+                      <td>a partir de {reais(n.minimo_centavos)}</td>
+                      <td className="dir">{f(n.peso)}</td>
+                    </tr>
+                  ))}
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3>Classes</h3>
+          <div className="escala-prioridade">
+            {(['P1', 'P2', 'P3', 'P4', 'P5'] as const).map((p) => (
+              <div key={p}>
+                <span
+                  className="selo-prioridade"
+                  style={{ background: CORES_PRIORIDADE[p][0], color: CORES_PRIORIDADE[p][1] }}
+                >
+                  {p}
+                </span>
+                <span style={{ flex: 1 }}>{TEXTO_PRIORIDADE[p]}</span>
+                <span className="suave">{faixa[p]}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        {peloUso && <SimuladorPrioridade uso={uso} limites={l} />}
+      </div>
+      <p className="suave">
+        Cliente sem dados de saúde entra na fila como se faltassem {PRIORIDADE_PADRAO.faltaSemDados} pontos.
+        Sem dados de {peloUso ? 'uso' : 'TPV'}, o peso é {f(PRIORIDADE_PADRAO.pesoSemTpv)}. Um administrador
+        pode fixar o nível de um cliente, com motivo.
+      </p>
+    </Parte>
+  );
+}
 
-      <SobreTpv />
-
-      <section className="grade" style={{ ['--min' as string]: '300px' }}>
-        <Cartao>
-          <h2>O que não entra no score</h2>
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, color: 'var(--texto-2)', lineHeight: 1.75 }}>
-            <li>Sugestões do Grok ainda não aprovadas.</li>
-            <li>Mensagens do próprio suporte.</li>
-            <li>DSMM interno (Tarefa, Implantação) e DSMM sem cliente ligado.</li>
-            <li>Ticket cancelado, duplicado ou “não será feito”.</li>
-            <li>TPV: ele só muda a prioridade (quem atender primeiro), não a saúde.</li>
-            <li>Feedback do cliente sem elogio (fica só registrado).</li>
+function Registradora({ c }: { c: ConfigScore }) {
+  const r = c.registradora;
+  return (
+    <Parte
+      id="registradora"
+      titulo="Registradora"
+      intro="O que o lojista tem a receber das vendas no cartão precisa ser registrado (CERC, TAG ou B3) como UR, unidade de recebível. Uma UR junta as parcelas da mesma loja, data de pagamento, bandeira e forma. Por isso a conta não é 'uma UR por parcela', e sim quantas parcelas já têm UR."
+    >
+      <div className="caminho-ur">
+        <div>
+          <span>1. O cliente vende</span>
+          <strong>Parcelas</strong>
+        </div>
+        <div>
+          <span>2. A parcela ganha UR</span>
+          <strong>Com UR</strong>
+        </div>
+        <div>
+          <span>3. A UR é enviada</span>
+          <strong>Aceita ou parada</strong>
+        </div>
+      </div>
+      <div className="grade" style={{ ['--min' as string]: '300px' }}>
+        <div>
+          <h3>O que tira pontos da nota</h3>
+          <table className="tabela">
+            <tbody>
+              <tr>
+                <td>
+                  <strong>Vendas sem UR</strong>
+                  <div className="suave">
+                    Menos de {f(r.coberturaMinima)}% das parcelas com UR: −{f(r.pontosPorPctCobertura)} por 1%
+                  </div>
+                </td>
+                <td className="dir" style={{ whiteSpace: 'nowrap' }}>
+                  até −{f(r.maximoCobertura)}
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>URs paradas</strong>
+                  <div className="suave">
+                    Mais de {f(r.toleranciaParadasPct)}% não aceitas: −{f(r.pontosPorPctParadas)} por 1%
+                  </div>
+                </td>
+                <td className="dir" style={{ whiteSpace: 'nowrap' }}>
+                  até −{f(r.maximoParadas)}
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Vende e não gera UR</strong>
+                  <div className="suave">
+                    Mais de {f(r.toleranciaDiasSemUr)} dias úteis seguidos: −{f(r.pontosPorDiaSemUr)} por dia
+                  </div>
+                </td>
+                <td className="dir" style={{ whiteSpace: 'nowrap' }}>
+                  até −{f(r.maximoDiasSemUr)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3>Quando é caso crítico</h3>
+          <ul className="passos-sobre">
+            <li>A registradora recusa a credencial do cliente, ou ele está sem token.</li>
+            <li>{f(r.paradasCriticoPct)}% ou mais das URs estão paradas (com pelo menos 10 URs).</li>
+            <li>O cliente vende há mais de {f(r.toleranciaDiasSemUr)} dias úteis sem gerar UR nova.</li>
           </ul>
-        </Cartao>
-        <Cartao>
-          <h2>Gráficos e filtros de tempo</h2>
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--texto-2)', lineHeight: 1.65 }}>
-            O score de hoje sempre usa os últimos 30 dias. Nos gráficos, cada barra é a média no fechamento da
-            semana ou do mês; o filtro só muda quanto do histórico aparece.
+          <p>
+            A nota cai para no máximo {f(r.notaMaximaCritico)}
+            {r.descontoSaude > 0 && ` e a saúde do cliente perde ${f(r.descontoSaude)} pontos`}. É o único
+            momento em que a registradora mexe na saúde.
           </p>
-        </Cartao>
-        <Cartao estilo={{ background: '#fffaeb', borderColor: '#fedf89' }}>
-          <h2 style={{ color: '#7a2e0e' }}>Pesos são uma primeira versão</h2>
-          <p style={{ margin: 0, fontSize: 14, color: '#7a2e0e', lineHeight: 1.65 }}>
-            Depois de 2 a 3 meses, compare o score com os clientes que de fato reclamaram, escalaram ou
-            saíram, e ajuste. Cada snapshot guarda a versão das regras usada.
+        </div>
+        <SimuladorRegistradora config={c} />
+      </div>
+      <p className="suave">
+        Olha os últimos 21 dias, menos os {f(r.carenciaDiasUteis)} dias úteis mais recentes: a UR deles ainda
+        pode estar a caminho. Quem não usa registradora não tem nota. Veja a{' '}
+        <Link to="/registradora">Registradora da carteira</Link>.
+      </p>
+    </Parte>
+  );
+}
+
+function Tpv({ tpv, c, peloUso }: { tpv: PainelTpv; c: ConfigScore; peloUso: boolean }) {
+  const letras = tpv.niveis.map((n) => n.letra);
+  return (
+    <Parte
+      id="tpv"
+      titulo="TPV"
+      intro={
+        <>
+          É o total em dinheiro das transações aprovadas do cliente no mês.{' '}
+          {peloUso
+            ? 'Ele não muda a saúde e deixou de definir a prioridade: um cliente pode movimentar muito com poucas vendas grandes e usar pouco o sistema. Continua no painel para consulta.'
+            : 'Ele não muda a saúde; dá o peso da prioridade.'}
+        </>
+      }
+    >
+      <div className="grade" style={{ ['--min' as string]: '300px' }}>
+        <div>
+          <h3>Para que serve</h3>
+          <ul className="passos-sobre">
+            <li>Ver o tamanho de cada cliente e a parte dele no total da carteira.</li>
+            <li>Agrupar e filtrar empresas por nível.</li>
+            <li>
+              Avisar quando o mês fecha {tpv.config.alerta_queda_pct}% ou mais abaixo da média dos 3 meses
+              anteriores.
+            </li>
+          </ul>
+        </div>
+        <div>
+          <h3>Níveis</h3>
+          <table className="tabela">
+            <tbody>
+              {tpv.niveis.map((n, i) => {
+                const [fundo, cor] = corNivel(n.letra, letras);
+                return (
+                  <tr key={n.letra}>
+                    <td>
+                      <span className="linha" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                        <span className="selo-nivel" style={{ background: fundo, color: cor }}>
+                          {n.letra}
+                        </span>
+                        {n.nome}
+                      </span>
+                    </td>
+                    <td className="dir">
+                      {n.minimo_centavos
+                        ? `${reais(n.minimo_centavos)} ou mais`
+                        : `abaixo de ${reais(tpv.niveis[i - 1]?.minimo_centavos)}`}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3>TPV caiu ou uso caiu?</h3>
+          <p>
+            São avisos diferentes. Queda de <strong>TPV</strong> é em dinheiro e só acende o alerta. Queda de{' '}
+            <strong>uso</strong> é em número de transações e tira até {f(c.quedaUso.maximo)} pontos da saúde.
           </p>
-        </Cartao>
-      </section>
-    </>
+        </div>
+      </div>
+      <p className="suave">
+        O nível usa{' '}
+        {tpv.config.janela === 'media_3m' ? 'a média dos últimos 3 meses fechados' : 'o último mês fechado'} (
+        {nomeMesLongo(tpv.mes)}). Veja o <Link to="/tpv">TPV da carteira</Link>.
+      </p>
+    </Parte>
+  );
+}
+
+function Duvidas({ c }: { c: ConfigScore }) {
+  const itens: [string, ReactNode][] = [
+    [
+      'Quando os números são recalculados?',
+      'Todo dia às 08:00 e sempre que chega dado novo. A saúde olha os últimos 30 dias; o volume de conversas compara com as 12 semanas anteriores.',
+    ],
+    [
+      'O que não entra na saúde?',
+      'O TPV, as sugestões do Grok ainda não aprovadas, as mensagens do próprio suporte, pedidos em aberto, DSMM interno ou sem cliente ligado, e ticket cancelado ou duplicado.',
+    ],
+    [
+      'Qual a diferença entre a saúde da empresa e a do usuário?',
+      'A da empresa usa tudo dela junto; não é a média dos usuários. A do usuário usa só as mensagens, os SUPs e os atritos dele. Número sem cadastro conta só na empresa. Queda de uso e registradora só existem na empresa.',
+    ],
+    [
+      'Como um DSMM afeta um cliente que não abriu ele?',
+      <>
+        Pelo SUP. Se o SUP do cliente está ligado a um DSMM, o bug pesa nele, mesmo com o SUP já resolvido, e
+        também pesam os DSMMs ligados a esse. Quando estão ligados entre si, contam como uma falha só. Veja em{' '}
+        <Link key="t" to="/tickets">
+          Tickets
+        </Link>
+        .
+      </>,
+    ],
+    [
+      'Resolvi o problema. Quando os pontos voltam?',
+      'No próximo cálculo, para ticket fechado e atrito resolvido. A 1ª resposta e a reabertura saem da conta conforme os 30 dias passam. Um caso crítico da registradora volta quando as URs voltam a ser aceitas.',
+    ],
+    [
+      'O que os filtros de tempo dos gráficos mudam?',
+      'Só quanto do histórico aparece. A nota de hoje é sempre a mesma. Cada barra é a média no fechamento da semana ou do mês.',
+    ],
+    [
+      'As regras podem mudar?',
+      `Sim. Um administrador muda em Regras, e esta página acompanha. Cada nota guarda a versão das regras usada (hoje: ${c.versao}).`,
+    ],
+  ];
+  return (
+    <section id="duvidas" className="cartao parte-sobre">
+      <h2>Dúvidas comuns</h2>
+      <div className="duvidas">
+        {itens.map(([p, r]) => (
+          <details key={p}>
+            <summary>{p}</summary>
+            <p>{r}</p>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }

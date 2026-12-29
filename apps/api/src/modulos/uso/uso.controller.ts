@@ -88,6 +88,13 @@ export class UsoController {
     return r;
   }
 
+  /** As regras em vigor, para a página que explica a conta a todo mundo. */
+  @Get('painel/regras/em-vigor')
+  @Escopos('painel:read')
+  regrasEmVigor() {
+    return this.regrasService.emVigor();
+  }
+
   // ---------- Regras: só quem pode escrever no painel (admin) enxerga ----------
   @Get('painel/regras')
   @Escopos('painel:write')

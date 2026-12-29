@@ -1,9 +1,8 @@
-# TPV e prioridade
+# TPV
 
-TPV é quanto a empresa movimenta no console no mês. Ele **não entra no score de saúde**: define o nível
-da empresa, o nível tem um peso, e o peso decide a ordem de quem atender primeiro.
-Em **Regras > Uso e prioridade** um admin pode trocar o peso do TPV pelo do uso do sistema
-([uso e registradora](uso-e-registradora.md)); aí o TPV fica só para consulta, com nível, histórico e alerta.
+TPV é quanto a empresa movimenta no console no mês. Ele **não entra na saúde nem na prioridade**: serve para
+consulta (nível, histórico, participação) e para o alerta de queda. A prioridade usa o mesmo cálculo abaixo com o peso
+do nível de **uso** ([uso e registradora](uso-e-registradora.md)). Dá para voltar ao TPV em **Regras > Prioridade**.
 
 ```
 prioridade = (100 − saúde) × peso do nível, até 100   →   P1 ≥ 70 · P2 ≥ 50 · P3 ≥ 30 · P4 ≥ 15 · P5

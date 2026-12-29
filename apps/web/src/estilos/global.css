@@ -2867,3 +2867,412 @@ a.botao:not(.primario):hover,
   font-size: 13px;
   padding: 10px 0;
 }
+
+/* ---------- Regras (Saúde e Suporte) ---------- */
+.regras-topicos button {
+  min-height: 52px;
+}
+.regras-topicos button > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.regras-topicos em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--texto-3);
+}
+.regras-topicos small {
+  flex: none;
+  font-size: 11px;
+}
+.regras-grupo {
+  padding: 14px 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-3);
+}
+.resumo-regra {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 14px;
+}
+.resumo-regra p {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.resumo-regra dl {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  margin: 0;
+  font-size: 14px;
+}
+.resumo-regra dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.resumo-regra dt {
+  flex: none;
+  color: var(--texto-3);
+}
+.resumo-regra dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.resumo-regra .botao {
+  justify-self: start;
+}
+.grupo-regra {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.frases-regra {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 2.6;
+}
+.frases-regra .campo.curto {
+  width: 68px;
+  min-height: 36px;
+  margin: 0 2px;
+  padding: 0 8px;
+  text-align: center;
+  font-weight: 600;
+}
+.exemplo-regra {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--fundo);
+  color: var(--texto-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.lista-mudancas {
+  margin-right: auto;
+}
+.lista-mudancas summary {
+  min-height: 24px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lista-mudancas ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  max-height: 180px;
+  overflow: auto;
+  line-height: 1.6;
+}
+.historico-regras {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--texto-2);
+}
+.historico-regras .etiqueta {
+  margin-left: 8px;
+}
+.contagem-classes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0 24px 16px;
+}
+.contagem-classes > div {
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.contagem-classes dt {
+  font-size: 12px;
+}
+.contagem-classes dd {
+  margin: 0;
+  font-weight: 700;
+}
+.regras-marcar input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #98a2b3;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.regras-marcar input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.regras-marcar input[type="checkbox"]:checked {
+  background: var(--primaria);
+}
+.regras-marcar input[type="checkbox"]:checked::after {
+  transform: translateX(16px);
+}
+.regras-marcar input[type="checkbox"]:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.simulador {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.simulador h3,
+.parte-sobre h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.simulador p {
+  margin: 0;
+  font-size: 13px;
+}
+.simulador .linha {
+  font-size: 14px;
+}
+.regua {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+.regua output {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.regua input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 24px;
+  accent-color: var(--primaria);
+}
+.simulador .resultado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--fundo);
+  font-size: 15px;
+}
+.simulador .resultado > strong {
+  font-size: 20px;
+}
+
+/* ---------- Como o score funciona ---------- */
+.indice-sobre {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.indice-sobre a {
+  padding: 8px 14px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--texto-2);
+  font-size: 14px;
+  text-decoration: none;
+}
+.indice-sobre a:hover {
+  border-color: var(--primaria);
+  color: var(--primaria);
+}
+.parte-sobre {
+  scroll-margin-top: 16px;
+}
+.cartao.parte-sobre {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+.parte-sobre p {
+  margin: 6px 0 0;
+  max-width: 78ch;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--texto-2);
+}
+.contas-sobre {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+}
+.contas-sobre > a {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  color: inherit;
+  text-decoration: none;
+}
+.contas-sobre > a:hover {
+  border-color: var(--primaria);
+}
+.contas-sobre .pergunta {
+  font-size: 18px;
+  line-height: 1.3;
+}
+.faixas-sobre > div {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.faixas-sobre ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.exemplo-sobre ol {
+  max-width: 640px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.exemplo-sobre li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--borda);
+}
+.exemplo-sobre li.total {
+  border-bottom: 0;
+  font-size: 16px;
+}
+.limite-sobre {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.limite-sobre > span {
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  border-radius: 4px;
+  background: #f2f4f7;
+  overflow: hidden;
+}
+.limite-sobre > span > span {
+  display: block;
+  height: 100%;
+}
+.limite-sobre strong {
+  min-width: 34px;
+  text-align: right;
+}
+.passos-sobre {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--texto-2);
+}
+.duvidas details {
+  border-bottom: 1px solid var(--borda);
+}
+.duvidas details:last-child {
+  border-bottom: 0;
+}
+.duvidas summary {
+  padding: 14px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.duvidas p {
+  margin: 0 0 14px;
+}
+@media (max-width: 760px) {
+  .regras-topicos {
+    flex-direction: row;
+    flex-basis: 100%;
+    overflow-x: auto;
+  }
+  .regras-topicos button {
+    flex: none;
+  }
+  .regras-topicos em,
+  .regras-grupo {
+    display: none;
+  }
+  .contagem-classes {
+    gap: 4px;
+    padding: 0 12px 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .regras-marcar input[type="checkbox"],
+  .regras-marcar input[type="checkbox"]::after {
+    transition: none;
+  }
+}
+
+.regras-pagina .grupo-regra {
+  grid-template-columns: minmax(0, 1fr);
+}
+.regras-pagina .grupo-regra .campo.curto {
+  width: 64px;
+  min-height: 36px;
+  padding: 0 6px;
+  text-align: center;
+  font-weight: 600;
+}
+.regras-pagina .grupo-regra .campo.curto.mudou {
+  border-color: var(--primaria);
+  background: #eff4ff;
+}
+.grupo-regra .tabela th,
+.grupo-regra .tabela td {
+  padding: 8px;
+}
+.regras-pagina .regras-grade {
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  /* quarto item da grade de três: ocupa a linha, em vez de deixar um vão ao lado */
+  .parte-sobre .grade > .simulador:nth-child(4) {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 14px 24px;
+  }
+  .parte-sobre .grade > .simulador:nth-child(4) > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.regras-topicos button {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-block: 6px;
+}

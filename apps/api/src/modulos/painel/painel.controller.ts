@@ -166,7 +166,7 @@ export class PainelController {
       inicio.destaques(this.db, f.dias),
       inicio.ultimoResumo(this.db),
     ]);
-    // prioridade: a mesma saúde pesa mais em quem movimenta mais no console
+    // prioridade: a mesma saúde pesa mais em quem mais usa o sistema
     const { porEmpresa } = await this.tpv.calcular(new Map(atencao.map((a) => [a.id, a.score])));
     const atencaoPorPrioridade = atencao
       .map((a) => ({ ...a, tpv: porEmpresa.get(a.id) ?? null }))

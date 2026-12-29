@@ -211,11 +211,12 @@ export interface SimulacaoUso {
     indice: number | null;
     transacoes: number | null;
     urs: number | null;
-    nivel_tpv: string | null;
-    nivel_uso: string | null;
     fixo: boolean;
-    por_tpv: PrioridadeSimulada;
-    por_uso: PrioridadeSimulada;
+    nivel_antes: string | null;
+    nivel_depois: string | null;
+    /** Com as regras salvas e com as do rascunho. */
+    antes: PrioridadeSimulada;
+    depois: PrioridadeSimulada;
   }[];
 }
 

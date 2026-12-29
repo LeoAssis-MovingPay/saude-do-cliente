@@ -96,7 +96,7 @@ O teste do score reproduz o exemplo da tela "Como o score funciona": Alfa Pay = 
 | `GET /painel/...`, `GET /sugestoes` | `painel:read` | Telas |
 | `POST /sugestoes/:id/aprovar\|rejeitar`, `POST /painel/atritos`… | `painel:write` | Ações do time |
 | `POST /lancamentos/atritos\|interacoes\|notas\|elogios`, `GET /lancamentos/recentes` | `painel:write` / `painel:read` | Tela Lançar manualmente: atrito (gravidade baixa a altíssima), interação fora do WhatsApp/Jira (conta como atendimento), nota e elogio/feedback (elogio soma pontos no usuário e na empresa) |
-| `POST /ingest/tpv` | `ingest:write` | TPV mensal por empresa (Grok/sync); não mexe na saúde, só na prioridade ([docs](docs/tpv.md)) |
+| `POST /ingest/tpv` | `ingest:write` | TPV mensal por empresa (Grok/sync); consulta e alerta de queda; não mexe na saúde nem na prioridade, que é pelo uso ([docs](docs/tpv.md)) |
 | `POST /ingest/uso` | `ingest:write` | Transações e URs por empresa e mês ([docs](docs/uso-e-registradora.md)) |
 | `POST /ingest/registradora` | `ingest:write` | Parcelas e URs por dia, credencial e motivos ([docs](docs/uso-e-registradora.md)) |
 | `POST /ingest/conexoes` | `ingest:write` | Se o MySQL e o MongoDB respondem, contado pelo grok-servidor ([docs](docs/logs.md)) |

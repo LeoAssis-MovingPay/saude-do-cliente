@@ -5,7 +5,7 @@
 - **Índice de uso (0 a 100):** posição do cliente na carteira em transações (60%) e URs (40%) do último mês fechado.
   A UR só pode somar: quem não usa registradora não perde. Sem dado, peso neutro.
 - Níveis A a E pelo índice, cada um com um peso: `prioridade = (100 − saúde) × peso`.
-- Quem dá o peso é escolhido em **Regras > Uso e prioridade**: `tpv` (padrão) ou `uso`. A mesma tela simula a carteira
+- A prioridade é **pelo uso** (padrão desde a migração 0025). Em **Regras > Uso e classes P1 a P5** dá para voltar ao `tpv`. A mesma tela simula a carteira
   antes de salvar.
 - **Queda de uso** entra na saúde: transações 20% ou mais abaixo da média dos 3 meses anteriores do próprio cliente,
   descontada a variação mediana da carteira. −5, mais 1 a cada 3%, até −15.

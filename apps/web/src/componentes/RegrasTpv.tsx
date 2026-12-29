@@ -26,7 +26,8 @@ function Rotulo({
   );
 }
 
-export function NiveisTpv({ d }: { d: PainelTpv }) {
+/** `comPeso`: o peso só importa se a prioridade voltar para o TPV. */
+export function NiveisTpv({ d, comPeso }: { d: PainelTpv; comPeso: boolean }) {
   const salvar = useSalvarTpv();
   const inicial = () =>
     d.niveis.map((n) => ({
@@ -54,20 +55,21 @@ export function NiveisTpv({ d }: { d: PainelTpv }) {
       <div style={{ padding: '18px 24px 8px' }}>
         <h2 style={{ margin: 0 }}>Níveis de TPV</h2>
         <span className="suave" style={{ fontSize: 12 }}>
-          TPV mínimo no mês (em reais). O de mínimo 0 é o menor nível. O peso só vale na prioridade enquanto
-          ela for pelo TPV (tópico Uso e prioridade).
+          Agrupam os clientes por quanto movimentam no mês, nos cartões e nos filtros. O de mínimo 0 é o
+          menor.
+          {comPeso && ' O peso entra na prioridade.'}
         </span>
       </div>
       <div style={{ overflowX: 'auto' }}>
-        <table className="tabela" style={{ minWidth: 820 }}>
+        <table className="tabela" style={{ minWidth: comPeso ? 820 : 560 }}>
           <thead>
             <tr>
               <th>Nível</th>
               <th>Nome</th>
               <th>TPV mínimo / mês (R$)</th>
-              <th>Peso</th>
+              {comPeso && <th>Peso</th>}
               <th>Empresas</th>
-              <th>Exemplo (saúde 40)</th>
+              {comPeso && <th>Exemplo (saúde 40)</th>}
               <th />
             </tr>
           </thead>
@@ -102,25 +104,29 @@ export function NiveisTpv({ d }: { d: PainelTpv }) {
                       {reais(paraCentavos(n.minimo || '0'))}
                     </div>
                   </td>
-                  <td>
-                    <input
-                      className="campo"
-                      inputMode="decimal"
-                      style={{ width: 80 }}
-                      aria-label={`Peso do nível ${n.letra}`}
-                      value={n.peso}
-                      onChange={(e) => mudar(i, 'peso', e.target.value)}
-                    />
-                  </td>
+                  {comPeso && (
+                    <td>
+                      <input
+                        className="campo"
+                        inputMode="decimal"
+                        style={{ width: 80 }}
+                        aria-label={`Peso do nível ${n.letra}`}
+                        value={n.peso}
+                        onChange={(e) => mudar(i, 'peso', e.target.value)}
+                      />
+                    </td>
+                  )}
                   <td>{distrib.get(n.letra)?.empresas ?? 0}</td>
-                  <td>
-                    <span
-                      className="selo-prioridade"
-                      style={{ background: CORES_PRIORIDADE[ex.c][0], color: CORES_PRIORIDADE[ex.c][1] }}
-                    >
-                      {ex.c} · {ex.v}
-                    </span>
-                  </td>
+                  {comPeso && (
+                    <td>
+                      <span
+                        className="selo-prioridade"
+                        style={{ background: CORES_PRIORIDADE[ex.c][0], color: CORES_PRIORIDADE[ex.c][1] }}
+                      >
+                        {ex.c} · {ex.v}
+                      </span>
+                    </td>
+                  )}
                   <td>
                     {ns.length > 2 && (
                       <button
@@ -193,9 +199,9 @@ export function RegrasTpv({ d }: { d: PainelTpv }) {
   const mudar = (k: keyof typeof c) => (v: string) => setC((x) => ({ ...x, [k]: v }));
   return (
     <article className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <h2 style={{ margin: 0 }}>Janela e aviso de queda</h2>
+      <h2 style={{ margin: 0 }}>Mês usado e alerta de queda</h2>
       <fieldset className="escolha-gravidade">
-        <legend>Janela do TPV que define o nível</legend>
+        <legend>O nível sai de</legend>
         {(
           [
             ['mes_fechado', 'Último mês fechado'],
@@ -213,7 +219,10 @@ export function RegrasTpv({ d }: { d: PainelTpv }) {
           </label>
         ))}
       </fieldset>
-      <Rotulo texto="Alerta de queda: TPV do mês abaixo da média dos 3 anteriores em (%)" largura="1 1 auto">
+      <Rotulo
+        texto="Avisar quando o TPV do mês cair, contra a média dos 3 anteriores, mais de (%)"
+        largura="1 1 auto"
+      >
         <input
           className="campo"
           inputMode="numeric"
@@ -270,7 +279,7 @@ export function ExcecoesTpv({ d }: { d: PainelTpv }) {
         <div>
           <h2 style={{ margin: 0 }}>Nível de TPV fixo</h2>
           <span className="suave" style={{ fontSize: 12 }}>
-            Empresa com nível fixo, independente do TPV, sempre com motivo
+            O cliente fica neste nível nos cartões e filtros, seja qual for o TPV
           </span>
         </div>
         {!nova && (
