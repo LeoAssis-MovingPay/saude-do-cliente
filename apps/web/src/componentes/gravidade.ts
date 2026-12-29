@@ -7,10 +7,10 @@ const C = CONFIG_PADRAO.atritos;
 export const GRAVIDADES: { valor: Gravidade; rotulo: string; fundo: string; texto: string; dica: string }[] =
   (
     [
-      ['baixa', 'Baixa', '#f2f4f7', '#344054'],
-      ['media', 'Média', '#fef0c7', '#7a2e0e'],
-      ['alta', 'Alta', '#fee4e2', '#912018'],
-      ['altissima', 'Altíssima', '#912018', '#ffffff'],
+      ['baixa', 'Baixa', 'var(--superficie-3)', 'var(--texto-2)'],
+      ['media', 'Média', 'var(--amarelo-fundo)', 'var(--amarelo-texto)'],
+      ['alta', 'Alta', 'var(--vermelho-fundo)', 'var(--vermelho-texto)'],
+      ['altissima', 'Altíssima', 'var(--critico-solido)', '#ffffff'],
     ] as const
   ).map(([valor, rotulo, fundo, texto]) => ({
     valor,
@@ -26,8 +26,8 @@ export const nomeGravidade = (g: string) => GRAVIDADES.find((x) => x.valor === g
 export function estiloGravidade(g: string): React.CSSProperties {
   const x = GRAVIDADES.find((y) => y.valor === g);
   return {
-    background: x?.fundo ?? '#f2f4f7',
-    color: x?.texto ?? '#344054',
+    background: x?.fundo ?? 'var(--superficie-3)',
+    color: x?.texto ?? 'var(--texto-2)',
     borderRadius: 999,
     padding: '3px 10px',
     fontSize: 12,

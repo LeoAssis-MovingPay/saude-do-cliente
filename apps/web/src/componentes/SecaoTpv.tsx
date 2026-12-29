@@ -28,8 +28,8 @@ export function SecaoTpv({ tpv }: { tpv: Tpv }) {
           <>
             <div className="tpv-numeros">
               <div>
-                <span style={{ color: '#5b21b6' }}>{nomeMesLongo(tpv.mes)}</span>
-                <strong style={{ color: '#2e1065' }}>{reais(tpv.atual)}</strong>
+                <span style={{ color: 'var(--roxo-texto)' }}>{nomeMesLongo(tpv.mes)}</span>
+                <strong style={{ color: 'var(--roxo-texto)' }}>{reais(tpv.atual)}</strong>
                 <span
                   style={{
                     fontWeight: 600,
@@ -37,7 +37,7 @@ export function SecaoTpv({ tpv }: { tpv: Tpv }) {
                       (tpv.variacaoPct ?? 0) < 0
                         ? 'var(--risco)'
                         : (tpv.variacaoPct ?? 0) > 0
-                          ? '#067647'
+                          ? 'var(--verde-texto)'
                           : undefined,
                   }}
                 >
@@ -79,7 +79,7 @@ export function SecaoTpv({ tpv }: { tpv: Tpv }) {
               height="20"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#B42318"
+              stroke="var(--dado-ruim)"
               strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"

@@ -17,9 +17,13 @@ export function EscolhaGravidade({ valor, aoMudar }: { valor: Gravidade; aoMudar
               aria-pressed={ativo}
               onClick={() => aoMudar(g.valor)}
               style={{
-                background: ativo ? g.fundo : '#fff',
-                color: ativo ? g.texto : g.valor === 'altissima' ? '#912018' : g.texto,
-                borderColor: ativo ? (g.valor === 'altissima' ? '#912018' : g.texto) : 'var(--borda-forte)',
+                background: ativo ? g.fundo : 'var(--superficie)',
+                color: ativo ? g.texto : g.valor === 'altissima' ? 'var(--vermelho-texto)' : g.texto,
+                borderColor: ativo
+                  ? g.valor === 'altissima'
+                    ? 'var(--vermelho-texto)'
+                    : g.texto
+                  : 'var(--borda-forte)',
                 fontWeight: ativo ? 600 : 400,
               }}
             >

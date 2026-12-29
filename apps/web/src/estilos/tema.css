@@ -1,0 +1,195 @@
+/*
+ * Cores e fonte do painel. O tema fica em <html data-tema>: "escuro" (principal) ou "claro".
+ * Tela nova usa só estas variáveis; cor fixa só onde ela é igual nos dois temas (menu, texto sobre cor cheia).
+ */
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("../fontes/figtree-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("../fontes/figtree-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
+:root {
+  color-scheme: light;
+  --fundo: #f3f5fa;
+  --superficie: #ffffff;
+  --superficie-2: #f8f9fc;
+  --superficie-3: #eef1f7;
+  --superficie-4: #e2e7f1;
+  --borda: #dfe4ee;
+  --borda-forte: #c5cddc;
+  --texto: #0f1a30;
+  --texto-2: #33415c;
+  --texto-3: #4f5d78;
+  --nav: #0a1122;
+  --nav-borda: transparent;
+
+  --primaria: #1d4ed8;
+  --primaria-solida: #1d4ed8;
+  --primaria-sobre: #1e40af;
+  --foco: #3b82f6;
+
+  --risco: #b42318;
+  --risco-solido: #c4291c;
+  --critico-solido: #912018;
+  --atencao: #f79009;
+  --saudavel: #32d583;
+  --dado: #257de0;
+  --dado-ruim: #dc3c3d;
+  --roxo-solido: #7a5af8;
+  --neutro-solido: #8d99ae;
+
+  --vermelho-suave: #fef3f2;
+  --vermelho-fundo: #fee4e2;
+  --vermelho-borda: #fbc5c0;
+  --vermelho-texto: #9b1c13;
+  --amarelo-suave: #fffaeb;
+  --amarelo-fundo: #fef0c7;
+  --amarelo-borda: #fbdc8c;
+  --amarelo-texto: #8a3a08;
+  --verde-suave: #ecfdf3;
+  --verde-fundo: #d1fadf;
+  --verde-borda: #a6e9c5;
+  --verde-texto: #05603a;
+  --azul-suave: #eef4ff;
+  --azul-fundo: #dbeafe;
+  --azul-borda: #bcd3fb;
+  --azul-texto: #1e3a8a;
+  --roxo-suave: #f6f3ff;
+  --roxo-fundo: #ede9fe;
+  --roxo-borda: #d5cbfd;
+  --roxo-texto: #5b21b6;
+
+  /* faixas da saúde: as mesmas famílias de cor */
+  --risco-fundo: var(--vermelho-fundo);
+  --risco-texto: var(--vermelho-texto);
+  --atencao-fundo: var(--amarelo-fundo);
+  --atencao-texto: var(--amarelo-texto);
+  --saudavel-fundo: var(--verde-fundo);
+  --saudavel-texto: var(--verde-texto);
+
+  --sombra: 0 1px 2px rgba(15, 26, 48, 0.05);
+  --sombra-alta: 0 10px 28px rgba(15, 26, 48, 0.14);
+  --raio: 12px;
+  --raio-m: 8px;
+  --raio-p: 6px;
+}
+
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --fundo: #081020;
+  --superficie: #0f1a30;
+  --superficie-2: #14213b;
+  --superficie-3: #1b2a48;
+  --superficie-4: #263859;
+  --borda: #213253;
+  --borda-forte: #36496f;
+  --texto: #eaf0fb;
+  --texto-2: #c4cfe4;
+  --texto-3: #9aa9c5;
+  --nav: #060c19;
+  --nav-borda: #16223c;
+
+  --primaria: #82aeff;
+  --primaria-solida: #2563eb;
+  --primaria-sobre: #3b76f3;
+  --foco: #82aeff;
+
+  --risco: #ff8f86;
+  --risco-solido: #e5483b;
+  --critico-solido: #c42b1f;
+  --dado: #4896f2;
+  --dado-ruim: #f0605f;
+  --roxo-solido: #8f73ff;
+  --neutro-solido: #64748f;
+
+  --vermelho-suave: #2c1526;
+  --vermelho-fundo: #581f2d;
+  --vermelho-borda: #923642;
+  --vermelho-texto: #ffaaa2;
+  --amarelo-suave: #2b2415;
+  --amarelo-fundo: #54400c;
+  --amarelo-borda: #8f6a16;
+  --amarelo-texto: #ffcf70;
+  --verde-suave: #0b2c2f;
+  --verde-fundo: #0b4d3c;
+  --verde-borda: #1b7f62;
+  --verde-texto: #74e3ae;
+  --azul-suave: #142548;
+  --azul-fundo: #1c4288;
+  --azul-borda: #2c5299;
+  --azul-texto: #a9c9ff;
+  --roxo-suave: #201f50;
+  --roxo-fundo: #3b3089;
+  --roxo-borda: #4c4197;
+  --roxo-texto: #cabdff;
+
+  --sombra: none;
+  --sombra-alta: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+:root {
+  font-family: Figtree, system-ui, sans-serif;
+  font-size: 16px;
+  color: var(--texto);
+  background: var(--fundo);
+  accent-color: var(--primaria-solida);
+  scrollbar-color: var(--borda-forte) transparent;
+}
+::selection {
+  background: var(--primaria-solida);
+  color: #fff;
+}
+
+/* A bolinha do canto: escura no tema escuro, clara no tema claro. */
+.bola-tema {
+  position: fixed;
+  right: 6px;
+  bottom: 6px;
+  z-index: 30;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+.bola-tema:hover,
+.bola-tema:focus-visible {
+  opacity: 1;
+}
+.bola-tema span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--texto-3);
+  background: #fff;
+  transition: transform 0.15s;
+}
+:root[data-tema="escuro"] .bola-tema span {
+  background: #1d3a7a;
+}
+.bola-tema:hover span {
+  transform: scale(1.25);
+}
+@media print {
+  .bola-tema {
+    display: none;
+  }
+}

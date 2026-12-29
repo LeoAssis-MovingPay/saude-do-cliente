@@ -104,13 +104,13 @@ function Conteudo({ e }: { e: EmpresaLista }) {
               fontSize: 13,
               fontWeight: 700,
               ...(e.tpv.alertaQueda
-                ? { background: 'var(--risco)', color: '#fff', borderRadius: 6, padding: '2px 8px' }
+                ? { background: 'var(--critico-solido)', color: '#fff', borderRadius: 6, padding: '2px 8px' }
                 : {
                     color:
                       (e.tpv.variacaoPct ?? 0) < 0
                         ? 'var(--risco)'
                         : (e.tpv.variacaoPct ?? 0) > 0
-                          ? '#067647'
+                          ? 'var(--verde-texto)'
                           : 'var(--texto-3)',
                   }),
             }}
@@ -131,7 +131,7 @@ function Conteudo({ e }: { e: EmpresaLista }) {
           <span>msgs 7d</span>
         </div>
         <div>
-          <strong style={{ color: e.tickets_abertos > 0 ? 'var(--atencao)' : undefined }}>
+          <strong style={{ color: e.tickets_abertos > 0 ? 'var(--amarelo-texto)' : undefined }}>
             {e.tickets_abertos}
           </strong>
           <span>tickets abertos</span>

@@ -89,7 +89,9 @@ export function MinhaConta() {
               </button>
             </form>
             {atualizar.error && <span className="erro">{mensagemErro(atualizar.error)}</span>}
-            {atualizar.isSuccess && <span style={{ color: '#067647', fontWeight: 600 }}>Salvo.</span>}
+            {atualizar.isSuccess && (
+              <span style={{ color: 'var(--verde-texto)', fontWeight: 600 }}>Salvo.</span>
+            )}
           </article>
 
           <form
@@ -146,7 +148,7 @@ export function MinhaConta() {
               </button>
               {trocar.error && <span className="erro">{mensagemErro(trocar.error)}</span>}
               {trocar.isSuccess && (
-                <span style={{ color: '#067647', fontWeight: 600 }}>
+                <span style={{ color: 'var(--verde-texto)', fontWeight: 600 }}>
                   Senha trocada. Outros navegadores foram desconectados.
                 </span>
               )}

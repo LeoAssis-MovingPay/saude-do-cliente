@@ -167,7 +167,7 @@ export function Empresas({ grupo = 'normais' }: { grupo?: GrupoEmpresas }) {
       <section className="cartao linha">
         <input
           className="campo"
-          style={{ flex: '1 1 320px' }}
+          style={{ flex: '1 1 200px' }}
           type="search"
           aria-label="Pesquisar empresa"
           placeholder="Pesquisar por nome"

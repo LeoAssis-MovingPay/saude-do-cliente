@@ -163,7 +163,6 @@ export function Sobre() {
     <>
       <header className="linha entre">
         <div>
-          <span className="suave">Ajuda</span>
           <h1>Como o score funciona</h1>
           <p className="suave" style={{ margin: '4px 0 0', maxWidth: 720, fontSize: 15 }}>
             De onde vem cada número do painel, com as regras que estão valendo hoje.
@@ -296,19 +295,20 @@ function Saude({ c }: { c: ConfigScore }) {
     >
       <div className="faixas-sobre">
         <div aria-hidden="true">
-          <span style={{ flex: atencao, background: '#b42318' }} />
+          <span style={{ flex: atencao, background: 'var(--risco-solido)' }} />
           <span style={{ flex: saudavel - atencao, background: '#f79009' }} />
           <span style={{ flex: 100 - saudavel, background: '#32d583' }} />
         </div>
         <ul>
           <li>
-            <strong style={{ color: '#b42318' }}>Risco</strong> 0 a {f(atencao - 1)}
+            <strong style={{ color: 'var(--vermelho-texto)' }}>Risco</strong> 0 a {f(atencao - 1)}
           </li>
           <li>
-            <strong style={{ color: '#b54708' }}>Atenção</strong> {f(atencao)} a {f(saudavel - 1)}
+            <strong style={{ color: 'var(--amarelo-texto)' }}>Atenção</strong> {f(atencao)} a{' '}
+            {f(saudavel - 1)}
           </li>
           <li>
-            <strong style={{ color: '#067647' }}>Saudável</strong> {f(saudavel)} a 100
+            <strong style={{ color: 'var(--verde-texto)' }}>Saudável</strong> {f(saudavel)} a 100
           </li>
           <li>
             <strong>Sem dados</strong> nada para medir em 4 meses
@@ -326,7 +326,7 @@ function Saude({ c }: { c: ConfigScore }) {
           {r.componentes.map((x) => (
             <li key={x.regra}>
               <span>{x.texto}</span>
-              <strong style={{ color: x.pontos > 0 ? 'var(--risco)' : '#067647' }}>
+              <strong style={{ color: x.pontos > 0 ? 'var(--risco)' : 'var(--verde-texto)' }}>
                 {x.pontos > 0 ? `−${x.pontos}` : `+${-x.pontos}`}
               </strong>
             </li>
@@ -413,19 +413,19 @@ function Prioridade({ uso, tpv }: { uso: Regras['uso']; tpv: PainelTpv }) {
       }
     >
       <div className="conta-prioridade">
-        <span style={{ background: '#fee4e2', color: '#912018' }}>
+        <span style={{ background: 'var(--vermelho-fundo)', color: 'var(--vermelho-texto)' }}>
           <small>O que falta de saúde</small>
           <strong>100 − saúde</strong>
         </span>
         <span aria-hidden="true">×</span>
-        <span style={{ background: '#dbeafe', color: '#1e3a8a' }}>
+        <span style={{ background: 'var(--azul-fundo)', color: 'var(--azul-texto)' }}>
           <small>Peso do nível de {peloUso ? 'uso' : 'TPV'}</small>
           <strong>
             {f(Math.min(...pesos))} a {f(Math.max(...pesos))}
           </strong>
         </span>
         <span aria-hidden="true">=</span>
-        <span style={{ background: '#912018', color: '#fff' }}>
+        <span style={{ background: 'var(--critico-solido)', color: '#fff' }}>
           <small>Prioridade, até 100</small>
           <strong>P1 a P5</strong>
         </span>

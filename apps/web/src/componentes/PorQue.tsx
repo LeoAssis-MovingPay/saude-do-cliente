@@ -35,7 +35,7 @@ export function PorQue({ saude }: { saude: SaudeAtual }) {
             gap: 12,
             alignItems: 'center',
             padding: '6px 0',
-            borderTop: '1px solid #f2f4f7',
+            borderTop: '1px solid var(--borda)',
           }}
         >
           <span>
@@ -48,7 +48,7 @@ export function PorQue({ saude }: { saude: SaudeAtual }) {
           <span
             style={{
               height: 6,
-              background: '#f2f4f7',
+              background: 'var(--superficie-3)',
               borderRadius: 3,
               display: 'flex',
               justifyContent: 'flex-end',
@@ -62,7 +62,7 @@ export function PorQue({ saude }: { saude: SaudeAtual }) {
               }}
             />
           </span>
-          <strong style={{ color: c.pontos < 0 ? '#067647' : 'var(--risco)', textAlign: 'right' }}>
+          <strong style={{ color: c.pontos < 0 ? 'var(--verde-texto)' : 'var(--risco)', textAlign: 'right' }}>
             {c.pontos < 0 ? `+${-c.pontos}` : `−${c.pontos}`}
           </strong>
         </div>

@@ -111,7 +111,7 @@ function ItemTriagem({ d }: { d: DemandaResumo }) {
         )}
       </div>
       {d.encerrar_motivo && <PareceResolvida id={d.id} motivo={d.encerrar_motivo} />}
-      <div className="grade" style={{ ['--min' as string]: '200px' }}>
+      <div className="triagem-decisao">
         <Campo
           rotulo="Empresa"
           render={(id) => <SeletorEmpresa id={id} valor={empresa} aoMudar={setEmpresa} />}
@@ -121,21 +121,21 @@ function ItemTriagem({ d }: { d: DemandaResumo }) {
           rotulo="Prioridade"
           render={(id) => <SeletorPrioridade id={id} valor={prioridade} aoMudar={setPrioridade} />}
         />
+        <div className="triagem-botoes">
+          <button
+            type="button"
+            className="botao perigo"
+            disabled={atualizar.isPending}
+            onClick={() => atualizar.mutate({ id: d.id, status: 'descartada' })}
+          >
+            Descartar
+          </button>
+          <button type="button" className="botao primario" disabled={atualizar.isPending} onClick={aceitar}>
+            {dono ? 'Aceitar e atribuir' : 'Aceitar sem dono'}
+          </button>
+        </div>
       </div>
       {atualizar.error && <p className="erro">{mensagemErro(atualizar.error)}</p>}
-      <div className="linha" style={{ justifyContent: 'flex-end' }}>
-        <button
-          type="button"
-          className="botao perigo"
-          disabled={atualizar.isPending}
-          onClick={() => atualizar.mutate({ id: d.id, status: 'descartada' })}
-        >
-          Descartar
-        </button>
-        <button type="button" className="botao primario" disabled={atualizar.isPending} onClick={aceitar}>
-          {dono ? 'Aceitar e atribuir' : 'Aceitar sem dono'}
-        </button>
-      </div>
     </article>
   );
 }

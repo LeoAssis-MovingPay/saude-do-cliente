@@ -42,7 +42,7 @@ export function Empresa() {
         <Link to="/empresas">Empresas</Link> / {empresa.nome}
       </nav>
       <header className="cartao linha entre">
-        <div>
+        <div style={{ flex: '1 1 280px', minWidth: 0 }}>
           <h1>{empresa.nome}</h1>
           {(empresa.interna || empresa.oculta) && (
             <div className="linha" style={{ gap: 6, marginTop: 6 }}>
@@ -60,7 +60,10 @@ export function Empresa() {
           )}
           {data.tpv?.nivel && (
             <div className="linha" style={{ marginTop: 6, gap: 6 }}>
-              <span className="selo-tipo" style={{ background: '#ede9fe', color: '#5b21b6' }}>
+              <span
+                className="selo-tipo"
+                style={{ background: 'var(--roxo-fundo)', color: 'var(--roxo-texto)' }}
+              >
                 TPV nível {data.tpv.nivel.letra} · {data.tpv.nivel.nome}
                 {data.tpv.atual != null ? ` · ${reais(data.tpv.atual)}/mês` : ''}
               </span>
@@ -70,7 +73,7 @@ export function Empresa() {
             </div>
           )}
         </div>
-        <div className="linha" style={{ gap: 20 }}>
+        <div className="linha" style={{ gap: '12px 18px' }}>
           {saude && (
             <div className="linha" style={{ alignItems: 'baseline' }}>
               <span style={{ fontSize: 48, fontWeight: 700 }}>{saude.score ?? '—'}</span>
@@ -245,7 +248,11 @@ export function Empresa() {
               <div
                 key={a.id}
                 className="linha entre"
-                style={{ padding: '14px 0', borderBottom: '1px solid #f2f4f7', alignItems: 'flex-start' }}
+                style={{
+                  padding: '14px 0',
+                  borderBottom: '1px solid var(--borda)',
+                  alignItems: 'flex-start',
+                }}
               >
                 <div>
                   <strong>{a.titulo}</strong>

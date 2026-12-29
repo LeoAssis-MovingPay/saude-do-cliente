@@ -35,8 +35,8 @@ export function ZonaExclusao({ oQue, nome, consequencias, pendente, erro, aoExcl
     <section
       aria-label={`Excluir ${oQue}`}
       style={{
-        border: '1px solid #fda29b',
-        background: '#fef3f2',
+        border: '1px solid var(--vermelho-borda)',
+        background: 'var(--vermelho-suave)',
         borderRadius: 12,
         padding: 16,
         display: 'flex',

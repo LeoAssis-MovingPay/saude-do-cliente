@@ -946,7 +946,7 @@ function ExcecoesUso({ d }: { d: PainelRegras }) {
       </div>
       {d.excecoes_uso.map((x) => (
         <div key={x.empresa_id} className="lancamento-item" style={{ opacity: x.vencida ? 0.55 : 1 }}>
-          <span className="selo-nivel" style={{ background: '#eff4ff', color: 'var(--primaria)' }}>
+          <span className="selo-nivel" style={{ background: 'var(--azul-suave)', color: 'var(--primaria)' }}>
             {x.letra}
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>

@@ -263,7 +263,7 @@ export function Lancar() {
 
         {ok && (
           <div role="status" className="linha" style={{ margin: '0 24px 20px', gap: 12 }}>
-            <span style={{ color: desfeito ? 'var(--texto-3)' : '#067647', fontWeight: 600 }}>
+            <span style={{ color: desfeito ? 'var(--texto-3)' : 'var(--verde-texto)', fontWeight: 600 }}>
               {desfeito ? 'Lançamento desfeito.' : ok.msg}
             </span>
             {!desfeito && (
@@ -600,8 +600,8 @@ function FormElogio({
         <div className="linha" style={{ gap: 8 }}>
           {(
             [
-              ['elogio', 'Elogio', '#d1fadf', '#05603a'],
-              ['feedback', 'Feedback / sugestão', '#ede9fe', '#5b21b6'],
+              ['elogio', 'Elogio', 'var(--verde-fundo)', 'var(--verde-texto)'],
+              ['feedback', 'Feedback / sugestão', 'var(--roxo-fundo)', 'var(--roxo-texto)'],
             ] as const
           ).map(([valor, rotulo, fundo, cor]) => (
             <button
@@ -610,7 +610,7 @@ function FormElogio({
               aria-pressed={d.tipo === valor}
               onClick={() => setD((s) => ({ ...s, tipo: valor }))}
               style={{
-                background: d.tipo === valor ? fundo : '#fff',
+                background: d.tipo === valor ? fundo : 'var(--superficie)',
                 color: cor,
                 borderColor: d.tipo === valor ? cor : 'var(--borda-forte)',
                 fontWeight: d.tipo === valor ? 600 : 400,

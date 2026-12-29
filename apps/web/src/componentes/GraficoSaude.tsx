@@ -66,10 +66,22 @@ export function GraficoSaude({ pontos, dias, aoMudar, titulo = 'Evolução da sa
           }}
         >
           <div
-            style={{ position: 'absolute', left: 0, right: 0, bottom: 105, borderTop: '1px dashed #a6e9c5' }}
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 105,
+              borderTop: '1px dashed var(--verde-borda)',
+            }}
           />
           <div
-            style={{ position: 'absolute', left: 0, right: 0, bottom: 70, borderTop: '1px dashed #fec84b' }}
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 70,
+              borderTop: '1px dashed var(--amarelo-borda)',
+            }}
           />
           {barras.map((b) => (
             <div

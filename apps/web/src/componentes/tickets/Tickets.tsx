@@ -516,8 +516,8 @@ function Arvore({ d, aoAbrir }: { d: DetalheTicket; aoAbrir: (c: string) => void
                     <div
                       key={c}
                       style={{
-                        border: `1px solid ${dev ? '#ddd6fe' : '#bfdbfe'}`,
-                        background: dev ? '#faf5ff' : '#eff6ff',
+                        border: `1px solid ${dev ? 'var(--roxo-borda)' : 'var(--azul-borda)'}`,
+                        background: dev ? 'var(--roxo-suave)' : 'var(--azul-suave)',
                         borderRadius: 10,
                         padding: '8px 10px',
                         display: 'flex',

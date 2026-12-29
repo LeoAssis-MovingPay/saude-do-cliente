@@ -29,10 +29,10 @@ const CORES_NIVEL = [
   ['#7c3aed', '#ffffff'],
   ['#a78bfa', '#2e1065'],
   ['#ddd6fe', '#2e1065'],
-  ['#f2f4f7', '#344054'],
-  ['#f2f4f7', '#344054'],
-  ['#f2f4f7', '#344054'],
-  ['#f2f4f7', '#344054'],
+  ['var(--superficie-3)', 'var(--texto-2)'],
+  ['var(--superficie-3)', 'var(--texto-2)'],
+  ['var(--superficie-3)', 'var(--texto-2)'],
+  ['var(--superficie-3)', 'var(--texto-2)'],
 ];
 export function corNivel(letra: string, letras: string[]): [string, string] {
   const i = Math.max(0, letras.indexOf(letra));
@@ -40,11 +40,11 @@ export function corNivel(letra: string, letras: string[]): [string, string] {
 }
 
 export const CORES_PRIORIDADE: Record<ClassePrioridade, [string, string]> = {
-  P1: ['#912018', '#ffffff'],
-  P2: ['#fee4e2', '#912018'],
-  P3: ['#fef0c7', '#7a2e0e'],
-  P4: ['#dbeafe', '#1e3a8a'],
-  P5: ['#f2f4f7', '#344054'],
+  P1: ['var(--critico-solido)', '#ffffff'],
+  P2: ['var(--vermelho-fundo)', 'var(--vermelho-texto)'],
+  P3: ['var(--amarelo-fundo)', 'var(--amarelo-texto)'],
+  P4: ['var(--azul-fundo)', 'var(--azul-texto)'],
+  P5: ['var(--superficie-3)', 'var(--texto-2)'],
 };
 
 export const TEXTO_PRIORIDADE: Record<ClassePrioridade, string> = {

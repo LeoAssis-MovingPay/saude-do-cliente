@@ -21,8 +21,16 @@ const PERIODOS = [
   { valor: '12m', rotulo: '12 meses' },
 ];
 const NOME_FAIXA: Record<string, string> = { risco: 'Risco', atencao: 'Atenção', saudavel: 'Saudável' };
-const COR_FAIXA: Record<string, string> = { risco: '#b42318', atencao: '#f79009', saudavel: '#32d583' };
-const TEXTO_FAIXA: Record<string, string> = { risco: '#b42318', atencao: '#b54708', saudavel: '#067647' };
+const COR_FAIXA: Record<string, string> = {
+  risco: 'var(--risco-solido)',
+  atencao: '#f79009',
+  saudavel: '#32d583',
+};
+const TEXTO_FAIXA: Record<string, string> = {
+  risco: 'var(--vermelho-texto)',
+  atencao: 'var(--amarelo-texto)',
+  saudavel: 'var(--verde-texto)',
+};
 const ORDEM: Record<string, number> = { risco: 0, atencao: 1, saudavel: 2 };
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
@@ -202,22 +210,25 @@ export function VisaoGeral() {
             style={{
               textDecoration: 'none',
               color: 'inherit',
-              background: '#fffaeb',
-              borderColor: '#fedf89',
+              background: 'var(--amarelo-suave)',
+              borderColor: 'var(--amarelo-borda)',
             }}
           >
             <span className="linha entre" style={{ flexWrap: 'nowrap' }}>
-              <span className="rotulo" style={{ color: '#7a2e0e' }}>
+              <span className="rotulo" style={{ color: 'var(--amarelo-texto)' }}>
                 Sugestões do Grok pendentes
               </span>
-              <span className="kpi-icone" style={{ background: '#fef0c7', color: '#b54708' }}>
+              <span
+                className="kpi-icone"
+                style={{ background: 'var(--amarelo-fundo)', color: 'var(--amarelo-texto)' }}
+              >
                 <Icone nome="grok" tamanho={16} />
               </span>
             </span>
-            <span className="valor" style={{ color: '#b54708' }}>
+            <span className="valor" style={{ color: 'var(--amarelo-texto)' }}>
               {k.sugestoes_pendentes}
             </span>
-            <span className="delta" style={{ color: '#7a2e0e' }}>
+            <span className="delta" style={{ color: 'var(--amarelo-texto)' }}>
               Revisar agora →
             </span>
           </Link>
@@ -244,7 +255,7 @@ export function VisaoGeral() {
               <h2>Resumo da semana</h2>
               <span
                 className="etiqueta"
-                style={{ background: '#f2f4f7', color: 'var(--texto-3)', fontWeight: 500 }}
+                style={{ background: 'var(--superficie-3)', color: 'var(--texto-3)', fontWeight: 500 }}
               >
                 Texto do Grok · números do painel
               </span>
@@ -289,12 +300,12 @@ export function VisaoGeral() {
                   </span>
                   <span className="suave">{m.n}</span>
                 </div>
-                <div style={{ height: 8, background: '#f2f4f7', borderRadius: 4 }}>
+                <div style={{ height: 8, background: 'var(--superficie-3)', borderRadius: 4 }}>
                   <div
                     style={{
                       height: 8,
                       borderRadius: 4,
-                      background: '#2563eb',
+                      background: 'var(--primaria-solida)',
                       width: `${Math.round((m.n / (data.motivos[0]?.n || 1)) * 100)}%`,
                     }}
                   />
@@ -313,7 +324,7 @@ export function VisaoGeral() {
                 className="linha entre"
                 style={{
                   minHeight: 40,
-                  borderBottom: '1px solid #f2f4f7',
+                  borderBottom: '1px solid var(--borda)',
                   textDecoration: 'none',
                   color: 'inherit',
                   fontSize: 13,
@@ -363,10 +374,10 @@ function Evolucao({
       ) : (
         <>
           <div className="barras" role="img" aria-label="Gráfico de barras da saúde média por período">
-            <div className="guia" style={{ bottom: 105, borderColor: '#a6e9c5' }}>
+            <div className="guia" style={{ bottom: 105, borderColor: 'var(--verde-borda)' }}>
               <span>75</span>
             </div>
-            <div className="guia" style={{ bottom: 70, borderColor: '#fec84b' }}>
+            <div className="guia" style={{ bottom: 70, borderColor: 'var(--amarelo-borda)' }}>
               <span>50</span>
             </div>
             <div className="colunas">
@@ -387,9 +398,9 @@ function Evolucao({
               ))}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, marginLeft: 28, padding: '0 4px' }}>
+          <div className="eixo-periodos">
             {dados.pontos.map((p) => (
-              <span key={p.inicio} className="suave" style={{ flex: 1, textAlign: 'center', fontSize: 11 }}>
+              <span key={p.inicio} className="suave">
                 {rotulo(p.inicio)}
               </span>
             ))}
@@ -437,7 +448,7 @@ function Distribuicao({
           borderRadius: 7,
           overflow: 'hidden',
           gap: 2,
-          background: '#f2f4f7',
+          background: 'var(--superficie-3)',
         }}
       >
         {comDados > 0 &&
@@ -470,7 +481,7 @@ function Distribuicao({
       </div>
       <div
         style={{
-          borderTop: '1px solid #f2f4f7',
+          borderTop: '1px solid var(--borda)',
           paddingTop: 14,
           display: 'flex',
           flexDirection: 'column',
@@ -489,7 +500,13 @@ function Distribuicao({
               style={{ fontSize: 13, textDecoration: 'none', color: 'inherit', flexWrap: 'nowrap' }}
             >
               <span>{m.nome}</span>
-              <span style={{ color: caiu ? '#b42318' : '#067647', fontWeight: 600, whiteSpace: 'nowrap' }}>
+              <span
+                style={{
+                  color: caiu ? 'var(--vermelho-texto)' : 'var(--verde-texto)',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 {NOME_FAIXA[m.faixa_anterior ?? ''] ?? m.faixa_anterior} → {NOME_FAIXA[m.faixa] ?? m.faixa}
               </span>
             </Link>
@@ -651,10 +668,13 @@ function Destaques({ dados, dias }: { dados: Inicio['destaques']; dias: number }
                   gap: 6,
                   fontSize: 12,
                   fontWeight: 600,
-                  color: parado ? 'var(--texto-3)' : '#067647',
+                  color: parado ? 'var(--texto-3)' : 'var(--verde-texto)',
                 }}
               >
-                <span className="ao-vivo" style={{ background: parado ? '#98a2b3' : '#12b76a' }} />
+                <span
+                  className="ao-vivo"
+                  style={{ background: parado ? 'var(--neutro-solido)' : '#12b76a' }}
+                />
                 {parado ? 'Pausado' : 'Ao vivo'}
               </span>
             )}
@@ -693,7 +713,12 @@ function Destaques({ dados, dias }: { dados: Inicio['destaques']; dias: number }
       <div className="linha" style={{ gap: 20, padding: '20px 24px', alignItems: 'flex-start' }}>
         <div
           className="carrossel"
-          style={{ flex: '999 1 520px', minWidth: 0, height: n === 0 ? 'auto' : undefined }}
+          style={{
+            flex: '999 1 520px',
+            minWidth: 0,
+            height: rola ? undefined : 'auto',
+            maskImage: rola ? undefined : 'none',
+          }}
           onMouseEnter={() => setSobre(true)}
           onMouseLeave={() => setSobre(false)}
           onFocus={() => setSobre(true)}
@@ -747,21 +772,21 @@ function Destaques({ dados, dias }: { dados: Inicio['destaques']; dias: number }
             gap: 12,
           }}
         >
-          <div className="mini-kpi" style={{ background: '#fef3f2' }}>
-            <strong style={{ color: '#b42318' }}>{r.atritos_novos}</strong>
-            <span style={{ fontSize: 12, color: '#912018' }}>atritos novos</span>
+          <div className="mini-kpi" style={{ background: 'var(--vermelho-suave)' }}>
+            <strong style={{ color: 'var(--vermelho-texto)' }}>{r.atritos_novos}</strong>
+            <span style={{ fontSize: 12, color: 'var(--vermelho-texto)' }}>atritos novos</span>
           </div>
-          <div className="mini-kpi" style={{ background: '#ecfdf3' }}>
-            <strong style={{ color: '#067647' }}>{r.criticos_resolvidos}</strong>
-            <span style={{ fontSize: 12, color: '#05603a' }}>críticos resolvidos</span>
+          <div className="mini-kpi" style={{ background: 'var(--verde-suave)' }}>
+            <strong style={{ color: 'var(--verde-texto)' }}>{r.criticos_resolvidos}</strong>
+            <span style={{ fontSize: 12, color: 'var(--verde-texto)' }}>críticos resolvidos</span>
           </div>
-          <div className="mini-kpi" style={{ background: '#fffaeb' }}>
-            <strong style={{ color: '#b54708' }}>{r.mudancas_de_faixa}</strong>
-            <span style={{ fontSize: 12, color: '#7a2e0e' }}>mudanças de faixa</span>
+          <div className="mini-kpi" style={{ background: 'var(--amarelo-suave)' }}>
+            <strong style={{ color: 'var(--amarelo-texto)' }}>{r.mudancas_de_faixa}</strong>
+            <span style={{ fontSize: 12, color: 'var(--amarelo-texto)' }}>mudanças de faixa</span>
           </div>
-          <div className="mini-kpi" style={{ background: '#eef4ff' }}>
-            <strong style={{ color: '#1e3a8a' }}>{r.sugestoes}</strong>
-            <span style={{ fontSize: 12, color: '#1e3a8a' }}>sugestões de atrito</span>
+          <div className="mini-kpi" style={{ background: 'var(--azul-suave)' }}>
+            <strong style={{ color: 'var(--azul-texto)' }}>{r.sugestoes}</strong>
+            <span style={{ fontSize: 12, color: 'var(--azul-texto)' }}>sugestões de atrito</span>
           </div>
           {rola && (
             <span className="suave" style={{ gridColumn: '1 / -1', fontSize: 12, lineHeight: 1.5 }}>

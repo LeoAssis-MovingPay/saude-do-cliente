@@ -184,7 +184,7 @@ export function NiveisTpv({ d, comPeso }: { d: PainelTpv; comPeso: boolean }) {
           Descartar
         </button>
         {salvar.error && <span className="erro">{mensagemErro(salvar.error)}</span>}
-        {salvar.isSuccess && <span style={{ color: '#067647', fontWeight: 600 }}>Salvo.</span>}
+        {salvar.isSuccess && <span style={{ color: 'var(--verde-texto)', fontWeight: 600 }}>Salvo.</span>}
       </div>
     </section>
   );
@@ -251,7 +251,7 @@ export function RegrasTpv({ d }: { d: PainelTpv }) {
           Salvar
         </button>
         {salvar.error && <span className="erro">{mensagemErro(salvar.error)}</span>}
-        {salvar.isSuccess && <span style={{ color: '#067647', fontWeight: 600 }}>Salvo.</span>}
+        {salvar.isSuccess && <span style={{ color: 'var(--verde-texto)', fontWeight: 600 }}>Salvo.</span>}
       </div>
       {d.config.atualizado_por && (
         <span className="suave" style={{ fontSize: 12 }}>

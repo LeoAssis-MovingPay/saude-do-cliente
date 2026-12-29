@@ -23,7 +23,7 @@ export function Tendencia({ valor }: { valor: number | null }) {
   const subiu = valor > 0;
   return (
     <span
-      style={{ color: subiu ? '#067647' : 'var(--risco)', fontWeight: 700, whiteSpace: 'nowrap' }}
+      style={{ color: subiu ? 'var(--verde-texto)' : 'var(--risco)', fontWeight: 700, whiteSpace: 'nowrap' }}
       title={`${subiu ? 'Subiu' : 'Caiu'} ${Math.abs(valor)} pontos em 7 dias`}
     >
       {subiu ? '↑' : '↓'}

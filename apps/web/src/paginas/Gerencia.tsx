@@ -424,9 +424,19 @@ function FormConta({
                 title={dica}
                 onClick={() => setD({ ...d, papel: v })}
                 style={{
-                  background: d.papel === v ? (v === 'admin' ? '#ede9fe' : '#f2f4f7') : '#fff',
-                  color: v === 'admin' ? '#5b21b6' : '#344054',
-                  borderColor: d.papel === v ? (v === 'admin' ? '#5b21b6' : '#344054') : 'var(--borda-forte)',
+                  background:
+                    d.papel === v
+                      ? v === 'admin'
+                        ? 'var(--roxo-fundo)'
+                        : 'var(--superficie-3)'
+                      : 'var(--superficie)',
+                  color: v === 'admin' ? 'var(--roxo-texto)' : 'var(--texto-2)',
+                  borderColor:
+                    d.papel === v
+                      ? v === 'admin'
+                        ? 'var(--roxo-texto)'
+                        : 'var(--texto-2)'
+                      : 'var(--borda-forte)',
                   fontWeight: d.papel === v ? 600 : 400,
                 }}
               >

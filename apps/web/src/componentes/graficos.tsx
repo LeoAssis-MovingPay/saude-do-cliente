@@ -1,7 +1,7 @@
 import { type CSSProperties, type ReactNode, useState } from 'react';
 
 /** Cores dos gráficos (testadas para daltonismo). Azul = o dado; vermelho = o que está parado ou caiu. */
-export const COR = { dado: '#257de0', ruim: '#dc3c3d' };
+export const COR = { dado: 'var(--dado)', ruim: 'var(--dado-ruim)' };
 /** Do maior nível para o menor: um azul só, do escuro para o claro. */
 export const RAMPA: [string, string][] = [
   ['#0f4a96', '#fff'],

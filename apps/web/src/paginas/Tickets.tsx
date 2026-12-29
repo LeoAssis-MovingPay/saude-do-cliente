@@ -5,7 +5,6 @@ export function Tickets() {
   return (
     <>
       <header>
-        <span className="suave">Jira</span>
         <h1>Tickets</h1>
         <p className="suave" style={{ margin: '6px 0 0', maxWidth: 780 }}>
           SUP é o suporte (primeiro contato, tem que ser rápido). DSMM é desenvolvimento: bug pode demorar

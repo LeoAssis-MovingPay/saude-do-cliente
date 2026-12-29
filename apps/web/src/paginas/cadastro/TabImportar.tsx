@@ -96,7 +96,7 @@ export function TabImportar() {
             </div>
             <div className="kpi">
               <span className="rotulo">Avisos</span>
-              <span className="valor" style={{ color: r.total_avisos ? '#b54708' : undefined }}>
+              <span className="valor" style={{ color: r.total_avisos ? 'var(--amarelo-texto)' : undefined }}>
                 {r.total_avisos}
               </span>
             </div>
