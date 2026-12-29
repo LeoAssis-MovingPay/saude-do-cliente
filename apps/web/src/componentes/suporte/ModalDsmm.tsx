@@ -1,10 +1,12 @@
 import { type FormEvent, useState } from 'react';
 import {
+  type AlvoDsmm,
   type NovaDsmm,
   type PreparoDsmm,
   linkJira,
   useAbrirDsmm,
   useAtualizarDemanda,
+  useAtualizarMassa,
   usePreparoDsmm,
 } from '../../api/suporte';
 import { Carregando, Falha } from '../Estado';
@@ -12,16 +14,20 @@ import { Modal } from '../cadastro/Modal';
 import { Campo, SeletorPrioridade, mensagemErro } from './comum';
 
 /** Abrir DSMM com tudo preenchido pela demanda, ou ligar a uma que já existe. Nada vai ao Jira sem o clique final. */
-export function ModalDsmm({ demandaId, aoFechar }: { demandaId: string; aoFechar: () => void }) {
-  const q = usePreparoDsmm(demandaId);
+export function ModalDsmm({ alvo, aoFechar }: { alvo: AlvoDsmm; aoFechar: () => void }) {
+  const q = usePreparoDsmm(alvo);
   return (
-    <Modal titulo="DSMM desta demanda" aoFechar={aoFechar} largura={820}>
+    <Modal
+      titulo={alvo.tipo === 'massa' ? 'DSMM para todos os clientes' : 'DSMM desta demanda'}
+      aoFechar={aoFechar}
+      largura={820}
+    >
       {q.isLoading ? (
         <Carregando />
       ) : q.error || !q.data ? (
         <Falha erro={q.error} />
       ) : (
-        <Formulario demandaId={demandaId} p={q.data} aoFechar={aoFechar} />
+        <Formulario alvo={alvo} p={q.data} aoFechar={aoFechar} />
       )}
     </Modal>
   );
@@ -35,17 +41,19 @@ const SECOES = [
   ['observacoes', 'Observações', 3],
 ] as const;
 
-function Formulario({ demandaId, p, aoFechar }: { demandaId: string; p: PreparoDsmm; aoFechar: () => void }) {
+function Formulario({ alvo, p, aoFechar }: { alvo: AlvoDsmm; p: PreparoDsmm; aoFechar: () => void }) {
   const [d, setD] = useState<NovaDsmm>(p.rascunho);
   const [chave, setChave] = useState('');
   const abrir = useAbrirDsmm();
-  const atualizar = useAtualizarDemanda();
+  const daDemanda = useAtualizarDemanda();
+  const daMassa = useAtualizarMassa();
+  const atualizar = alvo.tipo === 'massa' ? daMassa : daDemanda;
   const mudar = (campos: Partial<NovaDsmm>) => setD((x) => ({ ...x, ...campos }));
   const ligar = (dsmm_chave: string) =>
-    atualizar.mutate({ id: demandaId, dsmm_chave }, { onSuccess: aoFechar });
+    atualizar.mutate({ id: alvo.id, dsmm_chave }, { onSuccess: aoFechar });
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    abrir.mutate({ id: demandaId, ...d }, { onSuccess: aoFechar });
+    abrir.mutate({ alvo, ...d }, { onSuccess: aoFechar });
   };
   const sups = p.tickets.filter((t) => t.area === 'suporte');
 

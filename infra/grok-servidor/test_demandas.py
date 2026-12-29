@@ -18,6 +18,15 @@ def ler(*ms):
     return [x for x in (d.ler_mensagem(m, EQUIPE) for m in ms) if x]
 
 
+class Cortar(unittest.TestCase):
+    def test_conta_como_o_painel(self):
+        for t in ("🙏" * 400, "a" * 399 + "🙏", "a" * 500, "curta 🙏", "👍🏻 ok " * 90):
+            c = d.cortar(t, 400)
+            self.assertLessEqual(len(c.encode("utf-16-le")) // 2, 400)
+            self.assertTrue(t.startswith(c))
+        self.assertEqual(d.cortar("curta 🙏", 400), "curta 🙏")
+
+
 class Leitura(unittest.TestCase):
     def test_prefixo_do_grupo(self):
         for fone in ("+55 41 99999 0000", "+55 41 999990000", "+55 41 9999 0000"):

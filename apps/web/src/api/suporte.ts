@@ -50,6 +50,7 @@ export interface DemandaResumo {
   empresa_faixa: FaixaEmpresa | null;
   /** Resumo da conversa escrito pelo Grok. */
   resumo?: string | null;
+  proximo_passo?: string | null;
   origem: OrigemDemanda;
   origem_link: string | null;
   status: StatusDemanda;
@@ -66,6 +67,8 @@ export interface DemandaResumo {
   status_desde: string;
   concluida_em: string | null;
   bloqueada: boolean;
+  /** A rotina de encerramento acha que já está resolvida: a frase do porquê. */
+  encerrar_motivo?: string | null;
 }
 
 export interface EventoDemanda {
@@ -90,6 +93,11 @@ export interface ContextoDemanda {
 export interface DemandaDetalhe extends DemandaResumo {
   contexto: ContextoDemanda | null;
   conversa_ref: string | null;
+  encerrar: {
+    motivo: string;
+    em: string;
+    trechos: { quando: string; autor: string | null; lado: 'cliente' | 'suporte'; texto: string }[];
+  } | null;
   /** Preenchido enquanto o Grok não devolve o contexto. */
   contexto_pedido_em: string | null;
   descricao: string | null;
@@ -244,6 +252,8 @@ export interface DadosDemanda {
   ticket_chave?: string | null;
   dsmm_chave?: string | null;
   assunto?: string | null;
+  assunto_rotulo?: string | null;
+  contexto?: ContextoDemanda | null;
   prazo_em?: string | null;
   solicitante?: string | null;
   origem_link?: string | null;
@@ -359,15 +369,20 @@ export interface PreparoDsmm {
   }[];
 }
 
-export const usePreparoDsmm = (id: string) =>
+/** A DSMM nasce de uma demanda ou de um problema em massa (uma só para todos os clientes). */
+export interface AlvoDsmm {
+  tipo: 'demandas' | 'massa';
+  id: string;
+}
+export const usePreparoDsmm = ({ tipo, id }: AlvoDsmm) =>
   useQuery({
-    queryKey: ['suporte', 'dsmm', id],
-    queryFn: () => api<PreparoDsmm>(`/suporte/demandas/${encodeURIComponent(id)}/dsmm`),
+    queryKey: ['suporte', 'dsmm', tipo, id],
+    queryFn: () => api<PreparoDsmm>(`/suporte/${tipo}/${encodeURIComponent(id)}/dsmm`),
   });
 
 export const useAbrirDsmm = () =>
-  useEscritaSuporte(({ id, ...d }: NovaDsmm & { id: string }) =>
-    api<{ chave: string }>(`/suporte/demandas/${encodeURIComponent(id)}/dsmm`, {
+  useEscritaSuporte(({ alvo, ...d }: NovaDsmm & { alvo: AlvoDsmm }) =>
+    api<{ chave: string }>(`/suporte/${alvo.tipo}/${encodeURIComponent(alvo.id)}/dsmm`, {
       method: 'POST',
       body: JSON.stringify(d),
     }),
@@ -390,6 +405,17 @@ export interface ConversaSemResposta {
   trecho: string | null;
   demanda_id: string | null;
 }
+export interface ConversaEncerrada {
+  conversa_ref: string;
+  nome: string | null;
+  empresa_nome: string | null;
+  link: string | null;
+  autor: string | null;
+  trecho: string | null;
+  encerrada_em: string;
+  encerrada_motivo: 'respondida' | 'agradecimento' | 'antiga' | 'apagada';
+  encerrada_texto: string | null;
+}
 export const useSemResposta = () =>
   useQuery({
     queryKey: ['suporte', 'sem-resposta'],
@@ -399,12 +425,21 @@ export const useSemResposta = () =>
         rotina_parada: boolean;
         rotina_pausada: boolean;
         conversas: ConversaSemResposta[];
+        encerradas: ConversaEncerrada[];
       }>('/suporte/sem-resposta'),
     refetchInterval: 60_000,
   });
 export const useDispensarConversa = () =>
   useEscritaSuporte((ref: string) =>
     api(`/suporte/sem-resposta/${encodeURIComponent(ref)}/dispensar`, { method: 'POST', body: '{}' }),
+  );
+export const useReabrirConversa = () =>
+  useEscritaSuporte((ref: string) =>
+    api(`/suporte/sem-resposta/${encodeURIComponent(ref)}/reabrir`, { method: 'POST', body: '{}' }),
+  );
+export const useManterDemanda = () =>
+  useEscritaSuporte((id: string) =>
+    api(`/suporte/demandas/${encodeURIComponent(id)}/manter`, { method: 'POST', body: '{}' }),
   );
 export const useConversaViraDemanda = () =>
   useEscritaSuporte((ref: string) =>
@@ -424,6 +459,8 @@ export interface TelaRegras {
   candidatos: { telefone: string; nome: string | null; grupos: number; exemplos: string[] }[];
   ultima_rodada: string | null;
   rodada_pedida: boolean;
+  ultima_revisao: string | null;
+  revisao_pedida: boolean;
 }
 export const useRegras = () =>
   useQuery({
@@ -438,6 +475,7 @@ const usePostRegras = <V>(caminho: string) =>
     api(`/suporte/regras/${caminho}`, { method: 'POST', body: JSON.stringify(v ?? {}) }),
   );
 export const useRodarAgora = () => usePostRegras<void>('rodar');
+export const useEncerrarAgora = () => usePostRegras<void>('encerrar');
 export const useIncluirNaEquipe = () => usePostRegras<{ telefone: string; nome: string }>('equipe');
 export const useTirarDaEquipe = () => usePostRegras<{ telefone: string }>('equipe/tirar');
 export const useDescartarCandidato = () => usePostRegras<{ telefone: string }>('equipe/descartar');
@@ -449,17 +487,29 @@ export interface ProblemaMassa {
   assunto: string;
   rotulo: string;
   nivel: 'possivel' | 'massa';
-  status: 'aberto' | 'resolvido';
+  status: 'aberto' | 'arquivado' | 'descartado';
   dsmm_chave: string | null;
   criado_em: string;
+  /** Quando e quem arquivou ou descartou. */
   resolvido_em: string | null;
   resolvido_por: string | null;
+  dono_id: string | null;
+  dono_nome: string | null;
+  observacao: string | null;
+  voltas: number;
+  voltou_em: string | null;
+  /** Do mesmo assunto, chegaram depois de arquivar e ainda não passaram do limite. */
+  depois: { demandas: number; empresas: number } | null;
   demandas: {
     id: string;
     titulo: string;
     status: StatusDemanda;
+    empresa_id: string | null;
     empresa_nome: string | null;
     dono_nome: string | null;
+    prioridade: PrioridadeDemanda;
+    resumo: string | null;
+    criado_em: string;
   }[];
 }
 export const useMassa = () =>
@@ -475,18 +525,52 @@ export const useAtualizarMassa = () =>
       ...m
     }: {
       id: string;
-      status?: 'resolvido';
+      status?: ProblemaMassa['status'];
+      observacao?: string | null;
       concluir_demandas?: boolean;
       dono_id?: string;
       dsmm_chave?: string | null;
     }) => api(`/suporte/massa/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(m) }),
   );
 
+// ---------- meu dia ----------
+
+export interface MeuDiaExtra {
+  conclui_hoje: number;
+  conclui_semana: number;
+  time_hoje: number;
+  novas_hoje: number;
+  mudou: (EventoDemanda & { demanda_id: string; titulo: string })[];
+  time: {
+    id: string;
+    nome: string;
+    foto: string | null;
+    em_andamento: number;
+    aguardando: number;
+    vencidas: number;
+  }[];
+  clientes: {
+    id: string;
+    nome: string;
+    score: number | null;
+    faixa: FaixaEmpresa;
+    demandas: number;
+    minhas: number;
+    sem_resposta: number;
+  }[];
+}
+export const useMeuDia = () =>
+  useQuery({
+    queryKey: ['suporte', 'meu-dia'],
+    queryFn: () => api<MeuDiaExtra>('/suporte/meu-dia'),
+    refetchInterval: 60_000,
+  });
+
 // ---------- avisos ----------
 
 export interface Aviso {
   id: number;
-  tipo: 'dsmm_concluida' | 'dsmm_encerrada' | 'dsmm_validacao' | 'massa' | 'massa_possivel';
+  tipo: 'dsmm_concluida' | 'dsmm_encerrada' | 'dsmm_validacao' | 'massa' | 'massa_possivel' | 'massa_voltou';
   titulo: string;
   texto: string | null;
   demanda_id: string | null;

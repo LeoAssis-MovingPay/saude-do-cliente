@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEmpresa, useLancamentosRecentes } from '../api/consultas';
 import { useAdmin } from '../api/conta';
 import type { UsuarioLista } from '../api/tipos';
@@ -8,7 +8,7 @@ import { Carregando, Falha } from '../componentes/Estado';
 import { BadgeFaixa, Tendencia } from '../componentes/Faixa';
 import { GraficoSaude } from '../componentes/GraficoSaude';
 import { PorQue } from '../componentes/PorQue';
-import { AvisoRegistradora, SecaoRegistradora } from '../componentes/SecaoRegistradora';
+import { AvisoRegistradora } from '../componentes/SecaoRegistradora';
 import { SecaoTpv } from '../componentes/SecaoTpv';
 import { FormEmpresa } from '../componentes/cadastro/FormEmpresa';
 import { FormUsuario } from '../componentes/cadastro/FormUsuario';
@@ -22,14 +22,14 @@ export function Empresa() {
   const { id = '' } = useParams();
   const [dias, setDias] = useState(84);
   const [params] = useSearchParams();
-  const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets' | 'notas' | 'registradora'>(
-    params.get('aba') === 'registradora' ? 'registradora' : 'usuarios',
-  );
+  const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets' | 'notas'>('usuarios');
   const [busca, setBusca] = useState('');
   const [editandoEmpresa, setEditandoEmpresa] = useState(false);
   const [usuarioAberto, setUsuarioAberto] = useState<UsuarioLista | 'novo' | null>(null);
   const navegar = useNavigate();
   const { data, isLoading, error } = useEmpresa(id, dias);
+  // link antigo, de quando as URs eram uma aba
+  if (params.get('aba') === 'registradora') return <Navigate to={`/empresas/${id}/registradora`} replace />;
   if (isLoading) return <Carregando />;
   if (error || !data) return <Falha erro={error} />;
 
@@ -111,7 +111,7 @@ export function Empresa() {
       )}
 
       {data.registradora?.situacao === 'critico' && (
-        <AvisoRegistradora empresa={empresa} r={data.registradora} aoVer={() => setAba('registradora')} />
+        <AvisoRegistradora empresaId={id} r={data.registradora} />
       )}
 
       <section className="grade" style={{ ['--min' as string]: '420px' }}>
@@ -153,16 +153,8 @@ export function Empresa() {
           <button type="button" role="tab" aria-selected={aba === 'notas'} onClick={() => setAba('notas')}>
             Notas e lançamentos
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={aba === 'registradora'}
-            onClick={() => setAba('registradora')}
-          >
-            Registradora
-          </button>
+          <Link to={`/empresas/${id}/registradora`}>URs e registradora →</Link>
         </div>
-        {aba === 'registradora' && <SecaoRegistradora r={data.registradora} />}
         {aba === 'notas' && <NotasDaEmpresa empresaId={id} admin={admin} />}
         {aba === 'tickets' && (
           <div style={{ padding: 16, background: 'var(--fundo)' }}>

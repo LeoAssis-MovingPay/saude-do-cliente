@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put } from '@nestjs/common';
 import {
   AndamentoRotina,
   ExcecaoUso,
@@ -77,6 +77,15 @@ export class UsoController {
   @Escopos('painel:read')
   registradora() {
     return this.service.registradoraDaCarteira();
+  }
+
+  /** Página de URs de uma empresa. */
+  @Get('painel/empresas/:id/registradora')
+  @Escopos('painel:read')
+  async ursDaEmpresa(@Param('id') id: string) {
+    const r = await this.service.paginaDeUrs(id);
+    if (!r) throw new NotFoundException({ erro: 'empresa_nao_encontrada' });
+    return r;
   }
 
   // ---------- Regras: só quem pode escrever no painel (admin) enxerga ----------

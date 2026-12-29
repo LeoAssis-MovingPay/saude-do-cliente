@@ -115,10 +115,10 @@ def credencial(envios_loja, aceitas):
     return "ok"
 
 
-def montar_registradora(refs, dias, envios, parcelas, lojas):
+def montar_registradora(refs, dias, envios, parcelas, lojas, paradas=None):
     """
     refs: {ref: {cliente, registradora, ultima}} · dias: lidos nesta rodada
-    envios: {dia: [{ref, categoria, n}]} · parcelas: {dia: {cliente: [parcelas, com_ur]}} ou None · lojas: {ref: [...]}
+    envios: {dia: [{ref, categoria, bandeira, n}]} · paradas: {ref: [{codigo, lojas, urs, maior, http}]} · parcelas: {dia: {cliente: [parcelas, com_ur]}} ou None · lojas: {ref: [...]}
     As parcelas são por cliente: entram só na primeira referência dele, para não contar em dobro.
     """
     itens, com_parcelas = [], set()
@@ -138,7 +138,15 @@ def montar_registradora(refs, dias, envios, parcelas, lojas):
                     m["desde"] = min(m["desde"], d)
             p = parcelas.get(d) if levar else None
             n, com = p.get(r["cliente"], [0, 0]) if p is not None else (None, None)
-            linhas.append({"dia": d, "parcelas": n, "parcelas_com_ur": com, "urs": urs, "aceitas": aceitas})
+            detalhe = defaultdict(int)
+            for e in doDia:
+                detalhe[(e["categoria"], e.get("bandeira") or "?")] += e["n"]
+            linhas.append(
+                {
+                    "dia": d, "parcelas": n, "parcelas_com_ur": com, "urs": urs, "aceitas": aceitas,
+                    "detalhe": [{"motivo": m, "bandeira": b, "urs": x} for (m, b), x in sorted(detalhe.items())],
+                }
+            )
         itens.append(
             {
                 "customer_id": r["cliente"],
@@ -147,6 +155,8 @@ def montar_registradora(refs, dias, envios, parcelas, lojas):
                 "ultima_ur": r.get("ultima"),
                 "dias": linhas,
                 "motivos": sorted(motivos.values(), key=lambda m: -m["urs"]),
+                "lojas": (paradas or {}).get(ref, []),
+                "referencia": ref,
             }
         )
     return itens
@@ -233,6 +243,16 @@ def _categoria():
     }
 
 
+# cada registradora guarda a bandeira e a loja num lugar do envio
+BANDEIRA = {"$ifNull": ["$payload.codigoArranjoPagamento", {"$ifNull": ["$payload.data.payment_arrangement", {"$first": "$payload.receivables.paymentScheme"}]}]}
+LOJA = {
+    "$ifNull": [
+        "$payload.documentoUsuarioFinalRecebedor",
+        {"$ifNull": ["$payload.data.commercial_establishment_document_number", {"$first": "$payload.receivables.originalAssetHolder"}]},
+    ]
+}
+
+
 class Mongo:
     def __init__(self):
         import warnings
@@ -254,22 +274,56 @@ class Mongo:
         r = self.db.Transmission.aggregate(
             [
                 {"$match": {"operationType": "Receivable", "createdAt": {"$gte": self.instante(dia), "$lt": self.instante(dia, 1)}}},
-                {"$project": {"customerReference": 1, "operationReference": 1, "registerName": 1, "status": 1, "lastReason": 1}},
+                {"$project": {"customerReference": 1, "operationReference": 1, "registerName": 1, "status": 1, "lastReason": 1, "arr": BANDEIRA}},
                 {
                     "$group": {
                         "_id": {"ref": "$customerReference", "ur": "$operationReference"},
+                        "arr": {"$last": "$arr"},
                         "reg": {"$last": "$registerName"},
                         "ok": {"$max": {"$cond": [{"$eq": ["$status", "success"]}, 1, 0]}},
                         "status": {"$last": "$status"},
                         "motivo": {"$last": "$lastReason"},
                     }
                 },
-                {"$group": {"_id": {"ref": "$_id.ref", "reg": "$reg", "cat": _categoria()}, "n": {"$sum": 1}}},
+                {"$group": {"_id": {"ref": "$_id.ref", "reg": "$reg", "arr": "$arr", "cat": _categoria()}, "n": {"$sum": 1}}},
             ],
             maxTimeMS=TEMPO_S * 1000,
             allowDiskUse=True,
         )
-        return [{"ref": x["_id"]["ref"], "reg": x["_id"].get("reg"), "categoria": x["_id"]["cat"], "n": x["n"]} for x in r if x["_id"].get("ref")]
+        return [
+            {"ref": x["_id"]["ref"], "reg": x["_id"].get("reg"), "bandeira": str(x["_id"].get("arr") or "?")[:12], "categoria": x["_id"]["cat"], "n": x["n"]}
+            for x in r
+            if x["_id"].get("ref")
+        ]
+
+    def paradas(self, hoje):
+        """Quantas lojas cada motivo atinge em 21 dias. O documento da loja só serve para contar: não sai do MongoDB."""
+        r = self.db.Transmission.aggregate(
+            [
+                {"$match": {"operationType": "Receivable", "status": {"$in": ["failed", "ignored"]}, "createdAt": {"$gte": self.instante(hoje, -DIAS_INICIAL)}}},
+                {"$project": {"customerReference": 1, "operationReference": 1, "status": 1, "motivo": "$lastReason", "http": "$response.status", "loja": LOJA, "ok": {"$literal": 0}}},
+                {
+                    "$group": {
+                        "_id": {"ref": "$customerReference", "loja": "$loja", "cat": _categoria(), "ur": "$operationReference"},
+                        "http": {"$last": "$http"},
+                    }
+                },
+                {"$group": {"_id": {"ref": "$_id.ref", "loja": "$_id.loja", "cat": "$_id.cat"}, "urs": {"$sum": 1}, "http": {"$addToSet": "$http"}}},
+                {
+                    "$group": {
+                        "_id": {"ref": "$_id.ref", "cat": "$_id.cat"},
+                        "lojas": {"$sum": 1}, "urs": {"$sum": "$urs"}, "maior": {"$max": "$urs"}, "http": {"$push": "$http"},
+                    }
+                },
+            ],
+            maxTimeMS=TEMPO_S * 1000,
+            allowDiskUse=True,
+        )
+        paradas = defaultdict(list)
+        for x in r:
+            http = sorted({h for lista in x["http"] for h in lista if isinstance(h, int)})[:20]
+            paradas[x["_id"].get("ref")].append({"codigo": x["_id"]["cat"], "lojas": x["lojas"], "urs": x["urs"], "maior": x["maior"], "http": http})
+        return dict(paradas)
 
     def lojas(self, hoje):
         """Cadastro de lojas nos últimos 14 dias: é onde a credencial recusada aparece primeiro."""
@@ -466,7 +520,7 @@ def ler_tpv(est, meses, hoje, my, salvar, avisar, andamento):
 def ler_registradora(est, meses, hoje, my, mg, salvar, avisar, andamento, problemas):
     """URs e envios (MongoDB) e parcelas (MySQL). Devolve (itens da registradora, URs por mês e cliente)."""
     refs, parc = est.setdefault("refs", {}), est.setdefault("parcelas", {})  # parcelas: {dia: {"em", "n": {cliente: [parcelas, com_ur]}}}
-    n = DIAS_ROTINA if est.get("registradora_lida") else DIAS_INICIAL
+    n = DIAS_ROTINA if est.get("registradora_lida") and est.get("detalhe_lido") else DIAS_INICIAL
     dias = [(hoje - timedelta(days=i)).isoformat() for i in range(n, 0, -1)]
     avisar(f"registradora: {len(dias)} dia(s)")
     envios = {}
@@ -515,7 +569,12 @@ def ler_registradora(est, meses, hoje, my, mg, salvar, avisar, andamento, proble
         for d in [d for d in parc if d < (hoje - timedelta(days=DIAS_INICIAL + 7)).isoformat()]:
             del parc[d]
         parcelas = {d: parc[d]["n"] for d in dias if d in parc} or None
-    return montar_registradora(conhecidas, dias, envios, parcelas, mg.lojas(hoje.isoformat())), {m: dict(v) for m, v in urs.items()}
+    try:
+        paradas = mg.paradas(hoje.isoformat())
+    except Exception as e:  # é um detalhe da tela: sem ele, o resto continua valendo
+        avisar(f"lojas com envio parado: {curto(e)}")
+        paradas = {}
+    return montar_registradora(conhecidas, dias, envios, parcelas, mg.lojas(hoje.isoformat()), paradas), {m: dict(v) for m, v in urs.items()}
 
 
 def mandar(caminho, itens, **mais):
@@ -535,7 +594,7 @@ def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr), partes=("tp
     if zerar and "tpv" in partes:
         est.pop("vendas", None)
     if zerar and "registradora" in partes:
-        for k in ("parcelas", "registradora_lida"):
+        for k in ("parcelas", "registradora_lida", "detalhe_lido"):
             est.pop(k, None)
         for r in est.get("refs", {}).values():  # quem é cada cliente não muda: só as contagens são refeitas
             r.pop("urs", None)
@@ -606,7 +665,7 @@ def rodar(simular=False, avisar=lambda m: print(m, file=sys.stderr), partes=("tp
             else:
                 fora |= mandar("/ingest/uso", itens_de_uso({}, urs), fonte="grok-servidor")
                 fora |= set(painel("/ingest/registradora", {"itens": itens}).get("nao_encontrados", []))
-                est["registradora_lida"] = hoje.isoformat()
+                est["registradora_lida"] = est["detalhe_lido"] = hoje.isoformat()
                 salvar()
             situacao["mongodb"]["leu_dados"] = True
             resumo.append("registradora: " + frase)

@@ -1,4 +1,4 @@
-import { INTERVALOS_ROTINA, type RegrasSuporte } from '@saude/contracts';
+import { DIAS_PARADA, INTERVALOS_ENCERRAR_H, INTERVALOS_ROTINA, type RegrasSuporte } from '@saude/contracts';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAdmin } from '../../api/conta';
@@ -6,6 +6,7 @@ import {
   type TelaRegras,
   idade,
   useDescartarCandidato,
+  useEncerrarAgora,
   useIncluirNaEquipe,
   useRegras,
   useRodarAgora,
@@ -55,6 +56,7 @@ const TOPICOS = [
   { id: 'equipe', nome: 'Quem é do time' },
   { id: 'demanda', nome: 'O que vira demanda' },
   { id: 'rotina', nome: 'Quando a rotina roda' },
+  { id: 'encerramento', nome: 'Encerramento' },
   { id: 'massa', nome: 'Problema em massa' },
   { id: 'links', nome: 'Link das conversas' },
 ] as const;
@@ -65,6 +67,8 @@ function Conteudo({ d, admin }: { d: TelaRegras; admin: boolean }) {
   const [params, setParams] = useSearchParams();
   const topico: Topico = TOPICOS.find((t) => t.id === params.get('topico'))?.id ?? 'equipe';
   const [mudados, setMudados] = useState<Topico[]>([]);
+  const rodar = useRodarAgora();
+  const encerrar = useEncerrarAgora();
   return (
     <div className="regras-pagina">
       <div className="cartao regras-topicos" role="group" aria-label="Tópicos">
@@ -81,7 +85,12 @@ function Conteudo({ d, admin }: { d: TelaRegras; admin: boolean }) {
         ))}
       </div>
       <div className="regras-conteudo">
-        {topico === 'rotina' && <Rodada d={d} />}
+        {topico === 'rotina' && (
+          <Rodada ultima={d.ultima_rodada} pedida={d.rodada_pedida} rodar={rodar} espera={5} />
+        )}
+        {topico === 'encerramento' && (
+          <Rodada ultima={d.ultima_revisao} pedida={d.revisao_pedida} rodar={encerrar} espera={15} />
+        )}
         {topico === 'equipe' && <Equipe d={d} admin={admin} />}
         <Formulario d={d} admin={admin} topico={topico} aoMudar={setMudados} />
       </div>
@@ -89,17 +98,25 @@ function Conteudo({ d, admin }: { d: TelaRegras; admin: boolean }) {
   );
 }
 
-function Rodada({ d }: { d: TelaRegras }) {
-  const rodar = useRodarAgora();
+function Rodada({
+  ultima,
+  pedida,
+  rodar,
+  espera,
+}: {
+  ultima: string | null;
+  pedida: boolean;
+  rodar: ReturnType<typeof useRodarAgora>;
+  /** De quantos em quantos minutos o servidor pergunta se tem pedido. */
+  espera: number;
+}) {
   return (
     <section className="cartao linha entre" style={{ gap: 12 }}>
       <div>
-        <strong>
-          {d.ultima_rodada ? `Última rodada há ${idade(d.ultima_rodada)}` : 'A rotina ainda não rodou'}
-        </strong>
+        <strong>{ultima ? `Última rodada há ${idade(ultima)}` : 'A rotina ainda não rodou'}</strong>
         <p className="suave" style={{ margin: '2px 0 0', fontSize: 13 }} role="status">
-          {d.rodada_pedida
-            ? 'Rodada pedida: começa em até 5 minutos.'
+          {pedida
+            ? `Rodada pedida: começa em até ${espera} minutos.`
             : '"Rodar agora" vale mesmo com a rotina pausada ou fora do horário.'}
         </p>
         {rodar.error && <p className="erro">{mensagemErro(rodar.error)}</p>}
@@ -107,7 +124,7 @@ function Rodada({ d }: { d: TelaRegras }) {
       <button
         type="button"
         className="botao"
-        disabled={d.rodada_pedida || rodar.isPending}
+        disabled={pedida || rodar.isPending}
         onClick={() => rodar.mutate()}
       >
         Rodar agora
@@ -271,6 +288,16 @@ const TEXTOS = [
   ['prioridades', 'Como escolher a prioridade', 'Ex.: tudo que envolve repasse é crítica.'],
 ] as const;
 
+const ENCERRAR_DEMANDAS = [
+  ['sugerir', 'Só sugerir', 'Aparece "Parece resolvida" no card e uma pessoa conclui.'],
+  [
+    'sem_dono',
+    'Concluir as que não têm dono',
+    'As que têm dono só recebem a sugestão: quem decide é a pessoa.',
+  ],
+  ['todas', 'Concluir todas', 'Inclusive as que têm dono. O motivo fica na linha do tempo.'],
+] as const;
+
 const NUMERO_RUIM = (v: number, min: number, max: number) => !Number.isInteger(v) || v < min || v > max;
 
 function Formulario({
@@ -290,6 +317,8 @@ function Formulario({
   const rotina = (x: Partial<RegrasSuporte['rotina']>) =>
     setR((a) => ({ ...a, rotina: { ...a.rotina, ...x } }));
   const massa = (x: Partial<RegrasSuporte['massa']>) => setR((a) => ({ ...a, massa: { ...a.massa, ...x } }));
+  const encerramento = (x: Partial<RegrasSuporte['encerramento']>) =>
+    setR((a) => ({ ...a, encerramento: { ...a.encerramento, ...x } }));
   const links = (x: Partial<RegrasSuporte['links']>) => setR((a) => ({ ...a, links: { ...a.links, ...x } }));
   const horarioRuim = r.rotina.inicio_h >= r.rotina.fim_h;
   // o campo com problema pode estar em outro tópico: a frase diz qual
@@ -302,7 +331,7 @@ function Formulario({
         : NUMERO_RUIM(r.massa.demandas, 2, 500) || NUMERO_RUIM(r.massa.empresas, 2, 100)
           ? 'Problema em massa: use de 2 a 500 demandas e de 2 a 100 empresas.'
           : null;
-  const secoes = (['demanda', 'rotina', 'massa', 'links'] as const)
+  const secoes = (['demanda', 'rotina', 'encerramento', 'massa', 'links'] as const)
     .filter((k) => JSON.stringify(r[k]) !== JSON.stringify(d.regras[k]))
     .join();
   useEffect(() => aoMudar(secoes ? (secoes.split(',') as Topico[]) : []), [secoes, aoMudar]);
@@ -435,6 +464,79 @@ function Formulario({
                 </button>
               );
             })}
+          </div>
+        </section>
+
+        <section className="cartao regras-secao" hidden={topico !== 'encerramento'}>
+          <div>
+            <h2>Encerrar o que já acabou</h2>
+            <p className="suave">
+              Uma rotina separada relê o que está parado. Usa o mesmo horário e dias de "Quando a rotina
+              roda".
+            </p>
+          </div>
+          <Marcar
+            titulo="Encerramento ligado"
+            marcado={r.encerramento.ativa}
+            aoMudar={(ativa) => encerramento({ ativa })}
+          >
+            Tira de Sem resposta quem já foi respondido ou só agradeceu. Se o cliente escrever de novo, volta.
+          </Marcar>
+          <Marcar
+            titulo="Usar o Grok nos casos que não são óbvios"
+            marcado={r.encerramento.ia}
+            aoMudar={(ia) => encerramento({ ia })}
+          >
+            Necessário para as demandas. Desligado, só encerra conversas com resposta ou agradecimento claros.
+          </Marcar>
+          <label className="regras-numero">
+            Roda a cada
+            <select
+              className="campo"
+              value={r.encerramento.intervalo_h}
+              onChange={(e) => encerramento({ intervalo_h: Number(e.target.value) })}
+            >
+              {INTERVALOS_ENCERRAR_H.map((h) => (
+                <option key={h} value={h}>
+                  {h} h
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="regras-numero">
+            Sem resposta parada há
+            <select
+              className="campo"
+              value={r.encerramento.dias_parada}
+              onChange={(e) => encerramento({ dias_parada: Number(e.target.value) })}
+            >
+              {DIAS_PARADA.map((n) => (
+                <option key={n} value={n}>
+                  {n ? `${n} dias ou mais: encerrar` : 'qualquer tempo: não encerrar'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div
+            role="radiogroup"
+            aria-label="Demanda que parece resolvida"
+            style={{ display: 'grid', gap: 10 }}
+          >
+            <h3>Demanda que parece resolvida</h3>
+            {ENCERRAR_DEMANDAS.map(([id, nome, nota]) => (
+              <label key={id} className="regras-marcar">
+                <input
+                  type="radio"
+                  name="encerrar_demandas"
+                  checked={r.encerramento.demandas === id}
+                  onChange={() => encerramento({ demandas: id })}
+                />
+                <span>
+                  <strong>{nome}</strong>
+                  <span className="suave">{nota}</span>
+                </span>
+              </label>
+            ))}
           </div>
         </section>
 

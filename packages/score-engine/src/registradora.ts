@@ -51,14 +51,19 @@ export function diasUteisAntes(hoje: string, n: number): string {
   return d;
 }
 
+/** Os dias que contam na nota: a carência fica de fora porque a UR ainda pode estar a caminho. */
+export const janelaRegistradora = (hoje: string, carenciaDiasUteis: number) => ({
+  inicio: somarDias(hoje, -JANELA_DIAS),
+  limite: diasUteisAntes(hoje, carenciaDiasUteis),
+});
+
 export function avaliarRegistradora(
   d: DadosRegistradora,
   hoje: string,
   c: ConfigRegistradora,
   faixas: { atencao: number; saudavel: number },
 ): ResultadoRegistradora {
-  const limite = diasUteisAntes(hoje, c.carenciaDiasUteis);
-  const inicio = somarDias(hoje, -JANELA_DIAS);
+  const { inicio, limite } = janelaRegistradora(hoje, c.carenciaDiasUteis);
   const dias = d.dias
     .filter((x) => x.dia <= limite && x.dia >= inicio)
     .sort((a, b) => b.dia.localeCompare(a.dia));

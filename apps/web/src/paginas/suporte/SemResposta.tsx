@@ -1,9 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  type ConversaEncerrada,
   type ConversaSemResposta,
   idade,
   useConversaViraDemanda,
   useDispensarConversa,
+  useReabrirConversa,
   useSemResposta,
 } from '../../api/suporte';
 import { Carregando, Falha } from '../../componentes/Estado';
@@ -63,9 +65,59 @@ export function SemResposta() {
               </section>
             )
           )}
+          {!!q.data.encerradas.length && <Encerradas itens={q.data.encerradas} />}
         </>
       )}
     </>
+  );
+}
+
+const ROTULO_MOTIVO = {
+  respondida: 'Respondida',
+  agradecimento: 'Não pedia nada',
+  antiga: 'Muito antiga',
+  apagada: 'Apagada',
+};
+
+/** O que a rotina tirou da lista, com o porquê. Errou? Volta com um clique, e ela não tira de novo. */
+function Encerradas({ itens }: { itens: ConversaEncerrada[] }) {
+  const reabrir = useReabrirConversa();
+  return (
+    <details className="cartao encerradas">
+      <summary>Encerradas pela rotina nos últimos 7 dias ({itens.length})</summary>
+      <div className="lista-simples">
+        {reabrir.error && <p className="erro">{mensagemErro(reabrir.error)}</p>}
+        {itens.map((c) => (
+          <article key={c.conversa_ref} className="linha-simples">
+            <div className="linha-simples-texto">
+              <div className="linha" style={{ gap: 8 }}>
+                <span className="etiqueta tom-g">{ROTULO_MOTIVO[c.encerrada_motivo]}</span>
+                <strong>{c.empresa_nome ?? c.nome ?? 'Conversa sem nome'}</strong>
+                <span className="suave">há {idade(c.encerrada_em)}</span>
+              </div>
+              <p>{c.encerrada_texto}</p>
+              {c.trecho && (
+                <p className="suave">
+                  Esperava desde: {c.autor ? `${c.autor}: ` : ''}
+                  {c.trecho}
+                </p>
+              )}
+            </div>
+            <div className="linha linha-simples-acoes">
+              {c.link && c.encerrada_motivo !== 'apagada' && <BotaoConversa link={c.link} />}
+              <button
+                type="button"
+                className="botao botao-pequeno"
+                disabled={reabrir.isPending}
+                onClick={() => reabrir.mutate(c.conversa_ref)}
+              >
+                Voltar para a lista
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </details>
   );
 }
 

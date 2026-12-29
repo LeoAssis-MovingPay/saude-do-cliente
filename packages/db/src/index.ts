@@ -17,6 +17,7 @@ export * as lancamentos from './repositorios/lancamentos';
 export * as tpv from './repositorios/tpv';
 export * as rotinas from './repositorios/rotinas';
 export * as uso from './repositorios/uso';
+export * as usuario from './repositorios/usuario';
 export * as contas from './repositorios/contas';
 export * as logs from './repositorios/logs';
 export * as suporte from './repositorios/suporte';

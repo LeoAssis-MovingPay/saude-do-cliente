@@ -35,12 +35,29 @@ export const DiaRegistradora = z.object({
   /** URs novas enviadas no dia e quantas a registradora aceitou. */
   urs: inteiro,
   aceitas: inteiro,
+  /** As mesmas URs por motivo ('aceita' ou o que parou) e bandeira. Sem isso, o dia fica só com os totais. */
+  detalhe: z
+    .array(z.object({ motivo: z.string().max(40), bandeira: z.string().max(12), urs: inteiro }))
+    .max(400)
+    .optional(),
 });
 export const MotivoRegistradora = z.object({
   codigo: z.string().max(40),
   urs: inteiro,
   desde: Dia,
 });
+
+/** Lojas com envio recusado, por motivo. Só contagem: nenhum documento de lojista sai do MongoDB. */
+export const LojasRegistradora = z.object({
+  codigo: z.string().max(40),
+  lojas: inteiro,
+  urs: inteiro,
+  /** URs da loja mais atingida: mostra se é uma loja só ou o cliente inteiro. */
+  maior: inteiro,
+  /** Códigos HTTP que a registradora devolveu. */
+  http: z.array(z.number().int()).max(20).default([]),
+});
+export type LojasRegistradora = z.infer<typeof LojasRegistradora>;
 
 /** Retrato da registradora de cada empresa (uma linha por registradora). Substitui os dias que vierem. */
 export const LoteRegistradora = z.object({
@@ -54,6 +71,9 @@ export const LoteRegistradora = z.object({
           ultima_ur: z.string().datetime({ offset: true }).nullable().default(null),
           dias: z.array(DiaRegistradora).max(60),
           motivos: z.array(MotivoRegistradora).max(20).default([]),
+          lojas: z.array(LojasRegistradora).max(20).default([]),
+          /** customerReference do cliente na registradora: serve para achar as URs no banco. */
+          referencia: z.string().trim().max(80).nullish(),
         })
         .refine((i) => i.customer_id || i.empresa_id, 'informe customer_id ou empresa_id'),
     )

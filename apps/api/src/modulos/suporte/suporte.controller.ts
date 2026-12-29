@@ -27,6 +27,7 @@ import {
   NovoImpedimento,
   NovoMembroEquipe,
   RegrasSuporte,
+  RevisaoPronta,
   StatusDemanda,
   TelefoneEquipe,
   VinculoImpedimento,
@@ -169,6 +170,42 @@ export class SuporteController {
     return this.service.conversaViraDemanda(ref, quem);
   }
 
+  @Post('sem-resposta/:ref/reabrir')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  reabrir(@Param('ref') ref: string) {
+    return this.service.reabrirConversa(ref);
+  }
+
+  // ---------- Encerramento ----------
+  @Post('demandas/:id/manter')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  manter(@Param('id') id: string, @ChamadorAtual() quem: Chamador) {
+    return this.service.manterDemanda(id, quem);
+  }
+
+  @Post('regras/encerrar')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  encerrarAgora(@ChamadorAtual() quem: Chamador) {
+    return this.service.encerrarAgora(quem);
+  }
+
+  /** Só a rotina `encerrar` do grok-servidor usa. */
+  @Get('revisao')
+  @Escopos('suporte:write')
+  revisao() {
+    return this.service.entradaDaRevisao();
+  }
+
+  @Post('revisao')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  gravarRevisao(@Body(new ZodPipe(RevisaoPronta)) r: RevisaoPronta, @ChamadorAtual() quem: Chamador) {
+    return this.service.gravarRevisao(r, quem);
+  }
+
   // ---------- Rotinas (luzes do rodapé e da tela de Logs do Suporte) ----------
   @Get('rotinas')
   @Escopos('painel:read')
@@ -234,7 +271,31 @@ export class SuporteController {
     return { ok: true, conversas: f.conversas.length };
   }
 
+  // ---------- Meu dia ----------
+  @Get('meu-dia')
+  @Escopos('painel:read')
+  meuDia(@ChamadorAtual() quem: Chamador) {
+    return suporte.meuDia(this.db, { id: quem.conta?.id ?? '_ninguem', nome: quem.nome });
+  }
+
   // ---------- Problema em massa ----------
+  @Get('massa/:id/dsmm')
+  @Escopos('painel:read')
+  rascunhoMassa(@Param('id') id: string) {
+    return this.service.rascunhoDsmmMassa(id);
+  }
+
+  @Post('massa/:id/dsmm')
+  @HttpCode(200)
+  @Escopos('suporte:write')
+  abrirDsmmMassa(
+    @Param('id') id: string,
+    @Body(new ZodPipe(NovaDsmm)) d: NovaDsmm,
+    @ChamadorAtual() quem: Chamador,
+  ) {
+    return this.service.abrirDsmmMassa(id, d, quem);
+  }
+
   @Get('massa')
   @Escopos('painel:read')
   massa() {

@@ -67,10 +67,50 @@ Testes: `python3 -m unittest infra/grok-servidor/test_demandas.py`
 
 ---
 
+# Rotina `encerrar` do grok-servidor
+
+Relê o que está parado em **Sem resposta** e nas demandas do WhatsApp e encerra o que já acabou. Separada da `demandas`:
+outro script, estado e log (`grok.encerrar`). O óbvio sai sem IA; o resto vai ao Grok em lotes de 10, até 60 conversas por
+rodada, e só volta a ele quando chega mensagem nova. Intervalo e o que fazer com demandas: Suporte > Regras > Encerramento.
+
+Só instale depois que o painel estiver com a migração `0023`.
+
+## Instalar (como root)
+
+```bash
+cd /home/administrador/docker/saude-do-cliente/infra/grok-servidor
+install -m 755 -o root -g grokbot run-encerrar.sh encerrar.py demandas.py mascarar.py /opt/grok-servidor/scripts/
+install -m 640 -o root -g grokbot encerrar.md /opt/grok-servidor/prompts/
+```
+
+Libere no `agente/AGENTS.md`: `saida/encerrar.json (só na rotina encerrar)`. Usa o mesmo `.env` da `demandas`.
+
+## Testar e agendar
+
+```bash
+sudo -u grokbot /opt/grok-servidor/scripts/run-encerrar.sh --simular          # mostra o que sairia; não muda nada
+sudo -u grokbot /opt/grok-servidor/scripts/run-encerrar.sh --agora --sem-ia   # só o óbvio
+sudo -u grokbot /opt/grok-servidor/scripts/run-encerrar.sh --agora            # tudo
+```
+
+No `/opt/grok-servidor/crontab.txt` (o script pergunta ao painel se é hora):
+
+```
+*/15 * * * *  /opt/grok-servidor/scripts/run-encerrar.sh >/dev/null 2>&1
+```
+
+Opcionais no `.env`: `GROK_MAX_TURNOS_ENCERRAR=8`, `GROK_TIMEOUT_ENCERRAR_S=420`.
+
+---
+
 # Rotina `uso` do grok-servidor
 
 Lê transações e parcelas (MySQL, réplica) e URs (MongoDB `registradora`) e manda ao painel só contagens por cliente e
 dia. Não usa IA e não grava nada nos bancos. Roda uma vez por dia, antes do recálculo das 08:00.
+
+Da registradora também vão, só em contagem: URs por bandeira e motivo em cada dia, e quantas lojas cada motivo atinge. O
+documento da loja é usado para contar dentro do MongoDB e não sai de lá. A página de URs da empresa dá a consulta pronta
+para ver quais são. Na primeira rodada depois desta versão, a rotina relê 21 dias de envios.
 
 ## O que precisa existir
 

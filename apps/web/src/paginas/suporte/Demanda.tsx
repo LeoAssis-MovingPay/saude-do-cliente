@@ -25,6 +25,7 @@ import {
   Campo,
   Idade,
   ModalNovoImpedimento,
+  PareceResolvida,
   SeletorDono,
   SeletorEmpresa,
   SeletorPrioridade,
@@ -134,6 +135,16 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
         )}
         {atualizar.error && <p className="erro">{mensagemErro(atualizar.error)}</p>}
       </header>
+
+      {d.encerrar && !fechada && (
+        <PareceResolvida id={d.id} motivo={d.encerrar.motivo}>
+          {d.encerrar.trechos.map((t) => (
+            <p key={t.quando + t.texto} className="suave" style={{ margin: '6px 0 0' }}>
+              {quando(t.quando)} · {t.autor ?? (t.lado === 'suporte' ? 'Suporte' : 'Cliente')}: {t.texto}
+            </p>
+          ))}
+        </PareceResolvida>
+      )}
 
       <div className="detalhe-demanda">
         <div className="detalhe-lateral">
@@ -271,7 +282,7 @@ function Conteudo({ d }: { d: DemandaDetalhe }) {
         </aside>
       </div>
 
-      {dsmm && <ModalDsmm demandaId={d.id} aoFechar={() => setDsmm(false)} />}
+      {dsmm && <ModalDsmm alvo={{ tipo: 'demandas', id: d.id }} aoFechar={() => setDsmm(false)} />}
       {bloqueio && <ModalNovoImpedimento demandaId={d.id} aoFechar={() => setBloqueio(false)} />}
     </>
   );

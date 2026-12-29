@@ -50,3 +50,6 @@ export type Escopo =
   | 'suporte:write'
   /** Gerência de contas do painel (só admin). */
   | 'contas:admin';
+export * from './encerramento';
+export * from './pessoas';
+export * from './registradora-demanda';

@@ -34,7 +34,7 @@ export type PainelLogs = z.infer<typeof PainelLogs>;
  * Origens das rotinas do modo Suporte ("grok.demandas" vale também para "grok.demandas.x").
  * Todo o resto aparece nos logs da Saúde.
  */
-export const ORIGENS_SUPORTE = ['grok.demandas', 'grok.suporte', 'suporte'] as const;
+export const ORIGENS_SUPORTE = ['grok.demandas', 'grok.encerrar', 'grok.suporte', 'suporte'] as const;
 export function painelDaOrigem(origem: string): PainelLogs {
   const o = origem.trim().toLowerCase();
   return ORIGENS_SUPORTE.some((p) => o === p || o.startsWith(`${p}.`)) ? 'suporte' : 'saude';

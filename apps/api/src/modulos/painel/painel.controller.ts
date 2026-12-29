@@ -11,7 +11,16 @@ import {
   Query,
 } from '@nestjs/common';
 import { type JobRecalcularSaude, NovaNota, NovoAtrito } from '@saude/contracts';
-import { type Banco, inicio, painel, saude, sugestoes, tickets } from '@saude/db';
+import {
+  type Banco,
+  inicio,
+  lancamentos,
+  painel,
+  usuario as repoUsuario,
+  saude,
+  sugestoes,
+  tickets,
+} from '@saude/db';
 import { diaLocal, somarMeses, ultimoMesFechado } from '@saude/score-engine';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
@@ -325,11 +334,31 @@ export class PainelController {
     const usuario = await painel.obterUsuario(this.db, id);
     if (!usuario) throw new NotFoundException({ erro: 'usuario_nao_encontrado' });
     const desde = new Date(Date.now() - p.dias * 86_400_000);
-    const [atual, historico] = await Promise.all([
-      saude.lerSaudeAtual(this.db, 'usuario', [id]),
-      saude.historicoDiario(this.db, 'usuario', id, desde),
-    ]);
-    return { usuario, saude: atual.get(id) ?? null, historico };
+    const [atual, historico, indicadores, contatos, demandas, tickets, atritos, atendimentos, anotacoes] =
+      await Promise.all([
+        saude.lerSaudeAtual(this.db, 'usuario', [id]),
+        saude.historicoDiario(this.db, 'usuario', id, desde),
+        repoUsuario.indicadores(this.db, id, usuario.empresa_id),
+        repoUsuario.contatos(this.db, id, usuario.empresa_id),
+        repoUsuario.demandas(this.db, usuario),
+        repoUsuario.tickets(this.db, id),
+        repoUsuario.atritos(this.db, id),
+        repoUsuario.atendimentos(this.db, id),
+        lancamentos.listarRecentes(this.db, { usuario_id: id, limite: 50 }),
+      ]);
+    return {
+      usuario,
+      saude: atual.get(id) ?? null,
+      historico,
+      indicadores,
+      ...contatos,
+      demandas,
+      tickets,
+      atritos,
+      atendimentos,
+      // atrito já tem a própria aba
+      anotacoes: anotacoes.filter((a) => a.tipo !== 'atrito'),
+    };
   }
 
   /** Mesmo que POST /lancamentos/atritos (mantido para quem já chama aqui). */

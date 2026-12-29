@@ -27,6 +27,10 @@ export interface FiltroDemandas {
   dias_fechadas: number;
 }
 
+/** Só conta como "em massa" enquanto o problema está aberto. */
+const problemaAberto = sql<string | null>`(select p.id from problemas_massa p
+  where p.id = d.problema_id and p.status = 'aberto')`;
+
 export async function listarDemandas(db: Banco, f: FiltroDemandas) {
   return (
     db
@@ -41,12 +45,13 @@ export async function listarDemandas(db: Banco, f: FiltroDemandas) {
         'd.titulo',
         'd.assunto',
         'd.assunto_rotulo',
-        'd.problema_id',
+        problemaAberto.as('problema_id'),
         'd.dsmm_chave',
         'd.dsmm_status',
         'd.dsmm_fase',
         's.faixa as empresa_faixa',
         sql<string | null>`d.contexto->>'resumo'`.as('resumo'),
+        sql<string | null>`d.contexto->>'proximo_passo'`.as('proximo_passo'),
         'd.origem',
         'd.origem_link',
         'd.status',
@@ -63,6 +68,7 @@ export async function listarDemandas(db: Banco, f: FiltroDemandas) {
         'd.status_desde',
         'd.concluida_em',
         bloqueada.as('bloqueada'),
+        sql<string | null>`d.encerrar->>'motivo'`.as('encerrar_motivo'),
       ])
       .$if(!!f.status?.length, (q) => q.where('d.status', 'in', f.status as StatusDemanda[]))
       .$if(!f.status?.length, (q) =>
@@ -501,10 +507,26 @@ export interface ConversaSemResposta {
   demanda_id: string | null;
 }
 
-export async function semResposta(
-  db: Banco,
-): Promise<{ atualizado_em: Date | null; conversas: ConversaSemResposta[] }> {
-  const [conversas, rotina] = await Promise.all([
+export interface ConversaEncerrada {
+  conversa_ref: string;
+  nome: string | null;
+  empresa_nome: string | null;
+  link: string | null;
+  autor: string | null;
+  trecho: string | null;
+  encerrada_em: Date | null;
+  encerrada_motivo: string | null;
+  encerrada_texto: string | null;
+}
+/** Quem tirou de Sem resposta, quando não foi uma pessoa. */
+const ROTINA = 'rotina';
+
+export async function semResposta(db: Banco): Promise<{
+  atualizado_em: Date | null;
+  conversas: ConversaSemResposta[];
+  encerradas: ConversaEncerrada[];
+}> {
+  const [conversas, rotina, encerradas] = await Promise.all([
     db
       .selectFrom('conversas_espera')
       .leftJoin('empresas as e', 'e.id', 'conversas_espera.empresa_id')
@@ -531,8 +553,29 @@ export async function semResposta(
       .limit(300)
       .execute(),
     db.selectFrom('suporte_rotina').select('ultima_foto').executeTakeFirst(),
+    db
+      .selectFrom('conversas_espera')
+      .leftJoin('empresas as e', 'e.id', 'conversas_espera.empresa_id')
+      .select([
+        'conversa_ref',
+        'conversas_espera.nome',
+        'e.nome as empresa_nome',
+        'link',
+        'autor',
+        'trecho',
+        'encerrada_em',
+        'encerrada_motivo',
+        'encerrada_texto',
+      ])
+      .where('dispensada_por', '=', ROTINA)
+      .whereRef('dispensada_msg', '=', 'ultima_msg_ref')
+      .where('esperando_desde', 'is not', null)
+      .where('encerrada_em', '>', sql<Date>`now() - interval '7 days'`)
+      .orderBy('encerrada_em', 'desc')
+      .limit(200)
+      .execute(),
   ]);
-  return { atualizado_em: rotina?.ultima_foto ?? null, conversas };
+  return { atualizado_em: rotina?.ultima_foto ?? null, conversas, encerradas };
 }
 
 export async function gravarFoto(
@@ -581,6 +624,94 @@ export async function dispensarConversa(db: Banco, ref: string, por: string) {
     .where('conversa_ref', '=', ref)
     .executeTakeFirst();
   return Number(r.numUpdatedRows) > 0;
+}
+
+// ---------------- Encerramento ----------------
+
+/** Tudo que está parado e pode já ter acabado. A que espera DSMM fica de fora: quem fecha é o Jira. */
+export async function entradaDaRevisao(db: Banco) {
+  const [equipe, conversas, demandas] = await Promise.all([
+    db.selectFrom('equipe_interna').select('telefone').execute(),
+    db
+      .selectFrom('conversas_espera')
+      .select(['conversa_ref', 'nome', 'ultima_msg_ref', 'esperando_desde'])
+      .where(esperando)
+      .where(sql<boolean>`reaberta_msg is distinct from ultima_msg_ref`)
+      .orderBy('esperando_desde', 'asc')
+      .limit(500)
+      .execute(),
+    db
+      .selectFrom('demandas as d')
+      .leftJoin('conversas_espera as c', 'c.conversa_ref', 'd.conversa_ref')
+      .select([
+        'd.id',
+        'd.conversa_ref',
+        'c.nome',
+        'd.titulo',
+        'd.status',
+        'd.criado_em',
+        sql<string | null>`d.contexto->>'resumo'`.as('resumo'),
+        sql<string | null>`d.contexto->>'proximo_passo'`.as('proximo_passo'),
+        sql<{ quando: string }[] | null>`d.contexto->'trechos'`.as('trechos'),
+      ])
+      .where('d.conversa_ref', 'is not', null)
+      .where('d.dsmm_chave', 'is', null)
+      .where('d.status', 'in', ['triagem', 'sem_dono', 'em_andamento', 'aguardando_cliente'])
+      .orderBy('d.criado_em', 'asc')
+      .limit(500)
+      .execute(),
+  ]);
+  return { equipe_telefones: equipe.map((e) => e.telefone), conversas, demandas };
+}
+
+/** Só encerra se não chegou mensagem nova depois da que a rotina leu. Devolve quantas saíram da lista. */
+export async function encerrarConversas(
+  db: Banco,
+  itens: {
+    conversa_ref: string;
+    ultima_msg_ref: string | null;
+    ultima_em: string | null;
+    motivo: string;
+    texto: string;
+  }[],
+) {
+  let n = 0;
+  for (const i of itens) {
+    const r = await db
+      .updateTable('conversas_espera')
+      .set({
+        ...(i.ultima_msg_ref ? { ultima_msg_ref: i.ultima_msg_ref } : {}),
+        ...(i.ultima_em ? { ultima_em: new Date(i.ultima_em) } : {}),
+        dispensada_msg: i.ultima_msg_ref ?? sql`ultima_msg_ref`,
+        dispensada_por: ROTINA,
+        encerrada_em: new Date(),
+        encerrada_motivo: i.motivo,
+        encerrada_texto: i.texto,
+      })
+      .where('conversa_ref', '=', i.conversa_ref)
+      .where(esperando)
+      .where(sql<boolean>`reaberta_msg is distinct from ultima_msg_ref`)
+      .$if(!!i.ultima_em, (q) => q.where('ultima_em', '<=', new Date(i.ultima_em as string)))
+      .executeTakeFirst();
+    n += Number(r.numUpdatedRows);
+  }
+  return n;
+}
+
+export async function reabrirConversa(db: Banco, ref: string) {
+  const r = await db
+    .updateTable('conversas_espera')
+    .set({ dispensada_msg: null, dispensada_por: null, reaberta_msg: sql`ultima_msg_ref` })
+    .where('conversa_ref', '=', ref)
+    .executeTakeFirst();
+  return Number(r.numUpdatedRows) > 0;
+}
+
+export async function marcarRevisao(db: Banco) {
+  await db.updateTable('suporte_rotina').set({ revisao_em: new Date() }).execute();
+}
+export async function pedirRevisao(db: Banco) {
+  await db.updateTable('suporte_rotina').set({ revisao_pedido_em: new Date() }).execute();
 }
 
 /** O que a rotina do grok-servidor precisa saber antes de ler as conversas. */
@@ -643,6 +774,21 @@ export async function massaAberta(db: Banco, assunto: string) {
     .executeTakeFirst();
 }
 
+/** O que já aconteceu com o assunto: descartado não conta mais; arquivado reabre se voltar. */
+export async function massaFechada(db: Banco, assunto: string) {
+  const r = await db
+    .selectFrom('problemas_massa')
+    .select(['id', 'status', 'rotulo', 'voltas'])
+    .where('assunto', '=', assunto)
+    .where('status', '<>', 'aberto')
+    .orderBy('resolvido_em', sql`desc nulls last`)
+    .execute();
+  return {
+    descartado: r.some((p) => p.status === 'descartado'),
+    arquivado: r.find((p) => p.status === 'arquivado'),
+  };
+}
+
 export async function demandasDoDia(db: Banco, assunto: string) {
   return db
     .selectFrom('demandas')
@@ -667,10 +813,14 @@ export async function atualizarMassa(
   id: string,
   campos: {
     nivel?: 'possivel' | 'massa';
-    status?: 'resolvido';
+    status?: 'aberto' | 'arquivado' | 'descartado';
     dsmm_chave?: string | null;
-    resolvido_em?: Date;
-    resolvido_por?: string;
+    resolvido_em?: Date | null;
+    resolvido_por?: string | null;
+    dono_id?: string | null;
+    observacao?: string | null;
+    voltas?: number;
+    voltou_em?: Date;
   },
 ) {
   return db.updateTable('problemas_massa').set(campos).where('id', '=', id).returningAll().executeTakeFirst();
@@ -697,7 +847,16 @@ export async function demandasDaMassa(db: Banco, problemaId: string) {
 export async function listarMassa(db: Banco) {
   return db
     .selectFrom('problemas_massa as p')
+    .leftJoin('contas as dono', 'dono.id', 'p.dono_id')
     .selectAll('p')
+    .select([
+      'dono.nome as dono_nome',
+      // do mesmo assunto, chegaram depois de arquivar e ainda não passaram do limite
+      sql<{ demandas: number; empresas: number }>`(select json_build_object(
+          'demandas', count(*), 'empresas', count(distinct n.empresa_id)) from demandas n
+        where n.assunto = p.assunto and n.criado_em > p.resolvido_em and n.problema_id is distinct from p.id
+          and n.status <> 'descartada')`.as('depois'),
+    ])
     .select(
       sql<
         {
@@ -705,11 +864,16 @@ export async function listarMassa(db: Banco) {
           titulo: string;
           status: StatusDemanda;
           empresa_nome: string | null;
+          empresa_id: string | null;
           dono_nome: string | null;
+          prioridade: string;
+          resumo: string | null;
+          criado_em: string;
         }[]
       >`coalesce((
         select json_agg(json_build_object('id', d.id, 'titulo', d.titulo, 'status', d.status,
-                        'empresa_nome', e.nome, 'dono_nome', c.nome) order by d.criado_em)
+                        'empresa_nome', e.nome, 'empresa_id', d.empresa_id, 'dono_nome', c.nome, 'prioridade', d.prioridade,
+                        'resumo', left(d.contexto->>'resumo', 240), 'criado_em', d.criado_em) order by d.criado_em)
         from demandas d
         left join empresas e on e.id = d.empresa_id
         left join contas c on c.id = d.dono_id
@@ -717,12 +881,130 @@ export async function listarMassa(db: Banco) {
       ), '[]'::json)`.as('demandas'),
     )
     .where((eb) =>
-      eb.or([eb('p.status', '=', 'aberto'), eb('p.resolvido_em', '>', sql<Date>`now() - interval '7 days'`)]),
+      eb.or([
+        eb('p.status', '=', 'aberto'),
+        eb('p.status', '=', 'descartado'),
+        eb('p.resolvido_em', '>', sql<Date>`now() - interval '90 days'`),
+      ]),
     )
     .orderBy('p.status', 'asc')
     .orderBy('p.nivel', 'asc')
     .orderBy('p.criado_em', 'desc')
     .execute();
+}
+
+/** As demandas do problema com o que a DSMM precisa. */
+export async function demandasParaDsmm(db: Banco, problemaId: string) {
+  return db
+    .selectFrom('demandas as d')
+    .leftJoin('empresas as e', 'e.id', 'd.empresa_id')
+    .select([
+      'd.id',
+      'd.titulo',
+      'd.prioridade',
+      'd.ticket_chave',
+      'd.contexto',
+      'd.empresa_id',
+      'e.nome as empresa_nome',
+      'e.customer_id',
+    ])
+    .where('d.problema_id', '=', problemaId)
+    .where('d.status', '<>', 'descartada')
+    .orderBy('d.criado_em')
+    .execute();
+}
+
+/** Demandas abertas sobre as URs da empresa, para não criar outra igual. */
+export async function demandasDaRegistradora(db: Banco, empresaId: string) {
+  return db
+    .selectFrom('demandas as d')
+    .leftJoin('contas as c', 'c.id', 'd.dono_id')
+    .select(['d.id', 'd.titulo', 'd.status', 'd.criado_em', 'c.nome as dono_nome'])
+    .where('d.empresa_id', '=', empresaId)
+    .where((eb) =>
+      eb.or([eb('d.assunto', 'like', 'registradora-%'), eb('d.titulo', 'like', 'Registradora%')]),
+    )
+    .where('d.status', 'not in', FECHADAS)
+    .orderBy('d.criado_em', 'desc')
+    .execute();
+}
+
+// ---------------- Meu dia ----------------
+
+/** O que a tela Meu dia mostra além das listas que já existem. */
+export async function meuDia(db: Banco, conta: { id: string; nome: string }) {
+  const hojeSp = sql`(now() at time zone 'America/Sao_Paulo')::date`;
+  const dia = (c: string) => sql`(${sql.ref(c)} at time zone 'America/Sao_Paulo')::date`;
+  const [numeros, mudou, time, clientes] = await Promise.all([
+    db
+      .selectFrom('demandas as d')
+      .select([
+        sql<number>`(count(*) filter (where d.dono_id = ${conta.id} and ${dia('d.concluida_em')} = ${hojeSp}))::int`.as(
+          'conclui_hoje',
+        ),
+        sql<number>`(count(*) filter (where d.dono_id = ${conta.id} and d.concluida_em > now() - interval '7 days'))::int`.as(
+          'conclui_semana',
+        ),
+        sql<number>`(count(*) filter (where ${dia('d.concluida_em')} = ${hojeSp}))::int`.as('time_hoje'),
+        sql<number>`(count(*) filter (where ${dia('d.criado_em')} = ${hojeSp}))::int`.as('novas_hoje'),
+      ])
+      .where((eb) =>
+        eb.or([
+          eb('d.criado_em', '>', sql<Date>`now() - interval '8 days'`),
+          eb('d.concluida_em', '>', sql<Date>`now() - interval '8 days'`),
+        ]),
+      )
+      .executeTakeFirstOrThrow(),
+    db
+      .selectFrom('demanda_eventos as v')
+      .innerJoin('demandas as d', 'd.id', 'v.demanda_id')
+      .select(['v.id', 'v.tipo', 'v.texto', 'v.autor', 'v.criado_em', 'd.id as demanda_id', 'd.titulo'])
+      .where('d.dono_id', '=', conta.id)
+      .where('d.status', 'not in', FECHADAS)
+      .where('v.autor', 'is distinct from', conta.nome)
+      .where('v.criado_em', '>', sql<Date>`now() - interval '3 days'`)
+      .where('v.tipo', '<>', 'criada')
+      .orderBy('v.criado_em', 'desc')
+      .limit(8)
+      .execute(),
+    db
+      .selectFrom('contas as c')
+      .innerJoin('demandas as d', 'd.dono_id', 'c.id')
+      .select([
+        'c.id',
+        'c.nome',
+        'c.foto',
+        sql<number>`(count(*) filter (where d.status = 'em_andamento'))::int`.as('em_andamento'),
+        sql<number>`(count(*) filter (where d.status in ('aguardando_cliente', 'aguardando_dev')))::int`.as(
+          'aguardando',
+        ),
+        sql<number>`(count(*) filter (where d.prazo_em < now()))::int`.as('vencidas'),
+      ])
+      .where('d.status', 'not in', FECHADAS)
+      .groupBy('c.id')
+      .orderBy(sql`count(*) desc`)
+      .execute(),
+    sql<{
+      id: string;
+      nome: string;
+      score: number | null;
+      faixa: string;
+      demandas: number;
+      sem_resposta: number;
+      minhas: number;
+    }>`
+      select * from (
+        select e.id, e.nome, s.score, s.faixa,
+          (select count(*)::int from demandas d where d.empresa_id = e.id and d.status not in ('concluida', 'descartada')) as demandas,
+          (select count(*)::int from demandas d where d.empresa_id = e.id and d.dono_id = ${conta.id}
+            and d.status not in ('concluida', 'descartada')) as minhas,
+          (select count(*)::int from conversas_espera where empresa_id = e.id and ${esperando}) as sem_resposta
+        from empresas e join saude_atual s on s.entidade_id = e.id and s.entidade_tipo = 'empresa'
+        where e.ativo and not e.oculta and not e.interna and s.faixa in ('risco', 'atencao')
+      ) x where demandas + sem_resposta > 0
+      order by (minhas > 0) desc, score asc nulls last limit 6`.execute(db),
+  ]);
+  return { ...numeros, mudou, time, clientes: clientes.rows };
 }
 
 // ---------------- Avisos ----------------
@@ -774,7 +1056,7 @@ export async function lerAvisos(db: Banco, contaId: string, ids: number[]) {
 export async function estadoRotinas(db: Banco) {
   return db
     .selectFrom('suporte_rotina')
-    .select(['ultima_foto', 'dsmm_lida_em', 'dsmm_erro', 'pedido_em'])
+    .select(['ultima_foto', 'dsmm_lida_em', 'dsmm_erro', 'pedido_em', 'revisao_em', 'revisao_pedido_em'])
     .executeTakeFirstOrThrow();
 }
 

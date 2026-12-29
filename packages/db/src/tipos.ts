@@ -213,7 +213,19 @@ export interface RegistradoraSituacaoTable {
   credencial: Generated<'ok' | 'recusada' | 'sem_token'>;
   ultima_ur: Timestamp | null;
   motivos: Json;
+  lojas: Json;
+  referencias: Json;
   lido_em: AtualizadoEm;
+}
+
+export interface RegistradoraDetalhesTable {
+  empresa_id: string;
+  registradora: string;
+  dia: string;
+  /** 'aceita' ou o código do motivo de ter parado. */
+  motivo: string;
+  bandeira: string;
+  urs: number;
 }
 
 export interface RegistradoraDiasTable {
@@ -512,6 +524,8 @@ export interface DemandasTable {
   dsmm_chave: string | null;
   dsmm_status: string | null;
   dsmm_fase: FaseDsmmTabela | null;
+  /** SugestaoEncerrar: a rotina acha que já está resolvida. */
+  encerrar: Json | null;
   contexto_pedido_em: Timestamp | null;
 }
 
@@ -532,11 +546,17 @@ export interface ProblemasMassaTable {
   assunto: string;
   rotulo: string;
   nivel: 'possivel' | 'massa';
-  status: Generated<'aberto' | 'resolvido'>;
+  /** arquivado = fechado, mas o painel avisa se voltar; descartado = o assunto não conta mais. */
+  status: Generated<'aberto' | 'arquivado' | 'descartado'>;
   dsmm_chave: string | null;
   criado_em: CriadoEm;
+  /** Quando e quem arquivou ou descartou. */
   resolvido_em: Timestamp | null;
   resolvido_por: string | null;
+  dono_id: string | null;
+  observacao: string | null;
+  voltas: Generated<number>;
+  voltou_em: Timestamp | null;
 }
 
 export interface ConversasEsperaTable {
@@ -551,12 +571,16 @@ export interface ConversasEsperaTable {
   trecho: string | null;
   dispensada_msg: string | null;
   dispensada_por: string | null;
+  encerrada_em: Timestamp | null;
+  encerrada_motivo: string | null;
+  encerrada_texto: string | null;
+  reaberta_msg: string | null;
   atualizado_em: AtualizadoEm;
 }
 
 export interface AvisosTable {
   id: Generated<number>;
-  tipo: 'dsmm_concluida' | 'dsmm_encerrada' | 'dsmm_validacao' | 'massa' | 'massa_possivel';
+  tipo: 'dsmm_concluida' | 'dsmm_encerrada' | 'dsmm_validacao' | 'massa' | 'massa_possivel' | 'massa_voltou';
   titulo: string;
   texto: string | null;
   conta_id: string | null;
@@ -577,6 +601,8 @@ export interface SuporteRotinaTable {
   dsmm_lida_em: Timestamp | null;
   dsmm_erro: string | null;
   pedido_em: Timestamp | null;
+  revisao_em: Timestamp | null;
+  revisao_pedido_em: Timestamp | null;
 }
 
 export interface SuporteRegrasTable {
@@ -664,6 +690,7 @@ export interface DB {
   uso_excecoes: TpvExcecoesTable;
   registradora_situacao: RegistradoraSituacaoTable;
   registradora_dias: RegistradoraDiasTable;
+  registradora_detalhes: RegistradoraDetalhesTable;
   contas: ContasTable;
   sessoes: SessoesTable;
   tokens_conta: TokensContaTable;

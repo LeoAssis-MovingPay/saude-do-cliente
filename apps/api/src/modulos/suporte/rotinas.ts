@@ -14,6 +14,9 @@ export interface EntradaRotinas {
   regras: RegrasSuporte['rotina'];
   foto: Date | null;
   logDemandas: { nivel: string; mensagem: string; ocorrido_em: Date } | null;
+  encerrar: RegrasSuporte['rotina'];
+  revisao: Date | null;
+  logEncerrar: EntradaRotinas['logDemandas'];
   jiraConfigurado: boolean;
   dsmmLidaEm: Date | null;
   dsmmErro: string | null;
@@ -50,6 +53,25 @@ export function rotinasSuporte(e: EntradaRotinas): Integracao[] {
     return { luz: 'verde', motivo: 'Lendo as conversas normalmente.' };
   })();
 
+  const encerrar = {
+    id: 'encerrar',
+    nome: 'Encerramento',
+    descricao: 'Rotina "encerrar" do grok-servidor: tira da lista o que já foi respondido ou resolvido.',
+    ultimo: iso(e.revisao),
+  };
+  const luzEncerrar = ((): Pick<Integracao, 'luz' | 'motivo'> => {
+    const ruim = e.logEncerrar && e.logEncerrar.nivel !== 'info' ? e.logEncerrar : null;
+    if (!e.revisao)
+      return ruim
+        ? { luz: 'vermelho', motivo: ruim.mensagem }
+        : { luz: 'cinza', motivo: 'Ainda não foi ligada no grok-servidor.' };
+    if (!e.encerrar.ativa) return { luz: 'cinza', motivo: 'Pausada em Regras.' };
+    if (rotinaParada(e.encerrar, e.agora, new Date(e.revisao)))
+      return { luz: 'vermelho', motivo: `Parou: a última rodada foi há ${tempo(idade(e.revisao))}.` };
+    if (ruim && idade(ruim.ocorrido_em) <= idade(e.revisao)) return { luz: 'amarelo', motivo: ruim.mensagem };
+    return { luz: 'verde', motivo: `Última rodada há ${tempo(idade(e.revisao))}.` };
+  })();
+
   const dsmm = {
     id: 'dsmm',
     nome: 'DSMM no Jira',
@@ -75,6 +97,7 @@ export function rotinasSuporte(e: EntradaRotinas): Integracao[] {
 
   return [
     { ...demandas, ...luzDemandas },
+    { ...encerrar, ...luzEncerrar },
     { ...dsmm, ...luzDsmm },
   ];
 }

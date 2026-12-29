@@ -168,7 +168,7 @@ function Conteudo({ d }: { d: CarteiraRegistradora }) {
               .slice(0, 6)
               .map((e) => ({
                 id: e.id,
-                nome: <Link to={`/empresas/${e.id}?aba=registradora`}>{e.nome}</Link>,
+                nome: <Link to={`/empresas/${e.id}/registradora`}>{e.nome}</Link>,
                 valor: e.paradas,
                 ruim: e.paradas,
                 texto: n0(e.paradas),
@@ -274,10 +274,7 @@ function Conteudo({ d }: { d: CarteiraRegistradora }) {
               {linhas.map((e) => (
                 <tr key={e.id}>
                   <td>
-                    <Link
-                      to={`/empresas/${e.id}?aba=registradora`}
-                      style={{ fontWeight: 600, color: 'inherit' }}
-                    >
+                    <Link to={`/empresas/${e.id}/registradora`} style={{ fontWeight: 600, color: 'inherit' }}>
                       {e.nome}
                     </Link>
                     <div className="suave" style={{ fontSize: 12 }}>
@@ -323,7 +320,7 @@ function Conteudo({ d }: { d: CarteiraRegistradora }) {
   );
 }
 
-function Grafico({ titulo, nota, children }: { titulo: string; nota: string; children: ReactNode }) {
+export function Grafico({ titulo, nota, children }: { titulo: string; nota: string; children: ReactNode }) {
   return (
     <article
       className="cartao"

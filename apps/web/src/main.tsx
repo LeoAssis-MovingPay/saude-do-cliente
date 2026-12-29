@@ -18,6 +18,7 @@ import { Sobre } from './paginas/Sobre';
 import { Sugestoes } from './paginas/Sugestoes';
 import { Tickets } from './paginas/Tickets';
 import { Tpv } from './paginas/Tpv';
+import { UrsEmpresa } from './paginas/UrsEmpresa';
 import { Usuario } from './paginas/Usuario';
 import { Usuarios } from './paginas/Usuarios';
 import { VisaoGeral } from './paginas/VisaoGeral';
@@ -43,6 +44,7 @@ const rotas = createBrowserRouter([
       { path: '/empresas/ocultas', element: <Empresas grupo="ocultas" /> },
       { path: '/empresas/internas', element: <Empresas grupo="internas" /> },
       { path: '/empresas/:id', element: <Empresa /> },
+      { path: '/empresas/:id/registradora', element: <UrsEmpresa /> },
       { path: '/usuarios', element: <Usuarios /> },
       { path: '/usuarios/:id', element: <Usuario /> },
       { path: '/tickets', element: <Tickets /> },

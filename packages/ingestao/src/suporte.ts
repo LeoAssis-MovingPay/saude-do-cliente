@@ -81,6 +81,7 @@ export async function registrarStatusDsmm(db: Banco, lidos: StatusDsmmLido[]) {
 /**
  * Conta as demandas de hoje com o mesmo assunto. Passou do limite (tela Regras; padrão: mais de 10) vira problema
  * em massa; com várias empresas diferentes (padrão: 3) já avisa que pode ser. Enquanto o problema estiver aberto, demanda nova do assunto entra nele (mesmo em outro dia).
+ * Assunto arquivado que passa do limite de novo reabre o mesmo problema e avisa; descartado não conta mais.
  * Chamar dentro da transação que gravou a demanda.
  */
 export async function avaliarMassa(trx: Banco, assunto: string): Promise<string | null> {
@@ -96,7 +97,21 @@ export async function avaliarMassa(trx: Banco, assunto: string): Promise<string 
 
   const rotulo = hoje.find((d) => d.assunto_rotulo)?.assunto_rotulo ?? assunto.replace(/-/g, ' ');
   const novo = !aberta;
-  const problema = aberta ?? (await suporte.criarMassa(trx, { assunto, rotulo, nivel: nivel ?? 'possivel' }));
+  const antes = novo ? await suporte.massaFechada(trx, assunto) : null;
+  // alguém já disse que este assunto não é problema em massa
+  if (antes?.descartado) return null;
+  const voltou = antes?.arquivado;
+  const problema =
+    aberta ??
+    (voltou
+      ? await suporte.atualizarMassa(trx, voltou.id, {
+          status: 'aberto',
+          nivel: nivel ?? 'possivel',
+          voltas: voltou.voltas + 1,
+          voltou_em: new Date(),
+        })
+      : await suporte.criarMassa(trx, { assunto, rotulo, nivel: nivel ?? 'possivel' }));
+  if (!problema) return null;
   const subiu = !!aberta && nivel === 'massa' && aberta.nivel === 'possivel';
   if (subiu) await suporte.atualizarMassa(trx, problema.id, { nivel: 'massa' });
 
@@ -115,8 +130,10 @@ export async function avaliarMassa(trx: Banco, assunto: string): Promise<string 
     const emMassa = nivel === 'massa';
     await suporte.criarAvisos(trx, [
       {
-        tipo: emMassa ? 'massa' : 'massa_possivel',
-        titulo: `${emMassa ? 'Problema em massa' : 'Possível problema em massa'}: ${problema.rotulo}`,
+        tipo: voltou ? 'massa_voltou' : emMassa ? 'massa' : 'massa_possivel',
+        titulo: voltou
+          ? `Voltou a acontecer: ${problema.rotulo}`
+          : `${emMassa ? 'Problema em massa' : 'Possível problema em massa'}: ${problema.rotulo}`,
         texto: `${hoje.length} demandas de ${empresas} empresa${empresas === 1 ? '' : 's'} hoje`,
         problema_id: problema.id,
       },

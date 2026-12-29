@@ -15,11 +15,15 @@ import {
   type NovaDsmm,
   type NovoMembroEquipe,
   type RegrasSuporte,
+  type RevisaoPronta,
+  type SugestaoEncerrar,
+  acaoDaRevisao,
   areaDoTicket,
   linkDaConversa,
   motivoParaPular,
   normalizarTelefone,
   rascunhoDsmm,
+  rascunhoDsmmMassa,
   rotinaParada,
 } from '@saude/contracts';
 import type {
@@ -61,6 +65,13 @@ function separarChaves(chave: string | null | undefined): { ticket: string | nul
 
 /** Título provisório de quem veio de "Virar demanda"; o Grok troca por um de verdade. */
 const tituloDoTrecho = (texto: string) => texto.replace(/\s+/g, ' ').trim().slice(0, 120);
+
+/** O encerramento usa o horário e os dias da rotina `demandas`, com a chave e o intervalo dele. */
+const rotinaDeEncerrar = (r: RegrasSuporte): RegrasSuporte['rotina'] => ({
+  ...r.rotina,
+  ativa: r.encerramento.ativa,
+  intervalo_min: r.encerramento.intervalo_h * 60,
+});
 
 type Evento = Parameters<typeof suporte.registrarEventos>[1][number];
 
@@ -174,6 +185,8 @@ export class SuporteService {
     };
     const nova = await suporte.atualizarDemanda(trx, aberta.id, {
       ...(contexto ? { contexto: JSON.stringify(contexto) } : {}),
+      // falou de novo: a sugestão de encerrar não vale mais
+      encerrar: null,
       // cliente respondeu: a bola volta para o suporte
       ...(aberta.status === 'aguardando_cliente'
         ? { status: 'em_andamento' as const, status_desde: new Date() }
@@ -231,6 +244,7 @@ export class SuporteService {
       if (status !== atual.status) {
         campos.status = status;
         campos.status_desde = new Date();
+        campos.encerrar = null;
         campos.concluida_em = status === 'concluida' ? new Date() : null;
         ev('status', `${ROTULO_STATUS[atual.status]} → ${ROTULO_STATUS[status]}`);
       }
@@ -352,6 +366,109 @@ export class SuporteService {
     });
   }
 
+  // ---------------- Encerramento ----------------
+
+  /** Mesma pergunta da rotina `demandas` ("é hora?"), com o intervalo próprio e o horário das regras. */
+  async entradaDaRevisao() {
+    const [entrada, regras, estado] = await Promise.all([
+      suporte.entradaDaRevisao(this.db),
+      regrasSuporte.regras(this.db),
+      suporte.estadoRotinas(this.db),
+    ]);
+    return {
+      ...entrada,
+      ia: regras.encerramento.ia,
+      dias_parada: regras.encerramento.dias_parada,
+      pular: motivoParaPular(rotinaDeEncerrar(regras), {
+        agora: new Date(),
+        ultima: estado.revisao_em,
+        pedido: estado.revisao_pedido_em,
+      }),
+    };
+  }
+
+  async gravarRevisao(r: RevisaoPronta, quem: Chamador) {
+    const modo = (await regrasSuporte.regras(this.db)).encerramento.demandas;
+    const conversas = await suporte.encerrarConversas(this.db, r.conversas);
+    let concluidas = 0;
+    let sugeridas = 0;
+    for (const d of r.demandas) {
+      const feito = await this.revisarDemanda(d, modo, quem);
+      if (feito === 'concluir') concluidas++;
+      if (feito === 'sugerir') sugeridas++;
+    }
+    if (r.fim) await suporte.marcarRevisao(this.db);
+    return { conversas, concluidas, sugeridas };
+  }
+
+  private revisarDemanda(
+    d: RevisaoPronta['demandas'][number],
+    modo: RegrasSuporte['encerramento']['demandas'],
+    quem: Chamador,
+  ) {
+    return this.db.transaction().execute(async (trx) => {
+      const atual = await suporte.travarDemanda(trx, d.id);
+      // mudou enquanto a rotina lia: quem mexeu sabe mais do que ela
+      if (!atual || atual.dsmm_chave || ['concluida', 'descartada', 'aguardando_dev'].includes(atual.status))
+        return null;
+      if (!d.resolvida) {
+        if (atual.encerrar) await suporte.atualizarDemanda(trx, d.id, { encerrar: null });
+        return null;
+      }
+      const acao = acaoDaRevisao(modo, atual);
+      const sugestao: SugestaoEncerrar = {
+        motivo: d.motivo,
+        trechos: d.trechos,
+        em: new Date().toISOString(),
+      };
+      const concluir = acao === 'concluir';
+      await suporte.atualizarDemanda(trx, d.id, {
+        // fica guardado também na concluída: é a explicação de por que ela fechou
+        encerrar: JSON.stringify(sugestao),
+        ...(concluir
+          ? { status: 'concluida' as const, status_desde: new Date(), concluida_em: new Date() }
+          : {}),
+      });
+      if (concluir || (atual.encerrar as SugestaoEncerrar | null)?.motivo !== d.motivo)
+        await suporte.registrarEventos(trx, [
+          {
+            demanda_id: d.id,
+            tipo: concluir ? 'status' : 'campo',
+            texto: concluir
+              ? `${ROTULO_STATUS[atual.status]} → ${ROTULO_STATUS.concluida} pela rotina de encerramento: ${d.motivo}`
+              : `Parece resolvida: ${d.motivo}`,
+            autor: quem.nome,
+          },
+        ]);
+      return acao;
+    });
+  }
+
+  /** "Ainda não": some a sugestão. A rotina só volta a sugerir se a conversa andar. */
+  async manterDemanda(id: string, quem: Chamador) {
+    const d = await suporte.demandaCrua(this.db, id);
+    if (!d) throw new NotFoundException({ erro: 'demanda_inexistente' });
+    if (d.encerrar) {
+      await suporte.atualizarDemanda(this.db, id, { encerrar: null });
+      await suporte.registrarEventos(this.db, [
+        { demanda_id: id, tipo: 'campo', texto: 'Ainda não está resolvida', autor: quem.nome },
+      ]);
+    }
+    return { ok: true };
+  }
+
+  async reabrirConversa(ref: string) {
+    if (!(await suporte.reabrirConversa(this.db, ref)))
+      throw new NotFoundException({ erro: 'conversa_inexistente' });
+    return { ok: true };
+  }
+
+  async encerrarAgora(quem: Chamador) {
+    await suporte.pedirRevisao(this.db);
+    await this.anotar(`Encerramento pedido por ${quem.nome}`);
+    return { ok: true };
+  }
+
   // ---------------- DSMM ----------------
 
   async rascunhoDsmm(id: string) {
@@ -428,9 +545,10 @@ export class SuporteService {
   // ---------------- Rotinas ----------------
 
   async rotinas() {
-    const [r, log, regras] = await Promise.all([
+    const [r, log, logEncerrar, regras] = await Promise.all([
       suporte.estadoRotinas(this.db),
       logs.ultimoDe(this.db, 'grok.demandas'),
+      logs.ultimoDe(this.db, 'grok.encerrar'),
       regrasSuporte.regras(this.db),
     ]);
     return rotinasSuporte({
@@ -438,6 +556,9 @@ export class SuporteService {
       regras: regras.rotina,
       foto: r.ultima_foto,
       logDemandas: log ?? null,
+      encerrar: rotinaDeEncerrar(regras),
+      revisao: r.revisao_em,
+      logEncerrar: logEncerrar ?? null,
       jiraConfigurado: this.jira.configurado,
       dsmmLidaEm: r.dsmm_lida_em,
       dsmmErro: r.dsmm_erro,
@@ -454,7 +575,7 @@ export class SuporteService {
       regrasSuporte.candidatos(this.db),
       suporte.estadoRotinas(this.db),
     ]);
-    const { ultima_foto: ultima, pedido_em: pedido } = estado;
+    const { ultima_foto: ultima, pedido_em: pedido, revisao_em, revisao_pedido_em } = estado;
     return {
       regras,
       atualizado_por: autor?.atualizado_por ?? null,
@@ -463,6 +584,8 @@ export class SuporteService {
       candidatos,
       ultima_rodada: ultima,
       rodada_pedida: !!pedido && (!ultima || pedido > ultima),
+      ultima_revisao: revisao_em,
+      revisao_pedida: !!revisao_pedido_em && (!revisao_em || revisao_pedido_em > revisao_em),
     };
   }
 
@@ -547,6 +670,7 @@ export class SuporteService {
     return {
       ...r,
       conversas: r.conversas.map((c) => ({ ...c, link: linkDaConversa(c.link, regras.links.chatwoot) })),
+      encerradas: r.encerradas.map((c) => ({ ...c, link: linkDaConversa(c.link, regras.links.chatwoot) })),
       rotina_parada: rotinaParada(regras.rotina, new Date(), r.atualizado_em),
       rotina_pausada: !regras.rotina.ativa,
     };
@@ -600,30 +724,107 @@ export class SuporteService {
 
   // ---------------- Problema em massa ----------------
 
-  /** Mexe no problema e em todas as demandas abertas dele de uma vez. */
+  /** Mexe no problema e nas demandas abertas dele de uma vez. */
   async atualizarMassa(id: string, m: AtualizacaoMassa, quem: Chamador) {
     const p = await this.db.transaction().execute(async (trx) => {
       const atual = await suporte.massaCrua(trx, id);
       if (!atual) throw new NotFoundException({ erro: 'problema_inexistente' });
-      const fechar = m.status === 'resolvido' && atual.status === 'aberto';
+      if (m.dono_id && !(await suporte.nomeConta(trx, m.dono_id)))
+        throw new BadRequestException({ erro: 'dono_inexistente' });
+      const mudou = m.status !== undefined && m.status !== atual.status;
+      if (mudou && m.status === 'aberto') {
+        await suporte.travarAssunto(trx, atual.assunto);
+        if (await suporte.massaAberta(trx, atual.assunto))
+          throw new ConflictException({ erro: 'ja_existe_um_problema_aberto_deste_assunto' });
+      }
       const campos = {
         ...(m.dsmm_chave !== undefined ? { dsmm_chave: m.dsmm_chave } : {}),
-        ...(fechar
-          ? { status: 'resolvido' as const, resolvido_em: new Date(), resolvido_por: quem.nome }
+        ...(m.dono_id !== undefined ? { dono_id: m.dono_id } : {}),
+        ...(m.observacao !== undefined ? { observacao: m.observacao } : {}),
+        ...(mudou
+          ? {
+              status: m.status,
+              resolvido_em: m.status === 'aberto' ? null : new Date(),
+              resolvido_por: m.status === 'aberto' ? null : quem.nome,
+            }
           : {}),
       };
       return Object.keys(campos).length ? await suporte.atualizarMassa(trx, id, campos) : atual;
     });
     for (const d of await suporte.demandasDaMassa(this.db, id)) {
       const mudanca: AtualizacaoDemanda = {
-        // "assumir todas" não tira de quem já pegou
         ...(m.dono_id && !d.dono_id ? { dono_id: m.dono_id } : {}),
-        ...(m.dsmm_chave !== undefined ? { dsmm_chave: m.dsmm_chave } : {}),
+        ...(m.dsmm_chave !== undefined
+          ? {
+              dsmm_chave: m.dsmm_chave,
+              ...(m.dsmm_chave && d.status === 'triagem' ? { status: 'aguardando_dev' as const } : {}),
+            }
+          : {}),
         ...(m.concluir_demandas ? { status: 'concluida' as const } : {}),
       };
       if (Object.keys(mudanca).length) await this.atualizarDemanda(d.id, mudanca, quem);
     }
     return p;
+  }
+
+  async rascunhoDsmmMassa(id: string) {
+    const p = await suporte.massaCrua(this.db, id);
+    if (!p) throw new NotFoundException({ erro: 'problema_inexistente' });
+    const demandas = await suporte.demandasParaDsmm(this.db, id);
+    const parecidas = await suporte.dsmmsParecidas(this.db, p.rotulo);
+    return {
+      jira_configurado: this.jira.configurado,
+      rascunho: rascunhoDsmmMassa({
+        rotulo: p.rotulo,
+        demandas: demandas.map((d) => ({ ...d, contexto: d.contexto as ContextoDemanda | null })),
+      }),
+      parecidas: parecidas.filter((x) => x.chave !== p.dsmm_chave),
+      tickets: [],
+    };
+  }
+
+  /** Uma DSMM para todos os clientes do problema. Travado até o Jira responder: clique duplo não abre duas. */
+  async abrirDsmmMassa(id: string, dados: NovaDsmm, quem: Chamador) {
+    if (!quem.conta) throw new BadRequestException({ erro: 'so_pessoa_abre_dsmm' });
+    if (!this.jira.configurado) throw new ServiceUnavailableException({ erro: 'jira_nao_configurado' });
+    const { chave, sups } = await this.db.transaction().execute(async (trx) => {
+      const p = await suporte.massaCrua(trx, id);
+      if (!p) throw new NotFoundException({ erro: 'problema_inexistente' });
+      if (p.dsmm_chave) throw new ConflictException({ erro: `problema_ja_ligado_a_${p.dsmm_chave}` });
+      const demandas = await suporte.demandasParaDsmm(trx, id);
+      const clientes = [...new Set(demandas.map((d) => d.customer_id).filter((c): c is string => !!c))];
+      let chave: string;
+      try {
+        // o campo Cliente do Jira aceita um só: com vários, eles vão no texto
+        chave = await this.jira.criarDsmm(
+          dados,
+          quem.nome,
+          clientes.length === 1 ? (clientes[0] ?? null) : null,
+        );
+      } catch (e) {
+        if (e instanceof ErroJira) throw new BadGatewayException({ erro: `Jira: ${e.message}` });
+        throw e;
+      }
+      await suporte.atualizarMassa(trx, id, {
+        dsmm_chave: chave,
+        dono_id: p.dono_id ?? quem.conta?.id ?? null,
+      });
+      return { chave, sups: [...new Set(demandas.flatMap((d) => d.ticket_chave ?? []))] };
+    });
+    // a DSMM já existe: falha daqui em diante não pode desfazer nada
+    const falhas: string[] = [];
+    for (const sup of sups) await this.jira.ligar(chave, sup).catch(() => falhas.push(sup));
+    await this.atualizarMassa(id, { dsmm_chave: chave }, quem);
+    if (falhas.length)
+      await logs.gravar(this.db, [
+        {
+          nivel: 'aviso',
+          origem: 'suporte.dsmm',
+          mensagem: `${chave} aberta, mas não consegui ligar a ${falhas.join(', ')}: ligue pelo Jira`,
+          enviado_por: 'painel',
+        },
+      ]);
+    return { chave };
   }
 
   // ---------------- Impedimentos ----------------

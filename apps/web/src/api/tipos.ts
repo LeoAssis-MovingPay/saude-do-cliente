@@ -5,6 +5,7 @@ import type {
   RegrasScore,
   RegrasUso,
 } from '@saude/contracts';
+import type { DadosDemanda, OrigemDemanda, PrioridadeDemanda, StatusDemanda } from './suporte';
 
 export interface SaudeAtual {
   /** null = sem dados para medir */
@@ -127,9 +128,50 @@ export interface CarteiraRegistradora {
 }
 export interface RegistradoraEmpresa extends NotaRegistradora {
   partes: { texto: string; pontos: number }[];
-  motivos: { codigo: string; texto: string; acao: string; urs: number; desde: string }[];
+  motivos: {
+    codigo: string;
+    texto: string;
+    acao: string;
+    urs: number;
+    desde: string;
+    ate: string | null;
+    lojas: number | null;
+    maior: number | null;
+    http: number[];
+  }[];
   dias: { dia: string; urs: number; aceitas: number }[];
   carencia_dias_uteis: number;
+}
+/** Página de URs da empresa. registradora null = não usa, ou a rotina ainda não leu. */
+export interface UrsDaEmpresa {
+  empresa: { id: string; nome: string };
+  registradora:
+    | (Omit<RegistradoraEmpresa, 'dias'> & {
+        dias: {
+          dia: string;
+          urs: number;
+          aceitas: number;
+          parcelas: number | null;
+          parcelasComUr: number | null;
+          na_carencia: boolean;
+          motivo: string | null;
+        }[];
+        de: string;
+        ate: string;
+        tem_detalhe: boolean;
+        bandeiras: { codigo: string; nome: string; urs: number; paradas: number }[];
+        urs_por_mes: { mes: string; urs: number }[];
+        consultas: string[];
+      })
+    | null;
+  demandas?: {
+    id: string;
+    titulo: string;
+    status: StatusDemanda;
+    criado_em: string;
+    dono_nome: string | null;
+  }[];
+  nova_demanda?: DadosDemanda & { titulo: string };
 }
 
 export interface ExcecaoDeUso {
@@ -292,6 +334,63 @@ export interface DetalheUsuario {
   };
   saude: SaudeAtual | null;
   historico: PontoHistorico[];
+  indicadores: {
+    msgs_7d: number;
+    msgs_30d: number;
+    msgs_media_semana: number | null;
+    parte_empresa_pct: number | null;
+    resposta_seg: number | null;
+    resposta_empresa_seg: number | null;
+    atendimentos_30d: number;
+    sup_abertos: number;
+    sup_total: number;
+    atritos_ativos: number;
+    elogios_60d: number;
+    ultimo_contato: string | null;
+  };
+  semanas: { semana: string; mensagens: number; tickets: number }[];
+  motivos: { codigo: string; nome: string; vezes: number }[];
+  demandas: DemandaDoUsuario[];
+  tickets: {
+    chave: string;
+    resumo: string | null;
+    area: AreaTicket;
+    prioridade: 'critica' | 'alta' | 'media' | 'baixa';
+    status: 'aberto' | 'aguardando_cliente' | 'resolvido' | 'cancelado';
+    status_jira: string | null;
+    criado_em: string;
+    resolvido_em: string | null;
+    dsmm_vinculados: string[] | null;
+  }[];
+  atritos: Atrito[];
+  atendimentos: {
+    atendimento_ref: string;
+    canal: string;
+    motivo: string | null;
+    motivo_nome: string | null;
+    resumo: string | null;
+    status: string;
+    inicio_em: string;
+    primeira_resposta_seg: number | null;
+    mensagens_cliente: number;
+  }[];
+  anotacoes: LancamentoRecente[];
+}
+export interface DemandaDoUsuario {
+  id: string;
+  titulo: string;
+  status: StatusDemanda;
+  prioridade: PrioridadeDemanda;
+  origem: OrigemDemanda;
+  solicitante: string | null;
+  criado_em: string;
+  concluida_em: string | null;
+  dsmm_chave: string | null;
+  ticket_chave: string | null;
+  dono_nome: string | null;
+  resumo: string | null;
+  /** Como a pessoa entra na demanda. null = é da empresa, mas não dela. */
+  vinculo: 'pediu' | 'ticket' | 'conversa' | 'participou' | null;
 }
 
 export type TipoSugestao = 'atrito' | 'vinculo' | 'motivo' | 'elogio';

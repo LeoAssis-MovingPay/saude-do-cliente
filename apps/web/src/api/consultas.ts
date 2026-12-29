@@ -26,6 +26,7 @@ import type {
   SimulacaoUso,
   StatusSugestao,
   SugestaoPendente,
+  UrsDaEmpresa,
   UsuarioCadastro,
   VisaoGeral,
 } from './tipos';
@@ -84,6 +85,13 @@ export const useEmpresa = (id: string, dias: number) =>
   useQuery({
     queryKey: ['empresa', id, dias],
     queryFn: () => api<DetalheEmpresa>(`/painel/empresas/${id}?dias=${dias}`),
+  });
+
+export const useUrsDaEmpresa = (id: string) =>
+  useQuery({
+    // embaixo de 'suporte': criar ou fechar demanda relê a página
+    queryKey: ['suporte', 'urs', id],
+    queryFn: () => api<UrsDaEmpresa>(`/painel/empresas/${id}/registradora`),
   });
 
 export const useUsuario = (id: string, dias: number) =>

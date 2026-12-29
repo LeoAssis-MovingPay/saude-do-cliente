@@ -97,6 +97,44 @@ export function rascunhoDsmm(d: DadosRascunho): NovaDsmm {
   };
 }
 
+/** Uma DSMM só para o problema inteiro: junta o que cada cliente contou. */
+export function rascunhoDsmmMassa(p: {
+  rotulo: string;
+  demandas: (Pick<DadosRascunho, 'titulo' | 'empresa_nome' | 'customer_id' | 'ticket_chave' | 'contexto'> & {
+    prioridade: PrioridadeTicket;
+  })[];
+}): NovaDsmm {
+  const nome = (d: { empresa_nome: string | null; customer_id: string | null }) =>
+    d.empresa_nome
+      ? `${d.empresa_nome.toUpperCase()}${d.customer_id ? ` (${d.customer_id})` : ''}`
+      : 'Sem empresa';
+  const clientes = [...new Set(p.demandas.filter((d) => d.empresa_nome).map(nome))];
+  const lista = (f: (d: (typeof p.demandas)[number]) => string | null | undefined) =>
+    p.demandas
+      .flatMap((d) => {
+        const v = f(d);
+        return v ? [`- ${nome(d)}: ${v}`] : [];
+      })
+      .join('\n')
+      .slice(0, 8000);
+  const primeiro = (f: (c: ContextoDemanda) => string | null) =>
+    p.demandas.map((d) => (d.contexto ? f(d.contexto) : null)).find(Boolean) ?? '';
+  const sups = [...new Set(p.demandas.flatMap((d) => d.ticket_chave ?? []))];
+  const ordem = ['critica', 'alta', 'media', 'baixa'] as const;
+  return {
+    tipo: 'bug',
+    prioridade: ordem.find((o) => p.demandas.some((d) => d.prioridade === o)) ?? 'media',
+    titulo: `${p.rotulo} (${clientes.length || p.demandas.length} clientes)`.slice(0, 250),
+    contexto: `O mesmo assunto chegou em ${p.demandas.length} demandas do suporte.${
+      clientes.length ? `\nClientes: ${clientes.join(', ')}.` : ''
+    }`,
+    problema: lista((d) => d.contexto?.problema ?? d.contexto?.resumo ?? d.titulo),
+    como_replicar: primeiro((c) => c.como_replicar),
+    evidencias: lista((d) => d.contexto?.evidencias),
+    observacoes: sups.length ? `Chamados de suporte: ${sups.join(', ')}` : '',
+  };
+}
+
 /** Em que pé a DSMM está, do ponto de vista do suporte. */
 export type FaseDsmm = 'dev' | 'validacao' | 'concluida' | 'encerrada';
 export function faseDsmm(status: string, categoria?: string | null, resolucao?: string | null): FaseDsmm {

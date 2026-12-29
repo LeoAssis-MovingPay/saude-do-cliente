@@ -257,9 +257,15 @@ export function nivelMassa(
 
 export const AtualizacaoMassa = z
   .object({
-    /** resolvido encerra o problema; com concluir_demandas, fecha as demandas ligadas também. */
-    status: z.literal('resolvido'),
+    /**
+     * arquivado: acabou, mas o painel reabre e avisa se o assunto voltar a passar do limite.
+     * descartado: não era problema em massa; o assunto deixa de contar até alguém voltar atrás.
+     */
+    status: z.enum(['aberto', 'arquivado', 'descartado']),
+    /** Conclui também as demandas abertas ligadas a ele. */
     concluir_demandas: z.boolean(),
+    observacao: opcional(500),
+    /** Quem assume o problema também assume as demandas sem dono dele. */
     dono_id: textoCurto(80),
     dsmm_chave: chaveDsmm,
   })

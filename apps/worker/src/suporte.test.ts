@@ -58,11 +58,20 @@ describe.skipIf(!url)('modo Suporte no banco', () => {
     expect(p[0]?.demandas).toHaveLength(5);
   });
 
-  it('depois de resolvido, a próxima demanda não reabre o problema', async () => {
+  it('arquivado só volta quando passa do limite de novo; descartado não volta', async () => {
     for (const e of ['emp_a', 'emp_b', 'emp_c']) await nova('repasse', e);
     const [p] = await suporte.listarMassa(db);
-    await suporte.atualizarMassa(db, p?.id as string, { status: 'resolvido', resolvido_em: new Date() });
-    await nova('repasse', 'emp_a');
+    await suporte.atualizarMassa(db, p?.id as string, { status: 'arquivado', resolvido_em: new Date() });
+    for (const e of ['emp_a', 'emp_b']) await nova('repasse', e);
+    expect(await suporte.massaAberta(db, 'repasse')).toBeUndefined();
+    expect((await suporte.listarMassa(db))[0]?.depois).toEqual({ demandas: 2, empresas: 2 });
+
+    await nova('repasse', 'emp_c');
+    expect(await suporte.massaAberta(db, 'repasse')).toMatchObject({ id: p?.id, voltas: 1 });
+    expect((await avisos()).map((x) => x.tipo)).toEqual(['massa_possivel', 'massa_voltou']);
+
+    await suporte.atualizarMassa(db, p?.id as string, { status: 'descartado', resolvido_em: new Date() });
+    for (const e of ['emp_a', 'emp_b', 'emp_c']) await nova('repasse', e);
     expect(await suporte.massaAberta(db, 'repasse')).toBeUndefined();
   });
 

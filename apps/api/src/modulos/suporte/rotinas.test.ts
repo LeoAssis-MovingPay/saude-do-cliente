@@ -9,11 +9,19 @@ const base: EntradaRotinas = {
   regras: REGRAS_PADRAO.rotina,
   foto: ha(5),
   logDemandas: { nivel: 'info', mensagem: 'ok', ocorrido_em: ha(5) },
+  encerrar: { ...REGRAS_PADRAO.rotina, intervalo_min: 120 },
+  revisao: ha(60),
+  logEncerrar: null,
   jiraConfigurado: true,
   dsmmLidaEm: ha(3),
   dsmmErro: null,
 };
-const luzes = (m: Partial<EntradaRotinas>) => rotinasSuporte({ ...base, ...m }).map((r) => r.luz);
+const luzes = (m: Partial<EntradaRotinas>) =>
+  rotinasSuporte({ ...base, ...m })
+    .filter((r) => r.id !== 'encerrar')
+    .map((r) => r.luz);
+const encerrar = (m: Partial<EntradaRotinas>) =>
+  rotinasSuporte({ ...base, ...m }).find((r) => r.id === 'encerrar')?.luz;
 
 describe('luzes das rotinas do Suporte', () => {
   it('tudo em dia', () => expect(luzes({})).toEqual(['verde', 'verde']));
@@ -32,5 +40,13 @@ describe('luzes das rotinas do Suporte', () => {
   it('Jira fora é vermelho; uma chave com problema é amarelo', () => {
     expect(luzes({ dsmmErro: 'Jira respondeu 401', dsmmLidaEm: ha(90) })[1]).toBe('vermelho');
     expect(luzes({ dsmmErro: '1 de 5 sem leitura' })[1]).toBe('amarelo');
+  });
+  it('encerramento tem luz própria', () => {
+    expect(encerrar({})).toBe('verde');
+    expect(encerrar({ revisao: null })).toBe('cinza');
+    expect(encerrar({ revisao: ha(400) })).toBe('vermelho');
+    expect(encerrar({ logEncerrar: { nivel: 'aviso', mensagem: 'grok fora', ocorrido_em: ha(59) } })).toBe(
+      'amarelo',
+    );
   });
 });

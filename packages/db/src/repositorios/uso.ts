@@ -1,4 +1,9 @@
-import { type CredencialRegistradora, type RegrasUso, lerRegrasUso } from '@saude/contracts';
+import {
+  type CredencialRegistradora,
+  type LojasRegistradora,
+  type RegrasUso,
+  lerRegrasUso,
+} from '@saude/contracts';
 import { sql } from 'kysely';
 import type { Banco } from '../conexao';
 
@@ -153,7 +158,13 @@ export interface RegistradoraDaEmpresa {
   credencial: CredencialRegistradora;
   ultima_ur: Date | null;
   lido_em: Date;
+  /** Dos últimos 8 dias, como a rotina mandava antes. Só vale para quem ainda não tem `paradasPorDia`. */
   motivos: MotivoDaRegistradora[];
+  /** Vazio = a rotina ainda não mandou o detalhe por dia. */
+  paradasPorDia: { dia: string; codigo: string; urs: number }[];
+  temDetalhe: boolean;
+  lojas: LojasRegistradora[];
+  referencias: string[];
   dias: {
     dia: string;
     parcelas: number | null;
@@ -171,12 +182,15 @@ export async function gravarRegistradora(
     credencial: CredencialRegistradora;
     ultima_ur: string | null;
     motivos: MotivoDaRegistradora[];
+    lojas: LojasRegistradora[];
+    referencias: string[];
     dias: {
       dia: string;
       parcelas: number | null;
       parcelas_com_ur: number | null;
       urs: number;
       aceitas: number;
+      detalhe?: { motivo: string; bandeira: string; urs: number }[];
     }[];
   }[],
 ) {
@@ -186,6 +200,8 @@ export async function gravarRegistradora(
         credencial: i.credencial,
         ultima_ur: i.ultima_ur ? new Date(i.ultima_ur) : null,
         motivos: JSON.stringify(i.motivos),
+        lojas: JSON.stringify(i.lojas),
+        referencias: JSON.stringify(i.referencias),
         lido_em: new Date(),
       };
       await trx
@@ -201,7 +217,13 @@ export async function gravarRegistradora(
       if (!i.dias.length) continue;
       await trx
         .insertInto('registradora_dias')
-        .values(i.dias.map((d) => ({ empresa_id: i.empresa_id, registradora: i.registradora, ...d })))
+        .values(
+          i.dias.map(({ detalhe, ...d }) => ({
+            empresa_id: i.empresa_id,
+            registradora: i.registradora,
+            ...d,
+          })),
+        )
         .onConflict((oc) =>
           oc.columns(['empresa_id', 'registradora', 'dia']).doUpdateSet({
             // rodada sem o MySQL não apaga a cobertura já lida
@@ -212,6 +234,31 @@ export async function gravarRegistradora(
           }),
         )
         .execute();
+      const comDetalhe = i.dias.filter((d) => d.detalhe);
+      if (!comDetalhe.length) continue;
+      await trx
+        .deleteFrom('registradora_detalhes')
+        .where('empresa_id', '=', i.empresa_id)
+        .where('registradora', '=', i.registradora)
+        .where(
+          'dia',
+          'in',
+          comDetalhe.map((d) => d.dia),
+        )
+        .execute();
+      const linhas = comDetalhe.flatMap((d) =>
+        (d.detalhe ?? []).map((x) => ({
+          empresa_id: i.empresa_id,
+          registradora: i.registradora,
+          dia: d.dia,
+          ...x,
+        })),
+      );
+      for (let k = 0; k < linhas.length; k += 1000)
+        await trx
+          .insertInto('registradora_detalhes')
+          .values(linhas.slice(k, k + 1000))
+          .execute();
     }
   });
 }
@@ -220,7 +267,7 @@ export async function gravarRegistradora(
 export async function registradora(db: Banco, desde: string, empresaIds?: string[]) {
   const r = new Map<string, RegistradoraDaEmpresa>();
   if (empresaIds && !empresaIds.length) return r;
-  const [situacoes, dias] = await Promise.all([
+  const [situacoes, dias, detalhes] = await Promise.all([
     db
       .selectFrom('registradora_situacao')
       .selectAll()
@@ -242,6 +289,14 @@ export async function registradora(db: Banco, desde: string, empresaIds?: string
       .groupBy(['empresa_id', 'dia'])
       .orderBy('dia')
       .execute(),
+    db
+      .selectFrom('registradora_detalhes')
+      .select(['empresa_id', 'dia', 'motivo', sql<number>`sum(urs)::int`.as('urs')])
+      .where('dia', '>=', desde)
+      .$if(!!empresaIds, (q) => q.where('empresa_id', 'in', empresaIds as string[]))
+      .groupBy(['empresa_id', 'dia', 'motivo'])
+      .orderBy('dia')
+      .execute(),
   ]);
   for (const s of situacoes) {
     const a = r.get(s.empresa_id);
@@ -253,6 +308,10 @@ export async function registradora(db: Banco, desde: string, empresaIds?: string
         ultima_ur: s.ultima_ur,
         lido_em: s.lido_em,
         motivos,
+        paradasPorDia: [],
+        temDetalhe: false,
+        lojas: s.lojas as LojasRegistradora[],
+        referencias: s.referencias as string[],
         dias: [],
       });
     else {
@@ -261,6 +320,8 @@ export async function registradora(db: Banco, desde: string, empresaIds?: string
       if (s.ultima_ur && (!a.ultima_ur || s.ultima_ur > a.ultima_ur)) a.ultima_ur = s.ultima_ur;
       if (s.lido_em > a.lido_em) a.lido_em = s.lido_em;
       a.motivos = [...a.motivos, ...motivos];
+      a.lojas = [...a.lojas, ...(s.lojas as LojasRegistradora[])];
+      a.referencias = [...a.referencias, ...(s.referencias as string[])];
     }
   }
   for (const d of dias)
@@ -271,7 +332,30 @@ export async function registradora(db: Banco, desde: string, empresaIds?: string
       urs: d.urs,
       aceitas: Number(d.aceitas),
     });
+  for (const d of detalhes) {
+    const x = r.get(d.empresa_id);
+    if (!x) continue;
+    x.temDetalhe = true;
+    if (d.motivo !== 'aceita') x.paradasPorDia.push({ dia: d.dia, codigo: d.motivo, urs: d.urs });
+  }
   return r;
+}
+
+/** URs da empresa por bandeira no período, só com os dias que têm detalhe. */
+export async function ursPorBandeira(db: Banco, empresaId: string, de: string, ate: string) {
+  return db
+    .selectFrom('registradora_detalhes')
+    .select([
+      'bandeira',
+      sql<number>`sum(urs)::int`.as('urs'),
+      sql<number>`coalesce(sum(urs) filter (where motivo <> 'aceita'), 0)::int`.as('paradas'),
+    ])
+    .where('empresa_id', '=', empresaId)
+    .where('dia', '>=', de)
+    .where('dia', '<=', ate)
+    .groupBy('bandeira')
+    .orderBy(sql`2 desc`)
+    .execute();
 }
 
 export async function ultimaLeituraRegistradora(db: Banco): Promise<Date | null> {

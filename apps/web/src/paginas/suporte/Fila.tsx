@@ -190,17 +190,19 @@ export function Fila() {
   );
 }
 
-function Numero({
+export function Numero({
   rotulo,
   valor,
   tom,
   para,
-}: { rotulo: string; valor?: number; tom: string; para?: string }) {
+  nota,
+}: { rotulo: string; valor?: number | string; tom: string; para?: string; nota?: string }) {
   const navegar = useNavigate();
   const conteudo = (
     <>
       <span style={{ fontSize: 13 }}>{rotulo}</span>
       <strong>{valor ?? '–'}</strong>
+      {nota && <small>{nota}</small>}
     </>
   );
   return para ? (

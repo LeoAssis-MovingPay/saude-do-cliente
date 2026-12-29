@@ -9,14 +9,14 @@ O painel tem dois modos, trocados no topo do menu:
 
 | Tela | Rota | Para quê |
 | --- | --- | --- |
-| Meu dia | `/suporte/meu-dia` | Primeira tela: avisos, as minhas demandas (prazo primeiro), as pendências sem dono com "Pegar para mim" e quem está sem resposta. |
+| Meu dia | `/suporte/meu-dia` | Primeira tela: números do dia, avisos, as minhas demandas com o próximo passo, o que os outros mudaram nelas, pendências sem dono, o que triar primeiro, clientes que pedem cuidado, como está o time e quem escreveu nos últimos 7 dias sem resposta. |
 | Fila | `/suporte` | Quadro com tudo que está aberto: Sem dono → Em andamento → Aguardando cliente → Aguardando dev → Bloqueada (interno) → Concluída (7 dias). Arraste o card para mudar; arrastar uma demanda sem dono para "Em andamento" faz de você o dono. |
 | Triagem | `/suporte/triagem` | O que chegou de fora (Slack, Grok) e ainda não é trabalho. Liga à empresa, escolhe dono e aceita, ou descarta. |
 | Detalhe | `/suporte/demandas/:id` | Linha do tempo (criação, mudanças, comentários, bloqueios), campos, saúde da empresa e impedimentos ligados. Botão "Estou bloqueado". |
-| Sem resposta | `/suporte/sem-resposta` | Conversas do WhatsApp em que o cliente falou por último, da maior espera para a menor. "Não precisa" tira até o cliente escrever de novo. |
-| Em massa | `/suporte/massa` | O mesmo assunto em muitos clientes. Dá para pegar todas, ligar uma DSMM em todas e concluir de uma vez. |
-| Regras | `/suporte/regras` | Quem é do time, o que vira demanda, orientações para o Grok, horário e intervalo da rotina, limites do problema em massa e "Rodar agora". Todos veem; só admin muda. |
-| Logs | `/suporte/logs` | Só as rotinas deste modo: leitura do WhatsApp (`grok.demandas`) e status das DSMMs (`suporte.dsmm`), com a luz de cada uma. |
+| Sem resposta | `/suporte/sem-resposta` | Conversas do WhatsApp em que o cliente falou por último, da maior espera para a menor. "Não precisa" tira até o cliente escrever de novo. Embaixo, o que a rotina encerrou em 7 dias, com o motivo e "Voltar para a lista". |
+| Em massa | `/suporte/massa` | O mesmo assunto em muitos clientes. Virar dono, abrir uma DSMM para todos, arquivar ou descartar. Abas Abertos, Arquivados e Descartados. |
+| Regras | `/suporte/regras` | Quem é do time, o que vira demanda, orientações para o Grok, horário e intervalo da rotina, encerramento, limites do problema em massa e "Rodar agora". Todos veem; só admin muda. |
+| Logs | `/suporte/logs` | Só as rotinas deste modo: leitura do WhatsApp (`grok.demandas`), encerramento (`grok.encerrar`) e status das DSMMs (`suporte.dsmm`), com a luz de cada uma. |
 | Impedimentos | `/suporte/impedimentos` | Problemas da própria MovingPay que travam o suporte: abertos, resolvidos, tempo parado em 30 dias e o que volta sempre (90 dias). |
 
 **Bloqueada (interno)** não é um status: é a demanda ligada a um impedimento que ainda não foi resolvido.
@@ -33,6 +33,18 @@ A idade do card fica verde até 1 dia, amarela até 3 e vermelha depois (SLA inf
   "Aguardando cliente", volta para "Em andamento".
 - **Problema em massa:** padrão de mais de 10 demandas do mesmo assunto no dia; com 3 empresas diferentes já avisa
   "possível". Os limites ficam na tela Regras.
+  - **Virar dono:** quem assume o problema leva também as demandas sem dono dele.
+  - **Arquivar:** acabou, mas o painel continua contando. Passou do limite de novo, o mesmo problema reabre com a marca
+    "Voltou" e gera aviso. Abaixo do limite, o card mostra quantas chegaram desde então. Pode concluir as demandas junto.
+  - **Descartar:** não era o mesmo problema. O assunto para de contar até alguém usar "Voltar a vigiar" ou "Reabrir".
+- **Encerramento:** rotina separada (`encerrar`, padrão a cada 2 h) que relê tudo que está parado, sem limite de 48 h.
+  - Sem resposta: sai quem já foi respondido, só agradeceu ou não pede nada, foi apagado no Chatwoot ou está parado há 30
+    dias ou mais (ajustável). Cliente escreveu de novo, volta. Quem alguém pôs de volta só sai com mensagem nova.
+  - Demandas: só com prova em mensagem posterior ao pedido. Padrão: conclui as sem dono e só sugere ("Parece resolvida")
+    nas que têm dono. Demanda com DSMM fica de fora. O motivo e os trechos ficam na demanda. "Ainda não" vale até
+    chegar mensagem nova.
+  - Só enxerga o WhatsApp: o que foi resolvido no Jira ou por telefone, sem ninguém avisar na conversa, continua aberto.
+- **Dono no card:** a Fila mostra foto e nome do dono; as minhas aparecem em azul.
 - **Link das conversas:** sai com o endereço do Chatwoot definido em Regras. O navegador guarda o login por endereço; com o
   IP do servidor, o Chatwoot pede login mesmo para quem já entrou pelo nome.
 - **Regras da tela** são o schema `RegrasSuporte` (`packages/contracts/src/regras-suporte.ts`). A rotina pergunta ao painel
@@ -71,11 +83,15 @@ A rotina que lê o WhatsApp está em [`infra/grok-servidor`](../infra/grok-servi
 | GET · POST | `/demandas/:id/dsmm` (rascunho e parecidas · cria no Jira) | painel:read · suporte:write |
 | GET | `/sem-resposta` · `/massa` · `/avisos` | painel:read |
 | POST | `/sem-resposta/:ref/dispensar` · `/sem-resposta/:ref/demanda` | suporte:write |
-| PATCH | `/massa/:id` (`status: resolvido`, `concluir_demandas`, `dono_id`, `dsmm_chave`) | suporte:write |
+| POST | `/sem-resposta/:ref/reabrir` · `/demandas/:id/manter` ("Ainda não") | suporte:write |
+| GET · POST | `/revisao` (só a rotina `encerrar` usa) | suporte:write |
+| PATCH | `/massa/:id` (`status: aberto\|arquivado\|descartado`, `observacao`, `concluir_demandas`, `dono_id`, `dsmm_chave`) | suporte:write |
+| GET · POST | `/massa/:id/dsmm` (rascunho juntando os clientes · cria uma só no Jira) | painel:read · suporte:write |
+| GET | `/meu-dia` | painel:read |
 | POST | `/avisos/ler` `{ ids }` | painel:read |
 | GET · PUT | `/regras` | painel:read · painel:write |
 | POST | `/regras/equipe` · `/regras/equipe/tirar` · `/regras/equipe/descartar` | painel:write |
-| POST | `/regras/rodar` | suporte:write |
+| POST | `/regras/rodar` · `/regras/encerrar` | suporte:write |
 | GET | `/rotinas` (luzes) | painel:read |
 | GET · POST | `/rotina` · `/conversas` (só a rotina do grok-servidor usa) | suporte:write |
 | GET | `/impedimentos?status=abertos\|resolvidos\|todos` | painel:read |
@@ -121,6 +137,9 @@ POST /api/v1/suporte/impedimentos
 - `0017_suporte_rotinas`: última leitura das DSMMs no Jira.
 - `0018_suporte_regras`: regras, participantes dos grupos e sugestões de equipe.
 - `0019_contexto_pedido`: fila de contexto.
+- `0023_encerramento`: motivo do encerramento, conversa reaberta e sugestão de concluir (`0020` a `0022` são da Saúde).
+- `0024_urs_e_massa`: dono, arquivado e descartado em `problemas_massa` (o que era `resolvido` virou `arquivado`); do lado
+  da Saúde, `registradora_detalhes` (URs por dia, motivo e bandeira) e a contagem de lojas.
 
 ## Próximos passos (fora desta versão)
 

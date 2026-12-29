@@ -12,6 +12,7 @@ import {
   BotaoConversa,
   Campo,
   Idade,
+  PareceResolvida,
   SeletorDono,
   SeletorEmpresa,
   SeletorPrioridade,
@@ -109,6 +110,7 @@ function ItemTriagem({ d }: { d: DemandaResumo }) {
           </div>
         )}
       </div>
+      {d.encerrar_motivo && <PareceResolvida id={d.id} motivo={d.encerrar_motivo} />}
       <div className="grade" style={{ ['--min' as string]: '200px' }}>
         <Campo
           rotulo="Empresa"

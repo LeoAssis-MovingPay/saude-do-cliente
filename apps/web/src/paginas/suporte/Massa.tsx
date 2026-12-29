@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useEu } from '../../api/conta';
 import {
@@ -10,11 +10,20 @@ import {
   useMassa,
 } from '../../api/suporte';
 import { Carregando, Falha } from '../../componentes/Estado';
-import { mensagemErro } from '../../componentes/suporte/comum';
+import { ModalDsmm } from '../../componentes/suporte/ModalDsmm';
+import { SeloPrioridade, mensagemErro } from '../../componentes/suporte/comum';
 
-/** O mesmo assunto em muitos clientes no mesmo dia: resolve uma vez, responde todo mundo. */
+const ABAS = [
+  ['aberto', 'Abertos', 'Nenhum problema em massa agora.'],
+  ['arquivado', 'Arquivados', 'Nada arquivado nos últimos 90 dias.'],
+  ['descartado', 'Descartados', 'Nenhum assunto descartado.'],
+] as const;
+
+/** O mesmo assunto em muitos clientes: um dono, uma DSMM, e depois arquivar para ver se volta. */
 export function Massa() {
   const q = useMassa();
+  const [aba, setAba] = useState<ProblemaMassa['status']>('aberto');
+  const de = (s: string) => q.data?.filter((p) => p.status === s) ?? [];
   return (
     <>
       <header>
@@ -23,46 +32,68 @@ export function Massa() {
         </span>
         <h1>Problemas em massa</h1>
         <p className="suave" style={{ margin: '4px 0 0', maxWidth: 760 }}>
-          Muitas demandas do mesmo assunto no dia viram problema em massa; com várias empresas diferentes, o
-          painel já avisa que pode ser. Os limites ficam em <Link to="/suporte/regras">Regras</Link>. Demanda
-          nova do assunto entra sozinha enquanto o problema estiver aberto.
+          O mesmo assunto em muitas demandas ou em várias empresas no mesmo dia. Os limites ficam em{' '}
+          <Link to="/suporte/regras">Regras</Link>. Arquivado, o painel continua de olho: se passar do limite
+          de novo, ele reabre e avisa.
         </p>
       </header>
       {q.isLoading ? (
         <Carregando />
       ) : q.error || !q.data ? (
         <Falha erro={q.error} />
-      ) : !q.data.length ? (
-        <section className="cartao logs-vazio">
-          <strong>Nenhum problema em massa agora.</strong>
-        </section>
       ) : (
-        q.data.map((p) => <CartaoMassa key={p.id} p={p} />)
+        <>
+          <div className="segmentado" role="group" aria-label="Situação" style={{ alignSelf: 'flex-start' }}>
+            {ABAS.map(([s, nome]) => (
+              <button key={s} type="button" aria-pressed={aba === s} onClick={() => setAba(s)}>
+                {nome} ({de(s).length})
+              </button>
+            ))}
+          </div>
+          {!de(aba).length && (
+            <section className="cartao logs-vazio">
+              <strong>{ABAS.find(([s]) => s === aba)?.[2]}</strong>
+            </section>
+          )}
+          {de(aba).map((p) => (
+            <CartaoMassa key={p.id} p={p} />
+          ))}
+        </>
       )}
     </>
   );
 }
 
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
 function CartaoMassa({ p }: { p: ProblemaMassa }) {
   const eu = useEu();
   const atualizar = useAtualizarMassa();
-  const [dsmm, setDsmm] = useState('');
+  const [painel, setPainel] = useState<'' | 'arquivar' | 'descartar'>('');
+  const [dsmm, setDsmm] = useState(false);
   const aberto = p.status === 'aberto';
   const empresas = [...new Set(p.demandas.map((d) => d.empresa_nome).filter(Boolean))] as string[];
-  const semDono = p.demandas.filter((d) => !d.dono_nome).length;
-  const abertas = p.demandas.filter((d) => d.status !== 'concluida').length;
-  const enviar = (e: FormEvent) => {
-    e.preventDefault();
-    atualizar.mutate({ id: p.id, dsmm_chave: dsmm.trim().toUpperCase() }, { onSuccess: () => setDsmm('') });
-  };
+  const vivas = p.demandas.filter((d) => d.status !== 'concluida');
+  const semDono = vivas.filter((d) => !d.dono_nome).length;
+  const meu = !!eu.data && p.dono_id === eu.data.id;
+  const mudar = (m: Omit<Parameters<typeof atualizar.mutate>[0], 'id'>) =>
+    atualizar.mutate({ id: p.id, ...m }, { onSuccess: () => setPainel('') });
+
   return (
     <section className={`cartao cartao-massa ${p.nivel} ${p.status}`}>
       <div className="linha entre">
         <div className="linha" style={{ gap: 8 }}>
           <h2>{p.rotulo}</h2>
-          <span className={`etiqueta ${!aberto ? 'tom-g' : p.nivel === 'massa' ? 'tom-r' : 'tom-a'}`}>
-            {!aberto ? 'Resolvido' : p.nivel === 'massa' ? 'Em massa' : 'Possível'}
-          </span>
+          {aberto && (
+            <span className={`etiqueta ${p.nivel === 'massa' ? 'tom-r' : 'tom-a'}`}>
+              {p.nivel === 'massa' ? 'Em massa' : 'Possível'}
+            </span>
+          )}
+          {p.voltas > 0 && (
+            <span className="etiqueta tom-roxo" title={p.voltou_em ? `Voltou há ${idade(p.voltou_em)}` : ''}>
+              Voltou {p.voltas === 1 ? '1 vez' : `${p.voltas} vezes`}
+            </span>
+          )}
           {p.dsmm_chave && (
             <a href={linkJira(p.dsmm_chave)} target="_blank" rel="noreferrer">
               {p.dsmm_chave} ↗
@@ -72,72 +103,167 @@ function CartaoMassa({ p }: { p: ProblemaMassa }) {
         <span className="suave">
           {aberto
             ? `começou há ${idade(p.criado_em)}`
-            : `por ${p.resolvido_por ?? '—'}, há ${idade(p.resolvido_em ?? p.criado_em)}`}
+            : `${p.status === 'arquivado' ? 'arquivado' : 'descartado'} por ${p.resolvido_por ?? '—'}, há ${idade(p.resolvido_em ?? p.criado_em)}`}
         </span>
       </div>
       <p style={{ margin: 0 }}>
-        <strong>{p.demandas.length}</strong> demandas de <strong>{empresas.length}</strong> empresa
-        {empresas.length === 1 ? '' : 's'}
-        {empresas.length ? `: ${empresas.join(', ')}` : ''}
+        <strong>{plural(p.demandas.length, 'demanda', 'demandas')}</strong> de{' '}
+        <strong>{plural(empresas.length, 'empresa', 'empresas')}</strong>
+        {empresas.length ? `: ${empresas.join(', ')}` : ''}. Dono:{' '}
+        <strong>{p.dono_nome ? (meu ? `${p.dono_nome} (você)` : p.dono_nome) : 'ninguém ainda'}</strong>.
       </p>
-      <details>
+      {p.observacao && <p className="suave observacao-massa">{p.observacao}</p>}
+      {p.status === 'arquivado' && (
+        <p className="suave" style={{ margin: 0 }}>
+          {p.depois?.demandas
+            ? `Desde que foi arquivado, ${p.depois.demandas === 1 ? 'chegou 1 demanda' : `chegaram ${p.depois.demandas} demandas`} deste assunto${p.depois.empresas ? `, de ${plural(p.depois.empresas, 'empresa', 'empresas')}` : ''}. Ainda abaixo do limite.`
+            : 'Nenhuma demanda nova deste assunto desde que foi arquivado.'}
+        </p>
+      )}
+      {p.status === 'descartado' && (
+        <p className="suave" style={{ margin: 0 }}>
+          Este assunto não vira mais problema em massa. As demandas continuam separadas na Triagem e na Fila.
+        </p>
+      )}
+      <details open={aberto && p.demandas.length <= 5}>
         <summary>Ver demandas</summary>
         <ul className="demandas-massa">
           {p.demandas.map((d) => (
             <li key={d.id}>
               <Link to={`/suporte/demandas/${d.id}`}>{d.titulo}</Link>{' '}
               <span className="suave">
-                {d.empresa_nome ?? 'Sem empresa'} · {ROTULO_STATUS[d.status]} · {d.dono_nome ?? 'sem dono'}
-              </span>
+                {d.empresa_nome ?? 'Sem empresa'} · {ROTULO_STATUS[d.status]} · {d.dono_nome ?? 'sem dono'} ·
+                há {idade(d.criado_em)}
+              </span>{' '}
+              <SeloPrioridade prioridade={d.prioridade} />
+              {d.resumo && <div className="suave resumo-massa">{d.resumo}</div>}
             </li>
           ))}
         </ul>
       </details>
       {atualizar.error && <p className="erro">{mensagemErro(atualizar.error)}</p>}
-      {aberto && (
+
+      {painel ? (
+        <Confirmar
+          acao={painel}
+          abertas={vivas.length}
+          ocupado={atualizar.isPending}
+          aoCancelar={() => setPainel('')}
+          aoConfirmar={(observacao, concluir) =>
+            mudar({
+              status: painel === 'arquivar' ? 'arquivado' : 'descartado',
+              observacao: observacao || null,
+              ...(concluir ? { concluir_demandas: true } : {}),
+            })
+          }
+        />
+      ) : aberto ? (
         <div className="linha" style={{ gap: 8 }}>
-          {!!semDono && eu.data && (
+          {eu.data?.id && (!meu || semDono > 0) && (
+            <button
+              type="button"
+              className="botao primario"
+              disabled={atualizar.isPending}
+              title={semDono ? `Você assume o problema e as ${semDono} demandas sem dono` : undefined}
+              onClick={() => mudar({ dono_id: eu.data?.id ?? undefined })}
+            >
+              {meu ? `Pegar as ${semDono} sem dono` : 'Virar dono'}
+            </button>
+          )}
+          {!p.dsmm_chave && (
+            <button type="button" className="botao" onClick={() => setDsmm(true)}>
+              Abrir ou ligar DSMM
+            </button>
+          )}
+          <button type="button" className="botao" onClick={() => setPainel('arquivar')}>
+            Arquivar
+          </button>
+          <button type="button" className="botao perigo" onClick={() => setPainel('descartar')}>
+            Descartar
+          </button>
+        </div>
+      ) : (
+        <div className="linha" style={{ gap: 8 }}>
+          {p.status === 'descartado' && (
             <button
               type="button"
               className="botao"
               disabled={atualizar.isPending}
-              onClick={() => atualizar.mutate({ id: p.id, dono_id: eu.data?.id ?? undefined })}
+              onClick={() => mudar({ status: 'arquivado' })}
             >
-              Pegar as {semDono} sem dono
+              Voltar a vigiar
             </button>
           )}
-          <form className="linha" style={{ gap: 8 }} onSubmit={enviar}>
-            <input
-              className="campo"
-              aria-label="DSMM para ligar em todas"
-              placeholder="DSMM-123"
-              style={{ width: 130 }}
-              value={dsmm}
-              onChange={(e) => setDsmm(e.target.value)}
-            />
-            <button type="submit" className="botao" disabled={!dsmm.trim() || atualizar.isPending}>
-              Ligar DSMM em todas
-            </button>
-          </form>
-          <span style={{ flex: 1 }} />
           <button
             type="button"
             className="botao"
             disabled={atualizar.isPending}
-            onClick={() => atualizar.mutate({ id: p.id, status: 'resolvido' })}
+            onClick={() => mudar({ status: 'aberto' })}
           >
-            Resolvido, falta avisar clientes
-          </button>
-          <button
-            type="button"
-            className="botao primario"
-            disabled={atualizar.isPending}
-            onClick={() => atualizar.mutate({ id: p.id, status: 'resolvido', concluir_demandas: true })}
-          >
-            Resolvido e concluir as {abertas}
+            Reabrir
           </button>
         </div>
       )}
+      {dsmm && <ModalDsmm alvo={{ tipo: 'massa', id: p.id }} aoFechar={() => setDsmm(false)} />}
     </section>
+  );
+}
+
+function Confirmar({
+  acao,
+  abertas,
+  ocupado,
+  aoCancelar,
+  aoConfirmar,
+}: {
+  acao: 'arquivar' | 'descartar';
+  abertas: number;
+  ocupado: boolean;
+  aoCancelar: () => void;
+  aoConfirmar: (observacao: string, concluir: boolean) => void;
+}) {
+  const [texto, setTexto] = useState('');
+  const [concluir, setConcluir] = useState(false);
+  const arquivar = acao === 'arquivar';
+  return (
+    <form
+      className="confirmar-massa"
+      onSubmit={(e) => {
+        e.preventDefault();
+        aoConfirmar(texto.trim(), concluir);
+      }}
+    >
+      <p style={{ margin: 0 }}>
+        {arquivar ? (
+          <>
+            <strong>Arquivar:</strong> acabou por agora. Se o assunto passar do limite de novo, o problema
+            reabre com a marca "Voltou" e o time recebe um aviso.
+          </>
+        ) : (
+          <>
+            <strong>Descartar:</strong> não é o mesmo problema. As demandas continuam abertas, cada uma por
+            si, e este assunto para de avisar até alguém voltar atrás.
+          </>
+        )}
+      </p>
+      <label className="rotulo-campo">
+        {arquivar ? 'O que resolveu (opcional)' : 'Por que não é (opcional)'}
+        <input className="campo" maxLength={500} value={texto} onChange={(e) => setTexto(e.target.value)} />
+      </label>
+      {arquivar && abertas > 0 && (
+        <label className="linha" style={{ gap: 8, flexWrap: 'nowrap' }}>
+          <input type="checkbox" checked={concluir} onChange={(e) => setConcluir(e.target.checked)} />
+          Concluir também {abertas === 1 ? 'a demanda aberta' : `as ${abertas} demandas abertas`}
+        </label>
+      )}
+      <div className="linha" style={{ gap: 8 }}>
+        <button type="submit" className="botao primario" disabled={ocupado}>
+          {arquivar ? 'Arquivar' : 'Descartar'}
+        </button>
+        <button type="button" className="botao" onClick={aoCancelar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }

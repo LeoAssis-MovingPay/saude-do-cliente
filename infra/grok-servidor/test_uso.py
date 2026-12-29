@@ -64,10 +64,15 @@ class Registradora(unittest.TestCase):
             "a": {"cliente": "223", "registradora": "CERC", "ultima": None},
             "b": {"cliente": "223", "registradora": "CERC", "ultima": None},
         }
-        envios = {"2026-12-22": [{"ref": "a", "categoria": "aceita", "n": 8}, {"ref": "a", "categoria": "loja_sem_cadastro", "n": 2}]}
-        r = u.montar_registradora(refs, ["2026-12-21", "2026-12-22"], envios, {"2026-12-21": {}, "2026-12-22": {"223": [50, 48]}}, {})
-        self.assertEqual(r[0]["dias"][0], {"dia": "2026-12-21", "parcelas": 0, "parcelas_com_ur": 0, "urs": 0, "aceitas": 0})
-        self.assertEqual(r[0]["dias"][1], {"dia": "2026-12-22", "parcelas": 50, "parcelas_com_ur": 48, "urs": 10, "aceitas": 8})
+        envios = {"2026-12-22": [{"ref": "a", "categoria": "aceita", "bandeira": "VCC", "n": 5}, {"ref": "a", "categoria": "aceita", "bandeira": "MCC", "n": 3},
+                                 {"ref": "a", "categoria": "loja_sem_cadastro", "bandeira": None, "n": 2}]}
+        r = u.montar_registradora(refs, ["2026-12-21", "2026-12-22"], envios, {"2026-12-21": {}, "2026-12-22": {"223": [50, 48]}}, {},
+                                  {"a": [{"codigo": "loja_sem_cadastro", "lojas": 1, "urs": 2, "maior": 2, "http": []}]})
+        self.assertEqual(r[0]["dias"][0], {"dia": "2026-12-21", "parcelas": 0, "parcelas_com_ur": 0, "urs": 0, "aceitas": 0, "detalhe": []})
+        self.assertEqual(r[0]["dias"][1], {"dia": "2026-12-22", "parcelas": 50, "parcelas_com_ur": 48, "urs": 10, "aceitas": 8,
+                                           "detalhe": [{"motivo": "aceita", "bandeira": "MCC", "urs": 3}, {"motivo": "aceita", "bandeira": "VCC", "urs": 5},
+                                                       {"motivo": "loja_sem_cadastro", "bandeira": "?", "urs": 2}]})
+        self.assertEqual((r[0]["lojas"][0]["lojas"], r[0]["referencia"], r[1]["lojas"]), (1, "a", []))
         self.assertEqual(r[0]["motivos"], [{"codigo": "loja_sem_cadastro", "urs": 2, "desde": "2026-12-22"}])
         self.assertIsNone(r[1]["dias"][1]["parcelas"])  # segunda referência não conta as parcelas de novo
         sem_mysql = u.montar_registradora(refs, ["2026-12-22"], envios, None, {})

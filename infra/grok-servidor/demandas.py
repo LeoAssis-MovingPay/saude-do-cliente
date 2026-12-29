@@ -26,12 +26,18 @@ BRASILIA = timezone(timedelta(hours=-3))
 
 # "**+55 41 99999-0000 - Fulano:**\n\ntexto": como o Evolution põe quem falou no grupo
 PREFIXO = re.compile(r"^\*\*(\+[0-9 ()-]+?) - (.+?):\*\*\s*", re.S)
-# só agradecimento, "ok" ou reação: não é alguém esperando resposta
-CORTESIA = re.compile(
-    r"^(muito |mto )?(ok(ay)?|obrigad[oa]s?|obg|valeu|vlw|perfeito|certo|combinado|show|beleza|blz|top|"
-    r"entendi(do)?|ciente|de nada|excelente|otimo|maravilha|feito|joia|agradeco|gratid[aã]o)"
-    r"([ ,!.]*(ok|muito|mto|obrigad[oa]s?|obg|pela (ajuda|atencao)|pelo retorno|pessoal|gente|valeu|a?t[eé] mais))*[ !.,]*$",
-    re.I,
+# só agradecimento ou "ok": não é alguém esperando resposta. Tem que ter uma palavra destas...
+AGRADECE = set(
+    "ok okay okey obrigado obrigada obrigados obrigadas obrigadao brigado brigada obg obgd valeu vlw perfeito perfeita "
+    "certo combinado show beleza blz top entendi entendido ciente excelente otimo maravilha feito joia agradeco "
+    "agradecemos agradecido agradecida grato grata gratidao resolvido resolveu funcionou recebido".split()
+)
+# ...e o resto só pode ser enfeite. Qualquer outra palavra ("não", "mas", "repasse") tira a mensagem daqui.
+ENFEITE = set(
+    "muito mto muita super demais de nada pela pelo pelas pelos por a o as os e ajuda atencao retorno suporte agilidade "
+    "apoio informacao informacoes esclarecimento esclarecimentos disponibilidade pessoal gente time equipe todos todas "
+    "ate mais logo amanha bom boa dia tarde noite otima tudo abraco abracos bjs deu voces voce vcs vc amigo amiga "
+    "foi mesmo querido querida senhor senhora sr sra".split()
 )
 
 
@@ -39,6 +45,11 @@ def sem_acento(s):
     import unicodedata
 
     return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
+
+
+def cortar(v, maximo):
+    """Corta como o painel conta (UTF-16): emoji vale 2. Com v[:400] uma mensagem longa com emoji é recusada."""
+    return v.encode("utf-16-le", "replace")[: maximo * 2].decode("utf-16-le", "ignore")
 
 
 def chave_tel(t):
@@ -90,12 +101,28 @@ def ler_mensagem(m, equipe):
         "em": int(m["created_at"]),
         "lado": lado,
         "autor": autor,
-        "texto": mascarar(texto)[:1000],
+        "texto": cortar(mascarar(texto), 1000),
     }
 
 
 def cortesia(m):
-    return bool(CORTESIA.match(sem_acento(m["texto"]).strip()))
+    """Só agradeceu. Nome próprio logo depois do agradecimento ("Obrigada, Marcos") ou da saudação ("Boa tarde, Igor") também vale."""
+    texto = m["texto"].strip()
+    if "?" in texto or re.search(r"\d", texto):
+        return False
+    achou, nomes, saudou = False, 0, False
+    for original in re.findall(r"[^\W_]+", texto):
+        p = sem_acento(original).lower()
+        curta = re.sub(r"(.)\1+", r"\1", p)  # "muuuuito", "diaa"
+        if p in AGRADECE or curta in AGRADECE:
+            achou = True
+        elif p in ENFEITE or curta in ENFEITE or re.fullmatch(r"(k{2,}|(ha|he|rs)+)", p):
+            saudou = saudou or curta in ("dia", "tarde", "noite")
+        elif (achou or saudou) and original[0].isupper() and not original.isupper() and nomes < 2:
+            nomes += 1
+        else:
+            return False
+    return achou
 
 
 def esperando(msgs):
@@ -158,7 +185,7 @@ def participantes(ref, brutas):
             vistos[chave_tel(p.group(1))] = {
                 "conversa_ref": ref,
                 "telefone": "+" + re.sub(r"\D", "", p.group(1)),
-                "nome": p.group(2).strip()[:120] or None,
+                "nome": cortar(p.group(2).strip(), 120) or None,
             }
     return list(vistos.values())
 
@@ -318,14 +345,14 @@ def coletar(destino):
         ini = esperando(msgs)
         foto.append({
             "conversa_ref": ref,
-            "nome": (quem.get("name") or "")[:200] or None,
+            "nome": cortar(quem.get("name") or "", 200) or None,
             "jid": quem.get("identifier") or quem.get("phone_number"),
             "link": link,
             "ultima_msg_ref": str(msgs[-1]["id"]),
             "ultima_em": iso(msgs[-1]["em"]),
             "esperando_desde": iso(ini["em"]) if ini else None,
-            "autor": (ini["autor"] or "")[:120] or None if ini else None,
-            "trecho": ini["texto"][:400] if ini else None,
+            "autor": cortar(ini["autor"] or "", 120) or None if ini else None,
+            "trecho": cortar(ini["texto"], 400) if ini else None,
         })
         recente = c["last_activity_at"] >= inicio  # conversa só da releitura não vai para o Grok
         novas = recente and any(m["id"] > e["analisada"] and m["lado"] == "cliente" and not cortesia(m) for m in msgs)
@@ -405,7 +432,7 @@ def coletar(destino):
 
 
 def texto(v, maximo):
-    return re.sub(r"[ \t]+", " ", v).strip()[:maximo] or None if isinstance(v, str) else None
+    return cortar(re.sub(r"[ \t]+", " ", v).strip(), maximo) or None if isinstance(v, str) else None
 
 
 def prazo(v):
@@ -559,7 +586,7 @@ def falhou():
 def registrar(nivel, mensagem):
     if os.environ.get("DEMANDAS_SIMULAR") == "1":
         return
-    painel("/logs", {"nivel": nivel, "origem": "grok.demandas", "mensagem": mensagem[:2000]})
+    painel("/logs", {"nivel": nivel, "origem": "grok.demandas", "mensagem": cortar(mensagem, 2000)})
 
 
 if __name__ == "__main__":

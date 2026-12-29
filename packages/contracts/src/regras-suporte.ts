@@ -7,6 +7,9 @@ import { Telefone } from './comum';
  */
 const instrucao = z.string().trim().max(3000).default('');
 export const INTERVALOS_ROTINA = [5, 10, 15, 30, 60, 120] as const;
+/** 0 = não encerra por tempo. */
+export const DIAS_PARADA = [0, 15, 30, 45, 60, 90] as const;
+export const INTERVALOS_ENCERRAR_H = [1, 2, 4, 6, 12, 24] as const;
 
 /** Onde o time entra no Chatwoot. Trocar aqui só muda o padrão; o valor de verdade fica na tela Regras. */
 export const CHATWOOT_PADRAO = 'https://chatwoot.movingpay.corp';
@@ -57,6 +60,25 @@ export const RegrasSuporte = z.object({
         .transform((d) => [...new Set(d)].sort()),
     })
     .refine((r) => r.inicio_h < r.fim_h, { message: 'o início tem que ser antes do fim', path: ['fim_h'] })
+    .default({}),
+  /** Rotina separada, que encerra o que já acabou. Usa o horário e os dias de `rotina`. */
+  encerramento: z
+    .object({
+      ativa: z.boolean().default(true),
+      /** Desligada: só encerra o óbvio (o suporte respondeu, ou foi só agradecimento). */
+      ia: z.boolean().default(true),
+      intervalo_h: z
+        .number()
+        .refine((n) => (INTERVALOS_ENCERRAR_H as readonly number[]).includes(n), 'intervalo fora da lista')
+        .default(2),
+      /** Sem resposta parada há tantos dias sai da lista. */
+      dias_parada: z
+        .number()
+        .refine((n) => (DIAS_PARADA as readonly number[]).includes(n), 'prazo fora da lista')
+        .default(30),
+      /** Demanda resolvida: só sugerir, concluir as que não têm dono, ou concluir todas. */
+      demandas: z.enum(['sugerir', 'sem_dono', 'todas']).default('sem_dono'),
+    })
     .default({}),
   links: z
     .object({

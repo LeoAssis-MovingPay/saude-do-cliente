@@ -1,18 +1,22 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  JobRecalcularSaude,
-  LoteConexoes,
-  LoteRegistradora,
-  LoteUso,
-  NivelLog,
-  RegrasUso,
+import {
+  type JobRecalcularSaude,
+  type LoteConexoes,
+  type LoteRegistradora,
+  type LoteUso,
+  type NivelLog,
+  type RegrasUso,
+  consultaDasParadas,
+  demandaDaRegistradora,
+  nomeArranjo,
 } from '@saude/contracts';
-import { type Banco, logs, painel, tpv, uso } from '@saude/db';
+import { type Banco, logs, painel, suporte, tpv, uso } from '@saude/db';
 import {
   type ConfigScore,
   avaliarRegistradora,
   diaLocal,
   indicesDeUso,
+  janelaRegistradora,
   lerConfigScore,
   nivelDeUso,
   somarMeses,
@@ -34,6 +38,18 @@ export const MOTIVOS_REGISTRADORA: Record<string, { texto: string; acao: string 
   erro_registradora: { texto: 'A registradora recusou o envio', acao: 'Ver o erro no Manager' },
   outro: { texto: 'Ainda sem resposta da registradora', acao: 'Conferir se foram reenviadas' },
 };
+
+type Detalhe = { motivo: string; bandeira: string; urs: number }[] | undefined;
+/** O mesmo cliente com duas referências: junta por motivo e bandeira. Um lado sem detalhe = dia sem detalhe. */
+function somarDetalhe(a: Detalhe, b: Detalhe): Detalhe {
+  if (!a || !b) return undefined;
+  const m = new Map<string, { motivo: string; bandeira: string; urs: number }>();
+  for (const x of [...a, ...b]) {
+    const k = `${x.motivo}|${x.bandeira}`;
+    m.set(k, { ...x, urs: x.urs + (m.get(k)?.urs ?? 0) });
+  }
+  return [...m.values()];
+}
 
 export interface UsoEmpresa {
   indice: number | null;
@@ -175,6 +191,8 @@ export class UsoService {
           credencial: i.credencial,
           ultima_ur: i.ultima_ur,
           motivos: i.motivos,
+          lojas: i.lojas,
+          referencias: i.referencia ? [i.referencia] : [],
           dias: i.dias,
         });
         continue;
@@ -193,12 +211,15 @@ export class UsoService {
                 parcelas_com_ur: mais(b.parcelas_com_ur, d.parcelas_com_ur),
                 urs: b.urs + d.urs,
                 aceitas: b.aceitas + d.aceitas,
+                detalhe: somarDetalhe(b.detalhe, d.detalhe),
               }
             : d,
         );
       }
       a.dias = [...dias.values()];
       a.motivos = [...a.motivos, ...i.motivos];
+      a.lojas = [...a.lojas, ...i.lojas];
+      if (i.referencia) a.referencias = [...a.referencias, i.referencia];
       if (a.credencial === 'ok') a.credencial = i.credencial;
       if (i.ultima_ur && (!a.ultima_ur || Date.parse(i.ultima_ur) > Date.parse(a.ultima_ur)))
         a.ultima_ur = i.ultima_ur;
@@ -250,11 +271,28 @@ export class UsoService {
 
   private montar(x: uso.RegistradoraDaEmpresa, c: ConfigScore) {
     const a = avaliarRegistradora(x, this.hoje(), c.registradora, c.faixas);
+    const { inicio, limite } = janelaRegistradora(this.hoje(), c.registradora.carenciaDiasUteis);
+    // a mesma janela da nota: os motivos somam exatamente as URs paradas
+    const lidos = x.temDetalhe
+      ? x.paradasPorDia
+          .filter((p) => p.dia >= inicio && p.dia <= limite)
+          .map((p) => ({ codigo: p.codigo, urs: p.urs, desde: p.dia, ate: p.dia as string | null }))
+      : x.motivos.map((m) => ({ ...m, ate: null }));
     const motivos = new Map<
       string,
-      { codigo: string; texto: string; acao: string; urs: number; desde: string }
+      {
+        codigo: string;
+        texto: string;
+        acao: string;
+        urs: number;
+        desde: string;
+        ate: string | null;
+        lojas: number | null;
+        maior: number | null;
+        http: number[];
+      }
     >();
-    for (const m of x.motivos) {
+    for (const m of lidos) {
       const t =
         MOTIVOS_REGISTRADORA[m.codigo] ?? (MOTIVOS_REGISTRADORA.outro as { texto: string; acao: string });
       const b = motivos.get(t.texto);
@@ -263,7 +301,18 @@ export class UsoService {
         ...t,
         urs: (b?.urs ?? 0) + m.urs,
         desde: b && b.desde < m.desde ? b.desde : m.desde,
+        ate: b?.ate && m.ate && b.ate > m.ate ? b.ate : m.ate,
+        lojas: null,
+        maior: null,
+        http: [],
       });
+    }
+    for (const m of motivos.values()) {
+      const dela = x.lojas.filter((l) => l.codigo === m.codigo);
+      if (!dela.length) continue;
+      m.lojas = dela.reduce((s, l) => s + l.lojas, 0);
+      m.maior = Math.max(...dela.map((l) => l.maior));
+      m.http = [...new Set(dela.flatMap((l) => l.http))].sort((p, q) => p - q);
     }
     return {
       ...a,
@@ -368,6 +417,60 @@ export class UsoService {
     return x
       ? { ...this.montar(x, c), dias: x.dias, carencia_dias_uteis: c.registradora.carenciaDiasUteis }
       : null;
+  }
+
+  /** Página de URs da empresa: tudo da aba, mais dia a dia, bandeira, meses e a demanda já escrita. */
+  async paginaDeUrs(id: string) {
+    const [regs, c, empresa] = await Promise.all([
+      uso.registradora(this.db, this.desde(), [id]),
+      this.configScore(),
+      painel.obterEmpresa(this.db, id),
+    ]);
+    if (!empresa) return null;
+    const base = { empresa: { id: empresa.id, nome: empresa.nome } };
+    const x = regs.get(id);
+    if (!x) return { ...base, registradora: null };
+    const { inicio, limite } = janelaRegistradora(this.hoje(), c.registradora.carenciaDiasUteis);
+    const mes = this.mesRef();
+    const [bandeiras, meses, demandas] = await Promise.all([
+      uso.ursPorBandeira(this.db, id, inicio, limite),
+      uso.usoPorMes(this.db, somarMeses(mes, -5)),
+      suporte.demandasDaRegistradora(this.db, id),
+    ]);
+    const m = this.montar(x, c);
+    const dias = x.dias
+      .filter((d) => d.dia >= inicio)
+      .map((d) => {
+        const doDia = x.paradasPorDia.filter((p) => p.dia === d.dia).sort((a, b) => b.urs - a.urs);
+        const t = doDia[0] && (MOTIVOS_REGISTRADORA[doDia[0].codigo] ?? MOTIVOS_REGISTRADORA.outro);
+        return { ...d, na_carencia: d.dia > limite, motivo: t?.texto ?? null };
+      });
+    const porBandeira = bandeiras.map((b) => ({ codigo: b.bandeira, nome: nomeArranjo(b.bandeira), ...b }));
+    const registradora = {
+      ...m,
+      dias,
+      carencia_dias_uteis: c.registradora.carenciaDiasUteis,
+      de: inicio,
+      ate: limite,
+      tem_detalhe: x.temDetalhe,
+      bandeiras: porBandeira,
+      urs_por_mes: this.mesesAte(mes, 6).flatMap((k) => {
+        const urs = meses.get(id)?.get(k)?.urs;
+        return urs == null ? [] : [{ mes: k, urs }];
+      }),
+      consultas: x.referencias.map((r) => consultaDasParadas(r, inicio)),
+    };
+    return {
+      ...base,
+      registradora,
+      demandas,
+      nova_demanda: demandaDaRegistradora({
+        ...registradora,
+        empresa,
+        referencias: x.referencias,
+        dias: dias.filter((d) => !d.na_carencia),
+      }),
+    };
   }
 
   /** Transações por mês das empresas, para o ticket médio na tela TPV. */

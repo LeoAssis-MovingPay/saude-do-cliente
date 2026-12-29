@@ -2,7 +2,9 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'reac
 import { Link } from 'react-router-dom';
 import { ErroApi } from '../../api/cliente';
 import { useEmpresasCadastro } from '../../api/consultas';
+import { useEu } from '../../api/conta';
 import {
+  type DadosDemanda,
   type DemandaResumo,
   type OrigemDemanda,
   type PrioridadeDemanda,
@@ -13,9 +15,11 @@ import {
   idade,
   linkJira,
   tomIdade,
+  useAtualizarDemanda,
   useCriarDemanda,
   useCriarImpedimento,
   useEquipe,
+  useManterDemanda,
   useResumoSuporte,
 } from '../../api/suporte';
 import { Avatar } from '../Avatar';
@@ -123,7 +127,7 @@ export function SeloDsmm({
 }
 
 /** Em http o navegador não libera a área de transferência moderna: usa o jeito antigo. */
-async function copiar(texto: string): Promise<boolean> {
+export async function copiar(texto: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(texto);
@@ -203,6 +207,63 @@ export function Idade({ desde, rotulo }: { desde: string; rotulo?: string }) {
   );
 }
 
+/** Primeiro e último nome: no time há mais de um Gustavo. */
+const nomeCurto = (nome: string) => {
+  const p = nome.trim().split(/\s+/);
+  return p.length > 1 ? `${p[0]} ${p.at(-1)}` : nome;
+};
+
+/** Foto e nome de quem é dono. O meu fica destacado, para achar de longe no quadro. */
+export function Dono({ id, nome, foto }: { id: string | null; nome: string; foto: string | null }) {
+  const eu = useEu();
+  const meu = !!id && eu.data?.id === id;
+  return (
+    <span className={`dono-card ${meu ? 'meu' : ''}`} title={meu ? `${nome} (você)` : `Dono: ${nome}`}>
+      <span>{nomeCurto(nome)}</span>
+      <Avatar nome={nome} foto={foto} tamanho={24} />
+    </span>
+  );
+}
+
+/** A rotina acha que acabou, mas quem fecha é uma pessoa: concluir ou dizer que ainda não. */
+export function PareceResolvida({
+  id,
+  motivo,
+  children,
+}: { id: string; motivo: string; children?: ReactNode }) {
+  const atualizar = useAtualizarDemanda();
+  const manter = useManterDemanda();
+  const ocupado = atualizar.isPending || manter.isPending;
+  const erro = atualizar.error ?? manter.error;
+  return (
+    <div className="parece-resolvida">
+      <div>
+        <strong>Parece resolvida.</strong> {motivo}
+        {children}
+        {erro && <p className="erro">{mensagemErro(erro)}</p>}
+      </div>
+      <div className="linha" style={{ gap: 8 }}>
+        <button
+          type="button"
+          className="botao botao-pequeno"
+          disabled={ocupado}
+          onClick={() => manter.mutate(id)}
+        >
+          Ainda não
+        </button>
+        <button
+          type="button"
+          className="botao botao-pequeno primario"
+          disabled={ocupado}
+          onClick={() => atualizar.mutate({ id, status: 'concluida' })}
+        >
+          Concluir
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Card da demanda na Fila (arrastável entre colunas). */
 export function CartaoDemanda({ d, arrastavel }: { d: DemandaResumo; arrastavel: boolean }) {
   const fechada = d.status === 'concluida' || d.status === 'descartada';
@@ -236,15 +297,18 @@ export function CartaoDemanda({ d, arrastavel }: { d: DemandaResumo; arrastavel:
           {d.problema_id && !fechada && <span className="etiqueta tom-a">Em massa</span>}
         </div>
       )}
+      {d.encerrar_motivo && !fechada && (
+        <span className="etiqueta tom-g" title={d.encerrar_motivo}>
+          Parece resolvida
+        </span>
+      )}
       <div className="linha entre" style={{ gap: 6 }}>
         <span className="suave" style={{ fontSize: 12 }}>
           {d.ticket_chave ?? ''}
           {d.bloqueada && !fechada && <span className="etiqueta tom-r">🚧 Bloqueada</span>}
         </span>
         {d.dono_nome ? (
-          <span title={`Dono: ${d.dono_nome}`}>
-            <Avatar nome={d.dono_nome} foto={d.dono_foto} tamanho={24} />
-          </span>
+          <Dono id={d.dono_id} nome={d.dono_nome} foto={d.dono_foto} />
         ) : (
           <span className="suave" style={{ fontSize: 12 }}>
             sem dono
@@ -276,16 +340,28 @@ export function AvisoImpedimentos() {
   );
 }
 
+/** `inicial` = rascunho de outra tela (URs, por exemplo). O contexto dele vai junto e aparece para conferir. */
 export function ModalNovaDemanda({
   aoFechar,
   aoCriar,
-}: { aoFechar: () => void; aoCriar?: (id: string) => void }) {
+  inicial,
+}: {
+  aoFechar: () => void;
+  aoCriar?: (id: string) => void;
+  inicial?: DadosDemanda & { titulo: string };
+}) {
   const criar = useCriarDemanda();
-  const [titulo, setTitulo] = useState('');
-  const [descricao, setDescricao] = useState('');
-  const [empresa, setEmpresa] = useState('');
+  const [titulo, setTitulo] = useState(inicial?.titulo ?? '');
+  const [descricao, setDescricao] = useState(inicial?.descricao ?? '');
+  const [empresa, setEmpresa] = useState(inicial?.empresa_id ?? '');
+  const c = inicial?.contexto;
+  const levaJunto = [
+    ['Próximo passo', c?.proximo_passo],
+    ['Evidências', c?.evidencias],
+    ['Como listar as URs', c?.como_replicar],
+  ].filter((x): x is [string, string] => !!x[1]);
   const [dono, setDono] = useState('');
-  const [prioridade, setPrioridade] = useState<PrioridadeDemanda>('media');
+  const [prioridade, setPrioridade] = useState<PrioridadeDemanda>(inicial?.prioridade ?? 'media');
   const [solicitante, setSolicitante] = useState('');
   const [ticket, setTicket] = useState('');
   const [link, setLink] = useState('');
@@ -302,6 +378,9 @@ export function ModalNovaDemanda({
         solicitante: solicitante.trim() || null,
         ticket_chave: ticket.trim() || null,
         origem_link: link.trim() || null,
+        assunto: inicial?.assunto ?? null,
+        assunto_rotulo: inicial?.assunto_rotulo ?? null,
+        contexto: c ?? null,
       },
       {
         onSuccess: (d) => {
@@ -329,11 +408,25 @@ export function ModalNovaDemanda({
           Detalhes
           <textarea
             className="campo area"
-            rows={4}
+            rows={c ? 11 : 4}
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
           />
         </label>
+        {!!levaJunto.length && (
+          <details className="leva-junto">
+            <summary>
+              Também vai na demanda:{' '}
+              {levaJunto.map(([r]) => r.charAt(0).toLowerCase() + r.slice(1)).join(', ')}
+            </summary>
+            {levaJunto.map(([rotulo, texto]) => (
+              <div key={rotulo}>
+                <strong>{rotulo}</strong>
+                <pre>{texto}</pre>
+              </div>
+            ))}
+          </details>
+        )}
         <div className="grade" style={{ ['--min' as string]: '200px' }}>
           <Campo
             rotulo="Empresa"
