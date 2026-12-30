@@ -25,6 +25,7 @@ import * as m0023 from './migracoes/0023_encerramento';
 import * as m0024 from './migracoes/0024_urs_e_massa';
 import * as m0025 from './migracoes/0025_prioridade_pelo_uso';
 import * as m0026 from './migracoes/0026_peso_uso_e_criticos';
+import * as m0027 from './migracoes/0027_massa_vinculada';
 
 /**
  * Lista explícita de migrações (funciona igual em ts e no build). Nova migração:
@@ -57,6 +58,7 @@ const MIGRACOES: Record<string, Migration> = {
   '0024_urs_e_massa': m0024,
   '0025_prioridade_pelo_uso': m0025,
   '0026_peso_uso_e_criticos': m0026,
+  '0027_massa_vinculada': m0027,
 };
 
 class ProvedorEmCodigo implements MigrationProvider {

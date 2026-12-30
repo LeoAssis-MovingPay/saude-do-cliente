@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEu } from '../../api/conta';
 import {
   type DemandaResumo,
   type StatusDemanda,
+  idade,
   useAtualizarDemanda,
   useDemandas,
   useResumoSuporte,
@@ -25,7 +26,7 @@ const COLUNAS: Coluna[] = [
   { id: 'aguardando_cliente', titulo: 'Aguardando cliente', dica: 'A bola está com o cliente.' },
   { id: 'aguardando_dev', titulo: 'Aguardando dev', dica: 'Depende de uma DSMM.' },
   { id: 'bloqueada', titulo: 'Bloqueada (interno)', dica: 'Travada por um impedimento da MovingPay.' },
-  { id: 'concluida', titulo: 'Concluída', dica: 'Últimos 7 dias.' },
+  { id: 'concluida', titulo: 'Concluída', dica: 'Nada concluído nas últimas 24 horas.' },
 ];
 
 const FILTROS = [
@@ -48,6 +49,8 @@ export function Fila() {
   const qUrl = params.get('q') ?? '';
   const [busca, setBusca] = useState(qUrl);
   const [nova, setNova] = useState(false);
+  const [concluidas, setConcluidas] = useState(lerConcluidas);
+  const [semana, setSemana] = useState(false);
   const [sobre, setSobre] = useState<string | null>(null);
   const eu = useEu();
   const resumo = useResumoSuporte();
@@ -82,6 +85,18 @@ export function Fila() {
     const c = coluna(d);
     if (c) porColuna.get(c)?.push(d);
   }
+
+  const fechadas = (porColuna.get('concluida') ?? []).sort((a, b) => fimDe(b) - fimDe(a));
+  const deHoje = fechadas.filter((d) => Date.now() - fimDe(d) < DIA);
+  porColuna.set('concluida', semana ? fechadas : deHoje);
+  const mostrarConcluidas = (sim: boolean) => {
+    setConcluidas(sim);
+    try {
+      localStorage.setItem('fila-concluidas', sim ? 'sim' : 'nao');
+    } catch {
+      // sem armazenamento: vale só até recarregar
+    }
+  };
 
   return (
     <>
@@ -145,13 +160,15 @@ export function Fila() {
       ) : lista.error ? (
         <Falha erro={lista.error} />
       ) : (
-        <div className="quadro" aria-label="Quadro de demandas">
+        <div className={`quadro${concluidas ? '' : ' sem-concluidas'}`} aria-label="Quadro de demandas">
           {COLUNAS.map((c) => {
             const itens = porColuna.get(c.id) ?? [];
+            const fim = c.id === 'concluida';
+            const recolhida = fim && !concluidas;
             return (
               <section
                 key={c.id}
-                className={`quadro-coluna ${c.id} ${sobre === c.id ? 'sobre' : ''}`}
+                className={`quadro-coluna ${c.id} ${sobre === c.id ? 'sobre' : ''} ${recolhida ? 'recolhida' : ''}`}
                 aria-label={c.titulo}
                 onDragOver={(e) => {
                   if (c.id === 'bloqueada') return;
@@ -164,16 +181,45 @@ export function Fila() {
                   soltar(c.id, e.dataTransfer.getData('text/demanda'));
                 }}
               >
-                <header title={c.dica}>
-                  <h2>{c.titulo}</h2>
-                  <span className="quadro-total">{itens.length}</span>
-                </header>
-                <div className="quadro-cards">
-                  {itens.map((d) => (
-                    <CartaoDemanda key={d.id} d={d} arrastavel={c.id !== 'bloqueada'} />
-                  ))}
-                  {!itens.length && <p className="quadro-vazio">{c.dica}</p>}
-                </div>
+                {recolhida ? (
+                  <button type="button" className="quadro-abrir" onClick={() => mostrarConcluidas(true)}>
+                    <span className="quadro-total">{deHoje.length}</span>
+                    <span>Concluída</span>
+                  </button>
+                ) : (
+                  <>
+                    <header title={fim ? undefined : c.dica}>
+                      <h2>{c.titulo}</h2>
+                      <span className="linha" style={{ gap: 8 }}>
+                        {fim && (
+                          <button
+                            type="button"
+                            className="botao-link"
+                            onClick={() => mostrarConcluidas(false)}
+                          >
+                            Ocultar
+                          </button>
+                        )}
+                        <span className="quadro-total">{itens.length}</span>
+                      </span>
+                    </header>
+                    <div className="quadro-cards">
+                      {itens.map((d) =>
+                        fim ? (
+                          <Concluida key={d.id} d={d} />
+                        ) : (
+                          <CartaoDemanda key={d.id} d={d} arrastavel={c.id !== 'bloqueada'} />
+                        ),
+                      )}
+                      {!itens.length && <p className="quadro-vazio">{c.dica}</p>}
+                    </div>
+                    {fim && fechadas.length > deHoje.length && (
+                      <button type="button" className="botao-link" onClick={() => setSemana(!semana)}>
+                        {semana ? 'Só as últimas 24 horas' : `Ver as ${fechadas.length} dos últimos 7 dias`}
+                      </button>
+                    )}
+                  </>
+                )}
               </section>
             );
           })}
@@ -187,6 +233,37 @@ export function Fila() {
         />
       )}
     </>
+  );
+}
+
+const DIA = 86_400_000;
+const fimDe = (d: DemandaResumo) => new Date(d.concluida_em ?? d.status_desde ?? d.criado_em).getTime();
+function lerConcluidas() {
+  try {
+    return localStorage.getItem('fila-concluidas') !== 'nao';
+  } catch {
+    return true;
+  }
+}
+
+/** Já acabou: só o que ajuda a achar de novo. Arrastar de volta reabre. */
+function Concluida({ d }: { d: DemandaResumo }) {
+  return (
+    <Link
+      to={`/suporte/demandas/${d.id}`}
+      className="demanda-concluida"
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/demanda', d.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+    >
+      <strong>{d.titulo}</strong>
+      <span className="suave">
+        {d.empresa_nome ?? d.solicitante ?? 'Sem empresa'} · {d.dono_nome ?? 'sem dono'} · há{' '}
+        {idade(new Date(fimDe(d)).toISOString())}
+      </span>
+    </Link>
   );
 }
 

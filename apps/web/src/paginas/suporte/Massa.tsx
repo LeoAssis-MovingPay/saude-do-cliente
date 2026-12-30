@@ -56,7 +56,7 @@ export function Massa() {
             </section>
           )}
           {de(aba).map((p) => (
-            <CartaoMassa key={p.id} p={p} />
+            <CartaoMassa key={p.id} p={p} todos={q.data} />
           ))}
         </>
       )}
@@ -66,12 +66,16 @@ export function Massa() {
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-function CartaoMassa({ p }: { p: ProblemaMassa }) {
+function CartaoMassa({ p, todos }: { p: ProblemaMassa; todos: ProblemaMassa[] }) {
   const eu = useEu();
   const atualizar = useAtualizarMassa();
-  const [painel, setPainel] = useState<'' | 'arquivar' | 'descartar'>('');
+  const [painel, setPainel] = useState<'' | 'arquivar' | 'descartar' | 'vincular'>('');
   const [dsmm, setDsmm] = useState(false);
   const aberto = p.status === 'aberto';
+  const principal = p.vinculado_a ? todos.find((x) => x.id === p.vinculado_a) : undefined;
+  const vinculados = todos.filter((x) => x.vinculado_a === p.id);
+  // um vinculado leva ao principal dele, então só os principais aparecem para escolher
+  const alvos = todos.filter((x) => x.id !== p.id && x.status !== 'descartado' && !x.vinculado_a);
   const empresas = [...new Set(p.demandas.map((d) => d.empresa_nome).filter(Boolean))] as string[];
   const vivas = p.demandas.filter((d) => d.status !== 'concluida');
   const semDono = vivas.filter((d) => !d.dono_nome).length;
@@ -113,7 +117,37 @@ function CartaoMassa({ p }: { p: ProblemaMassa }) {
         <strong>{p.dono_nome ? (meu ? `${p.dono_nome} (você)` : p.dono_nome) : 'ninguém ainda'}</strong>.
       </p>
       {p.observacao && <p className="suave observacao-massa">{p.observacao}</p>}
-      {p.status === 'arquivado' && (
+      {vinculados.length > 0 && (
+        <div className="vinculados-massa">
+          <strong>Mesma causa, com outro assunto:</strong>
+          <ul>
+            {vinculados.map((v) => (
+              <li key={v.id}>
+                {v.rotulo}{' '}
+                <span className="suave">
+                  {plural(v.demandas.length, 'demanda', 'demandas')}, começou há {idade(v.criado_em)}
+                </span>
+                <button
+                  type="button"
+                  className="botao-link"
+                  disabled={atualizar.isPending}
+                  onClick={() => atualizar.mutate({ id: v.id, vinculado_a: null })}
+                >
+                  Desvincular
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {p.vinculado_a && (
+        <p style={{ margin: 0 }}>
+          Vinculado a <strong>{principal?.rotulo ?? 'outro problema'}</strong>
+          {principal && ` (${principal.status === 'aberto' ? 'aberto' : 'arquivado'})`}. Demanda nova deste
+          assunto conta lá.
+        </p>
+      )}
+      {p.status === 'arquivado' && !p.vinculado_a && (
         <p className="suave" style={{ margin: 0 }}>
           {p.depois?.demandas
             ? `Desde que foi arquivado, ${p.depois.demandas === 1 ? 'chegou 1 demanda' : `chegaram ${p.depois.demandas} demandas`} deste assunto${p.depois.empresas ? `, de ${plural(p.depois.empresas, 'empresa', 'empresas')}` : ''}. Ainda abaixo do limite.`
@@ -143,7 +177,14 @@ function CartaoMassa({ p }: { p: ProblemaMassa }) {
       </details>
       {atualizar.error && <p className="erro">{mensagemErro(atualizar.error)}</p>}
 
-      {painel ? (
+      {painel === 'vincular' ? (
+        <Vincular
+          alvos={alvos}
+          ocupado={atualizar.isPending}
+          aoCancelar={() => setPainel('')}
+          aoConfirmar={(alvo) => mudar({ vinculado_a: alvo })}
+        />
+      ) : painel ? (
         <Confirmar
           acao={painel}
           abertas={vivas.length}
@@ -194,6 +235,27 @@ function CartaoMassa({ p }: { p: ProblemaMassa }) {
               Voltar a vigiar
             </button>
           )}
+          {p.status === 'arquivado' &&
+            (p.vinculado_a ? (
+              <button
+                type="button"
+                className="botao"
+                disabled={atualizar.isPending}
+                onClick={() => mudar({ vinculado_a: null })}
+              >
+                Desvincular
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="botao"
+                disabled={!alvos.length}
+                title={alvos.length ? undefined : 'Não há outro problema aberto ou arquivado'}
+                onClick={() => setPainel('vincular')}
+              >
+                Vincular a outro
+              </button>
+            ))}
           <button
             type="button"
             className="botao"
@@ -206,6 +268,64 @@ function CartaoMassa({ p }: { p: ProblemaMassa }) {
       )}
       {dsmm && <ModalDsmm alvo={{ tipo: 'massa', id: p.id }} aoFechar={() => setDsmm(false)} />}
     </section>
+  );
+}
+
+function Vincular({
+  alvos,
+  ocupado,
+  aoCancelar,
+  aoConfirmar,
+}: {
+  alvos: ProblemaMassa[];
+  ocupado: boolean;
+  aoCancelar: () => void;
+  aoConfirmar: (alvo: string) => void;
+}) {
+  const [alvo, setAlvo] = useState('');
+  const grupos = [
+    ['Acontecendo agora', alvos.filter((a) => a.status === 'aberto')],
+    ['Já aconteceram', alvos.filter((a) => a.status === 'arquivado')],
+  ] as const;
+  return (
+    <form
+      className="confirmar-massa"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (alvo) aoConfirmar(alvo);
+      }}
+    >
+      <p style={{ margin: 0 }}>
+        <strong>Vincular:</strong> é a mesma causa, só apareceu com outro assunto. Este continua arquivado, e
+        demanda nova dele passa a contar no problema escolhido.
+      </p>
+      <label className="rotulo-campo">
+        Vincular a
+        <select className="campo" required value={alvo} onChange={(e) => setAlvo(e.target.value)}>
+          <option value="">Selecione</option>
+          {grupos.map(
+            ([nome, lista]) =>
+              lista.length > 0 && (
+                <optgroup key={nome} label={nome}>
+                  {lista.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.rotulo} ({plural(a.demandas.length, 'demanda', 'demandas')}, há {idade(a.criado_em)})
+                    </option>
+                  ))}
+                </optgroup>
+              ),
+          )}
+        </select>
+      </label>
+      <div className="linha" style={{ gap: 8 }}>
+        <button type="submit" className="botao primario" disabled={!alvo || ocupado}>
+          Vincular
+        </button>
+        <button type="button" className="botao" onClick={aoCancelar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }
 

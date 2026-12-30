@@ -11,6 +11,7 @@ import {
   SyncContatosChatwoot,
   SyncGruposChatwoot,
   UsuarioEntrada,
+  VincularUsuarios,
 } from '@saude/contracts';
 import { z } from 'zod';
 import { type Chamador, ChamadorAtual, Escopos } from '../../comum/auth';
@@ -75,6 +76,17 @@ export class CadastroController {
   @Escopos('painel:write')
   atualizarEmpresa(@Param('id') id: string, @Body(new ZodPipe(EmpresaEntrada)) e: EmpresaEntrada) {
     return this.service.atualizarEmpresa(id, e);
+  }
+
+  @Post('empresas/:id/usuarios')
+  @HttpCode(200)
+  @Escopos('painel:write')
+  vincularUsuarios(
+    @Param('id') id: string,
+    @Body(new ZodPipe(VincularUsuarios)) b: VincularUsuarios,
+    @ChamadorAtual() c: Chamador,
+  ) {
+    return this.service.vincularUsuarios(id, b.usuario_ids, c.nome);
   }
 
   @Delete('empresas/:id')

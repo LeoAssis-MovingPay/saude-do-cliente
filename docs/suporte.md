@@ -145,3 +145,12 @@ POST /api/v1/suporte/impedimentos
 
 - Bot do Slack: reações 🎫 e 🚧 chamando os endpoints acima; resumo diário.
 - Regra de score "demanda envelhecendo" no `score-engine` (falta definir os pesos).
+
+## Fila: concluídas (30/12/2026)
+A coluna mostra só as das últimas 24 horas, em linhas curtas; "Ver as N dos últimos 7 dias" abre o resto. "Ocultar" recolhe
+a coluna (fica guardado no navegador), e ainda dá para soltar um card nela. Coluna comprida rola por dentro.
+
+## Problema em massa: vincular (30/12/2026)
+Um arquivado pode ser vinculado a outro problema, aberto ou arquivado, menos descartado (`problemas_massa.vinculado_a`,
+migração `0027`). É a mesma causa com outro assunto: demanda nova dele conta no principal, e os dois assuntos somam para
+passar do limite. O vínculo tem um nível só; reabrir ou descartar desfaz.

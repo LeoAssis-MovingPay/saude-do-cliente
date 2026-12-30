@@ -152,41 +152,31 @@
   color: #fff;
 }
 
-/* A bolinha do canto: escura no tema escuro, clara no tema claro. */
+/* Botão do canto: lua no tema escuro, sol no claro. */
 .bola-tema {
   position: fixed;
-  right: 6px;
-  bottom: 6px;
+  right: 14px;
+  bottom: 14px;
   z-index: 30;
-  width: 28px;
-  height: 28px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--borda-forte);
   border-radius: 50%;
-  background: none;
+  background: var(--superficie);
+  color: #b54708;
+  box-shadow: var(--sombra-alta);
   cursor: pointer;
-  opacity: 0.55;
-  transition: opacity 0.15s;
+  transition: background-color 0.15s, border-color 0.15s;
 }
-.bola-tema:hover,
-.bola-tema:focus-visible {
-  opacity: 1;
+:root[data-tema="escuro"] .bola-tema {
+  background: var(--superficie-3);
+  color: var(--primaria);
 }
-.bola-tema span {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1.5px solid var(--texto-3);
-  background: #fff;
-  transition: transform 0.15s;
-}
-:root[data-tema="escuro"] .bola-tema span {
-  background: #1d3a7a;
-}
-.bola-tema:hover span {
-  transform: scale(1.25);
+.bola-tema:hover {
+  border-color: var(--primaria);
 }
 @media print {
   .bola-tema {

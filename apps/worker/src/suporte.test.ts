@@ -75,6 +75,33 @@ describe.skipIf(!url)('modo Suporte no banco', () => {
     expect(await suporte.massaAberta(db, 'repasse')).toBeUndefined();
   });
 
+  it('arquivado vinculado conta no principal, aberto ou arquivado', async () => {
+    for (const e of ['emp_a', 'emp_b', 'emp_c']) await nova('repasse', e);
+    for (const e of ['emp_a', 'emp_b', 'emp_c']) await nova('extrato', e);
+    const id = async (a: string) =>
+      (await suporte.listarMassa(db)).find((p) => p.assunto === a)?.id as string;
+    const [repasse, extrato] = [await id('repasse'), await id('extrato')];
+    await suporte.atualizarMassa(db, extrato, {
+      status: 'arquivado',
+      resolvido_em: new Date(),
+      vinculado_a: repasse,
+    });
+
+    // principal aberto: uma demanda só do assunto vinculado já entra nele
+    const d = await nova('extrato', 'emp_a');
+    expect((await suporte.demandaCrua(db, d))?.problema_id).toBe(repasse);
+    expect(await suporte.massaAberta(db, 'extrato')).toBeUndefined();
+
+    // principal arquivado: os dois assuntos somam para passar do limite, e quem volta é o principal
+    await suporte.atualizarMassa(db, repasse, { status: 'arquivado', resolvido_em: new Date() });
+    await nova('extrato', 'emp_a');
+    await nova('repasse', 'emp_b');
+    expect(await suporte.massaAberta(db, 'repasse')).toBeUndefined();
+    await nova('extrato', 'emp_c');
+    expect(await suporte.massaAberta(db, 'repasse')).toMatchObject({ id: repasse, voltas: 1 });
+    expect(await suporte.massaAberta(db, 'extrato')).toBeUndefined();
+  });
+
   it('DSMM concluída tira de Aguardando dev e avisa uma vez; reaberta volta', async () => {
     const id = await nova('erro', 'emp_a', { status: 'aguardando_dev', dsmm_chave: 'DSMM-1' });
     const ler = (status: string, categoria: string) =>

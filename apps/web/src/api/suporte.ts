@@ -498,6 +498,8 @@ export interface ProblemaMassa {
   observacao: string | null;
   voltas: number;
   voltou_em: string | null;
+  /** Mesma causa de outro problema: o assunto deste conta lá. */
+  vinculado_a: string | null;
   /** Do mesmo assunto, chegaram depois de arquivar e ainda não passaram do limite. */
   depois: { demandas: number; empresas: number } | null;
   demandas: {
@@ -530,6 +532,7 @@ export const useAtualizarMassa = () =>
       concluir_demandas?: boolean;
       dono_id?: string;
       dsmm_chave?: string | null;
+      vinculado_a?: string | null;
     }) => api(`/suporte/massa/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(m) }),
   );
 

@@ -774,6 +774,38 @@ export async function massaAberta(db: Banco, assunto: string) {
     .executeTakeFirst();
 }
 
+/** Assunto de um arquivado que foi vinculado a outro problema: o assunto do principal, onde ele passa a contar. */
+export async function assuntoPrincipal(db: Banco, assunto: string): Promise<string | null> {
+  const r = await db
+    .selectFrom('problemas_massa as v')
+    .innerJoin('problemas_massa as p', 'p.id', 'v.vinculado_a')
+    .select('p.assunto')
+    .where('v.assunto', '=', assunto)
+    .where('p.status', '<>', 'descartado')
+    .executeTakeFirst();
+  return r?.assunto ?? null;
+}
+
+/** Os assuntos que contam juntos: o do principal e os vinculados a ele. */
+export async function assuntosJuntos(db: Banco, principal: string): Promise<string[]> {
+  const r = await db
+    .selectFrom('problemas_massa as v')
+    .innerJoin('problemas_massa as p', 'p.id', 'v.vinculado_a')
+    .select('v.assunto')
+    .where('p.assunto', '=', principal)
+    .execute();
+  return [...new Set([principal, ...r.map((x) => x.assunto)])];
+}
+
+/** Um nível só: os vinculados a `id` passam para `principal` (null = voltam a contar sozinhos). */
+export async function passarVinculos(db: Banco, id: string, principal: string | null) {
+  await db
+    .updateTable('problemas_massa')
+    .set({ vinculado_a: principal })
+    .where('vinculado_a', '=', id)
+    .execute();
+}
+
 /** O que já aconteceu com o assunto: descartado não conta mais; arquivado reabre se voltar. */
 export async function massaFechada(db: Banco, assunto: string) {
   const r = await db
@@ -789,11 +821,11 @@ export async function massaFechada(db: Banco, assunto: string) {
   };
 }
 
-export async function demandasDoDia(db: Banco, assunto: string) {
+export async function demandasDoDia(db: Banco, assuntos: string[]) {
   return db
     .selectFrom('demandas')
-    .select(['id', 'empresa_id', 'problema_id', 'assunto_rotulo'])
-    .where('assunto', '=', assunto)
+    .select(['id', 'empresa_id', 'problema_id', 'assunto', 'assunto_rotulo'])
+    .where('assunto', 'in', assuntos)
     .where('status', '<>', 'descartada')
     .where(
       sql<boolean>`(criado_em at time zone 'America/Sao_Paulo')::date = (now() at time zone 'America/Sao_Paulo')::date`,
@@ -821,6 +853,7 @@ export async function atualizarMassa(
     observacao?: string | null;
     voltas?: number;
     voltou_em?: Date;
+    vinculado_a?: string | null;
   },
 ) {
   return db.updateTable('problemas_massa').set(campos).where('id', '=', id).returningAll().executeTakeFirst();
@@ -854,7 +887,7 @@ export async function listarMassa(db: Banco) {
       // do mesmo assunto, chegaram depois de arquivar e ainda não passaram do limite
       sql<{ demandas: number; empresas: number }>`(select json_build_object(
           'demandas', count(*), 'empresas', count(distinct n.empresa_id)) from demandas n
-        where n.assunto = p.assunto and n.criado_em > p.resolvido_em and n.problema_id is distinct from p.id
+        where (n.assunto = p.assunto or n.assunto in (select v.assunto from problemas_massa v where v.vinculado_a = p.id)) and n.criado_em > p.resolvido_em and n.problema_id is distinct from p.id
           and n.status <> 'descartada')`.as('depois'),
     ])
     .select(
@@ -885,6 +918,9 @@ export async function listarMassa(db: Banco) {
         eb('p.status', '=', 'aberto'),
         eb('p.status', '=', 'descartado'),
         eb('p.resolvido_em', '>', sql<Date>`now() - interval '90 days'`),
+        // principal ou vinculado não some da tela pela idade
+        eb('p.vinculado_a', 'is not', null),
+        sql<boolean>`exists (select 1 from problemas_massa v where v.vinculado_a = p.id)`,
       ]),
     )
     .orderBy('p.status', 'asc')

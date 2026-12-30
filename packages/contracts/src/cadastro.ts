@@ -36,6 +36,10 @@ export const EmpresaEntrada = z.object({
 });
 export type EmpresaEntrada = z.infer<typeof EmpresaEntrada>;
 
+/** Traz para a empresa quem já está cadastrado em outra. */
+export const VincularUsuarios = z.object({ usuario_ids: z.array(z.string().min(1).max(80)).min(1).max(100) });
+export type VincularUsuarios = z.infer<typeof VincularUsuarios>;
+
 export const UsuarioEntrada = z.object({
   empresa_id: z.string().min(1),
   nome: Texto(120),

@@ -22,7 +22,7 @@ import {
   normalizarNome,
   normalizarTelefone,
 } from '@saude/contracts';
-import { type Banco, SEM_VINCULO, uso } from '@saude/db';
+import { type Banco, SEM_VINCULO, logs, uso } from '@saude/db';
 import * as ingestao from '@saude/ingestao';
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
@@ -387,15 +387,56 @@ export class CadastroService {
     }
   }
 
+  /** Muda de empresa levando mensagens, atendimentos e tickets; as duas empresas são recalculadas. */
+  async vincularUsuarios(empresaId: string, usuarioIds: string[], por: string) {
+    const empresa = await this.db
+      .selectFrom('empresas')
+      .select(['id', 'nome'])
+      .where('id', '=', empresaId)
+      .executeTakeFirst();
+    if (!empresa) throw new NotFoundException({ erro: 'empresa_nao_encontrada' });
+    const usuarios = await this.db
+      .selectFrom('usuarios')
+      .select(['id', 'empresa_id'])
+      .where('id', 'in', usuarioIds)
+      .where('empresa_id', '<>', empresaId)
+      .execute();
+    for (const u of usuarios) {
+      const efeitos = await this.db
+        .transaction()
+        .execute((trx) => ingestao.moverUsuarioDeEmpresa(trx, u.id, empresaId, this.config.FUSO));
+      await this.efeitos.aplicar(efeitos);
+    }
+    if (usuarios.length)
+      await logs
+        .gravar(this.db, [
+          {
+            nivel: 'info',
+            origem: 'cadastro',
+            mensagem: `${usuarios.length} ${usuarios.length === 1 ? 'usuário vinculado' : 'usuários vinculados'} a ${empresa.nome}.`,
+            detalhes: { empresa_id: empresaId, usuarios },
+            enviado_por: por,
+          },
+        ])
+        .catch(() => undefined);
+    return { vinculados: usuarios.length };
+  }
+
   async atualizarUsuario(id: string, u: UsuarioEntrada) {
     try {
-      const r = await this.db
-        .updateTable('usuarios')
-        .set({ ...u, atualizado_em: new Date() })
-        .where('id', '=', id)
-        .returning('id')
-        .executeTakeFirst();
+      // trocou a empresa pelo formulário: o histórico vai junto, como em Vincular; tudo ou nada
+      const { r, efeitos } = await this.db.transaction().execute(async (trx) => {
+        const efeitos = await ingestao.moverUsuarioDeEmpresa(trx, id, u.empresa_id, this.config.FUSO);
+        const r = await trx
+          .updateTable('usuarios')
+          .set({ ...u, atualizado_em: new Date() })
+          .where('id', '=', id)
+          .returning('id')
+          .executeTakeFirst();
+        return { r, efeitos };
+      });
       if (!r) throw new NotFoundException({ erro: 'usuario_nao_encontrado' });
+      await this.efeitos.aplicar(efeitos);
       if (u.telefone) await this.revincularMensagens([u.telefone]);
       return r;
     } catch (err) {

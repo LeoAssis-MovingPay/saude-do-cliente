@@ -566,6 +566,8 @@ export interface ProblemasMassaTable {
   observacao: string | null;
   voltas: Generated<number>;
   voltou_em: Timestamp | null;
+  /** O problema principal, quando este é a mesma causa com outro assunto. */
+  vinculado_a: string | null;
 }
 
 export interface ConversasEsperaTable {

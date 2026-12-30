@@ -737,7 +737,12 @@ export class SuporteService {
         if (await suporte.massaAberta(trx, atual.assunto))
           throw new ConflictException({ erro: 'ja_existe_um_problema_aberto_deste_assunto' });
       }
+      const vinculo = m.vinculado_a ? await this.principalPara(trx, atual, m.vinculado_a) : m.vinculado_a;
+      // reaberto ou descartado, volta a andar sozinho; descartado também solta quem apontava para ele
+      const soltar = mudou && m.status !== 'arquivado';
+      if (mudou && m.status === 'descartado') await suporte.passarVinculos(trx, id, null);
       const campos = {
+        ...(soltar ? { vinculado_a: null } : vinculo !== undefined ? { vinculado_a: vinculo } : {}),
         ...(m.dsmm_chave !== undefined ? { dsmm_chave: m.dsmm_chave } : {}),
         ...(m.dono_id !== undefined ? { dono_id: m.dono_id } : {}),
         ...(m.observacao !== undefined ? { observacao: m.observacao } : {}),
@@ -749,7 +754,10 @@ export class SuporteService {
             }
           : {}),
       };
-      return Object.keys(campos).length ? await suporte.atualizarMassa(trx, id, campos) : atual;
+      const novo = Object.keys(campos).length ? await suporte.atualizarMassa(trx, id, campos) : atual;
+      // o que chegou hoje deste assunto e ainda está solto já entra no principal
+      if (vinculo) await avaliarMassa(trx, atual.assunto);
+      return novo;
     });
     for (const d of await suporte.demandasDaMassa(this.db, id)) {
       const mudanca: AtualizacaoDemanda = {
@@ -765,6 +773,25 @@ export class SuporteService {
       if (Object.keys(mudanca).length) await this.atualizarDemanda(d.id, mudanca, quem);
     }
     return p;
+  }
+
+  /** Confere o alvo e devolve o principal dele, para o vínculo ter sempre um nível só. */
+  private async principalPara(
+    trx: Banco,
+    atual: { id: string; status: string; assunto: string },
+    alvoId: string,
+  ): Promise<string> {
+    if (atual.status !== 'arquivado')
+      throw new ConflictException({ erro: 'so_um_problema_arquivado_pode_ser_vinculado' });
+    await suporte.travarAssunto(trx, atual.assunto);
+    let alvo = await suporte.massaCrua(trx, alvoId);
+    if (alvo?.vinculado_a) alvo = await suporte.massaCrua(trx, alvo.vinculado_a);
+    if (!alvo) throw new NotFoundException({ erro: 'problema_inexistente' });
+    if (alvo.id === atual.id) throw new ConflictException({ erro: 'os_dois_ja_estao_vinculados' });
+    if (alvo.status === 'descartado')
+      throw new ConflictException({ erro: 'problema_descartado_nao_recebe_vinculo' });
+    await suporte.passarVinculos(trx, atual.id, alvo.id);
+    return alvo.id;
   }
 
   async rascunhoDsmmMassa(id: string) {

@@ -81,21 +81,27 @@ export async function registrarStatusDsmm(db: Banco, lidos: StatusDsmmLido[]) {
 /**
  * Conta as demandas de hoje com o mesmo assunto. Passou do limite (tela Regras; padrão: mais de 10) vira problema
  * em massa; com várias empresas diferentes (padrão: 3) já avisa que pode ser. Enquanto o problema estiver aberto, demanda nova do assunto entra nele (mesmo em outro dia).
+ * Assunto vinculado a outro problema conta junto com ele.
  * Assunto arquivado que passa do limite de novo reabre o mesmo problema e avisa; descartado não conta mais.
  * Chamar dentro da transação que gravou a demanda.
  */
-export async function avaliarMassa(trx: Banco, assunto: string): Promise<string | null> {
-  await suporte.travarAssunto(trx, assunto);
+export async function avaliarMassa(trx: Banco, assuntoDaDemanda: string): Promise<string | null> {
+  await suporte.travarAssunto(trx, assuntoDaDemanda);
+  // vinculado a outro problema: conta lá (trava sempre do vinculado para o principal, sem cruzar)
+  const principal = await suporte.assuntoPrincipal(trx, assuntoDaDemanda);
+  if (principal && principal !== assuntoDaDemanda) await suporte.travarAssunto(trx, principal);
+  const assunto = principal ?? assuntoDaDemanda;
   const aberta = await suporte.massaAberta(trx, assunto);
   // as de um problema já resolvido hoje não contam: senão a próxima demanda reabriria tudo
-  const hoje = (await suporte.demandasDoDia(trx, assunto)).filter(
+  const hoje = (await suporte.demandasDoDia(trx, await suporte.assuntosJuntos(trx, assunto))).filter(
     (d) => !d.problema_id || d.problema_id === aberta?.id,
   );
   const empresas = new Set(hoje.map((d) => d.empresa_id).filter(Boolean)).size;
   const nivel = nivelMassa(hoje.length, empresas, (await regrasSuporte.regras(trx)).massa);
   if (!aberta && !nivel) return null;
 
-  const rotulo = hoje.find((d) => d.assunto_rotulo)?.assunto_rotulo ?? assunto.replace(/-/g, ' ');
+  const rotulo =
+    hoje.find((d) => d.assunto === assunto && d.assunto_rotulo)?.assunto_rotulo ?? assunto.replace(/-/g, ' ');
   const novo = !aberta;
   const antes = novo ? await suporte.massaFechada(trx, assunto) : null;
   // alguém já disse que este assunto não é problema em massa

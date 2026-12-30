@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icone } from './Icone';
 
 type Tema = 'escuro' | 'claro';
 
@@ -20,7 +21,7 @@ export function BolaTema() {
   const nome = tema === 'escuro' ? 'Tema escuro. Mudar para o claro' : 'Tema claro. Mudar para o escuro';
   return (
     <button type="button" className="bola-tema" title={nome} aria-label={nome} onClick={trocar}>
-      <span aria-hidden="true" />
+      <Icone nome={tema === 'escuro' ? 'lua' : 'sol'} tamanho={20} />
     </button>
   );
 }

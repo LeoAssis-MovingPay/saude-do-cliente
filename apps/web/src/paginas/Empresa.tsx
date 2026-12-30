@@ -12,6 +12,7 @@ import { AvisoRegistradora } from '../componentes/SecaoRegistradora';
 import { SecaoTpv } from '../componentes/SecaoTpv';
 import { FormEmpresa } from '../componentes/cadastro/FormEmpresa';
 import { FormUsuario } from '../componentes/cadastro/FormUsuario';
+import { VincularUsuario } from '../componentes/cadastro/VincularUsuario';
 import { estiloGravidade, nomeGravidade } from '../componentes/gravidade';
 import { ListaTickets } from '../componentes/tickets/Tickets';
 import { SeloPrioridade, reais } from '../componentes/tpv';
@@ -25,6 +26,7 @@ export function Empresa() {
   const [aba, setAba] = useState<'usuarios' | 'atritos' | 'tickets' | 'notas'>('usuarios');
   const [busca, setBusca] = useState('');
   const [editandoEmpresa, setEditandoEmpresa] = useState(false);
+  const [vinculando, setVinculando] = useState(false);
   const [usuarioAberto, setUsuarioAberto] = useState<UsuarioLista | 'novo' | null>(null);
   const navegar = useNavigate();
   const { data, isLoading, error } = useEmpresa(id, dias);
@@ -106,6 +108,7 @@ export function Empresa() {
           aoExcluir={() => navegar('/empresas')}
         />
       )}
+      {vinculando && <VincularUsuario empresa={empresa} aoFechar={() => setVinculando(false)} />}
       {usuarioAberto && (
         <FormUsuario
           usuario={usuarioAberto === 'novo' ? undefined : usuarioAberto}
@@ -176,14 +179,16 @@ export function Empresa() {
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
               />
-              <button
-                type="button"
-                className="botao primario"
-                hidden={!admin}
-                onClick={() => setUsuarioAberto('novo')}
-              >
-                Novo usuário
-              </button>
+              {admin && (
+                <div className="linha" style={{ gap: 8 }}>
+                  <button type="button" className="botao" onClick={() => setVinculando(true)}>
+                    Vincular existente
+                  </button>
+                  <button type="button" className="botao primario" onClick={() => setUsuarioAberto('novo')}>
+                    Novo usuário
+                  </button>
+                </div>
+              )}
             </div>
             <div className="rolagem">
               <table className="tabela">

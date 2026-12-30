@@ -268,6 +268,8 @@ export const AtualizacaoMassa = z
     /** Quem assume o problema também assume as demandas sem dono dele. */
     dono_id: textoCurto(80),
     dsmm_chave: chaveDsmm,
+    /** Só arquivado: é a mesma causa deste outro problema, aberto ou arquivado. null desfaz. */
+    vinculado_a: textoCurto(80).nullable(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'envie pelo menos um campo');

@@ -58,7 +58,8 @@ export function GraficoSaude({ pontos, dias, aoMudar, titulo = 'Evolução da sa
           aria-label="Score por período"
           style={{
             position: 'relative',
-            height: 170,
+            flex: '1 1 auto',
+            minHeight: 190,
             display: 'flex',
             alignItems: 'flex-end',
             gap: 8,
@@ -70,7 +71,7 @@ export function GraficoSaude({ pontos, dias, aoMudar, titulo = 'Evolução da sa
               position: 'absolute',
               left: 0,
               right: 0,
-              bottom: 105,
+              bottom: 'calc((100% - 22px) * 0.75)',
               borderTop: '1px dashed var(--verde-borda)',
             }}
           />
@@ -79,21 +80,30 @@ export function GraficoSaude({ pontos, dias, aoMudar, titulo = 'Evolução da sa
               position: 'absolute',
               left: 0,
               right: 0,
-              bottom: 70,
+              bottom: 'calc((100% - 22px) * 0.5)',
               borderTop: '1px dashed var(--amarelo-borda)',
             }}
           />
           {barras.map((b) => (
             <div
               key={b.rotulo}
-              style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}
+              style={{
+                flex: 1,
+                alignSelf: 'stretch',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'flex-end',
+                alignItems: 'center',
+                gap: 4,
+              }}
             >
               <span style={{ fontSize: 11, fontWeight: 600 }}>{b.score}</span>
               <div
                 style={{
                   width: '100%',
                   maxWidth: 40,
-                  height: b.score * 1.4,
+                  height: `calc((100% - 22px) * ${b.score / 100})`,
+                  flex: 'none',
                   background: corDoScore(b.score),
                   borderRadius: '5px 5px 0 0',
                 }}

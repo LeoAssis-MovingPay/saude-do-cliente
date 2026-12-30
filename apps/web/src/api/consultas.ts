@@ -377,6 +377,13 @@ export const useSalvarUsuario = () =>
       : { caminho: '/cadastro/usuarios', metodo: 'POST', corpo: dados },
   );
 
+export const useVincularUsuarios = () =>
+  useSalvar<{ empresa: string; usuario_ids: string[] }>('cad-usuarios', ({ empresa, usuario_ids }) => ({
+    caminho: `/cadastro/empresas/${empresa}/usuarios`,
+    metodo: 'POST',
+    corpo: { usuario_ids },
+  }));
+
 export const useAssociarGrupo = () =>
   useSalvar<{ jid: string; empresa_id: string; nome: string | null }>('cad-grupos', (g) => ({
     caminho: `/cadastro/grupos/${encodeURIComponent(g.jid)}`,
