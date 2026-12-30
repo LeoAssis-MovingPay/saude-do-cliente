@@ -37,6 +37,7 @@ export function Gerencia() {
   const { data: eu } = useEu();
   const [busca, setBusca] = useState('');
   const [nova, setNova] = useState(false);
+  const [reenviando, setReenviando] = useState<Conta | null>(null);
   const [editando, setEditando] = useState<Conta | null>(null);
   // resultado de criar conta / nova senha: link enviado por e-mail, ou senha provisória (sem e-mail ou se falhou)
   const [senha, setSenha] = useState<ResultadoEnvio | null>(null);
@@ -154,15 +155,20 @@ export function Gerencia() {
                           disabled={convite.isPending}
                           title="Manda um link novo para criar a senha (o anterior deixa de valer)"
                           onClick={() =>
-                            convite.mutate(c.id, {
-                              onSuccess: (r) =>
-                                setSenha({
-                                  email: c.email,
-                                  senha: r.senha_provisoria,
-                                  enviado: r.email_enviado ? 'reenvio' : null,
-                                  aviso: r.aviso,
-                                }),
-                            })
+                            comEmail
+                              ? setReenviando(c)
+                              : convite.mutate(
+                                  { id: c.id },
+                                  {
+                                    onSuccess: (r) =>
+                                      setSenha({
+                                        email: c.email,
+                                        senha: r.senha_provisoria,
+                                        enviado: r.email_enviado ? 'reenvio' : null,
+                                        aviso: r.aviso,
+                                      }),
+                                  },
+                                )
                           }
                         >
                           {comEmail ? 'Reenviar convite' : 'Nova senha'}
@@ -235,6 +241,16 @@ export function Gerencia() {
           }}
         />
       )}
+      {reenviando && (
+        <ReenviarConvite
+          conta={reenviando}
+          aoFechar={() => setReenviando(null)}
+          aoEnviar={(r) => {
+            setReenviando(null);
+            setSenha(r);
+          }}
+        />
+      )}
       {editando && <FormConta conta={editando} aoFechar={() => setEditando(null)} />}
       {senha?.enviado && (
         <Modal
@@ -252,11 +268,11 @@ export function Gerencia() {
               {senha.enviado === 'convite' ? (
                 <>
                   Mandamos para <strong>{senha.email}</strong> um e-mail com o link para criar a senha. O link
-                  vale 48 horas.
+                  vale 7 dias.
                 </>
               ) : senha.enviado === 'reenvio' ? (
                 <>
-                  Mandamos um convite novo para <strong>{senha.email}</strong>. O link vale 48 horas; os
+                  Mandamos um convite novo para <strong>{senha.email}</strong>. O link vale 7 dias; os
                   convites anteriores deixaram de valer.
                 </>
               ) : (
@@ -306,6 +322,72 @@ export function Gerencia() {
   );
 }
 
+/** O texto padrão do convite não muda: isto entra acima dele. */
+function MensagemConvite({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
+  return (
+    <label className="rotulo-campo">
+      Sua mensagem (opcional)
+      <textarea
+        className="campo"
+        rows={5}
+        maxLength={1000}
+        placeholder={'Bom dia, Ana\n\nSegue o acesso ao painel. Fico no aguardo do seu retorno.'}
+        value={valor}
+        onChange={(e) => aoMudar(e.target.value)}
+      />
+      <span className="suave" style={{ fontSize: 13, fontWeight: 400 }}>
+        Aparece no topo do e-mail, antes do texto do convite, com o seu nome. A resposta vai para o seu
+        e-mail.
+      </span>
+    </label>
+  );
+}
+
+function ReenviarConvite({
+  conta,
+  aoFechar,
+  aoEnviar,
+}: { conta: Conta; aoFechar: () => void; aoEnviar: (r: ResultadoEnvio) => void }) {
+  const [mensagem, setMensagem] = useState('');
+  const convite = useReenviarConvite();
+  return (
+    <Modal titulo={`Reenviar convite para ${conta.nome}`} aoFechar={aoFechar} largura={560}>
+      <form
+        style={{ display: 'grid', gap: 14 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          convite.mutate(
+            { id: conta.id, mensagem },
+            {
+              onSuccess: (r) =>
+                aoEnviar({
+                  email: conta.email,
+                  senha: r.senha_provisoria,
+                  enviado: r.email_enviado ? 'reenvio' : null,
+                  aviso: r.aviso,
+                }),
+            },
+          );
+        }}
+      >
+        <p className="suave" style={{ margin: 0 }}>
+          Vai para {conta.email}, com um link novo que vale 7 dias. O link anterior deixa de valer.
+        </p>
+        <MensagemConvite valor={mensagem} aoMudar={setMensagem} />
+        {convite.error ? <p className="erro">{mensagemErro(convite.error)}</p> : null}
+        <div className="linha">
+          <button type="submit" className="botao primario" disabled={convite.isPending}>
+            {convite.isPending ? 'Enviando…' : 'Reenviar convite'}
+          </button>
+          <button type="button" className="botao" onClick={aoFechar}>
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function FormConta({
   conta,
   aoFechar,
@@ -328,6 +410,7 @@ function FormConta({
     papel: (conta?.papel ?? 'usuario') as Papel,
     foto: conta?.foto ?? null,
   });
+  const [mensagem, setMensagem] = useState('');
   const criar = useCriarConta();
   const comEmail = !!useConfigLogin().data?.email;
   const atualizar = useAtualizarConta();
@@ -351,7 +434,7 @@ function FormConta({
           aviso: r.aviso,
         }),
     });
-    if (existente.pendente) convite.mutate(existente.conta_id, tratar('reenvio'));
+    if (existente.pendente) convite.mutate({ id: existente.conta_id, mensagem }, tratar('reenvio'));
     else redefinir.mutate(existente.conta_id, tratar('redefinir'));
   };
 
@@ -362,7 +445,11 @@ function FormConta({
         onSubmit={(e) => {
           e.preventDefault();
           if (conta) atualizar.mutate({ id: conta.id, ...d }, { onSuccess: aoFechar });
-          else criar.mutate(d, { onSuccess: (r) => aoCriar?.(r) });
+          else
+            criar.mutate(
+              { ...d, mensagem: comEmail ? mensagem : undefined },
+              { onSuccess: (r) => aoCriar?.(r) },
+            );
         }}
       >
         <div className="linha" style={{ gap: 14 }}>
@@ -450,10 +537,11 @@ function FormConta({
               : 'Vê todas as telas, sem alterar nada.'}
           </span>
         </fieldset>
+        {!conta && comEmail && <MensagemConvite valor={mensagem} aoMudar={setMensagem} />}
         {!conta && (
           <span className="suave" style={{ fontSize: 13 }}>
             {comEmail
-              ? 'A pessoa recebe um e-mail com o link para criar a própria senha.'
+              ? 'A pessoa recebe um e-mail com o link para criar a própria senha. O link vale 7 dias.'
               : 'O painel gera uma senha provisória e mostra uma vez; no primeiro acesso a pessoa escolhe a dela.'}
           </span>
         )}

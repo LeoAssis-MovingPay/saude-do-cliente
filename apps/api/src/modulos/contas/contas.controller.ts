@@ -1,5 +1,13 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Req, Res } from '@nestjs/common';
-import { AtualizarConta, AtualizarMinhaConta, Login, NovaConta, Senha, TrocarSenha } from '@saude/contracts';
+import {
+  AtualizarConta,
+  AtualizarMinhaConta,
+  EnviarConvite,
+  Login,
+  NovaConta,
+  Senha,
+  TrocarSenha,
+} from '@saude/contracts';
 import { z } from 'zod';
 import { type Chamador, ChamadorAtual, Escopos, Publico } from '../../comum/auth';
 import { COOKIE_SESSAO, cookieSessao, hashToken, lerCookie } from '../../comum/sessao';
@@ -145,8 +153,12 @@ export class ContasController {
   @Post(':id/convite')
   @HttpCode(200)
   @Escopos('contas:admin')
-  reenviarConvite(@Param('id') id: string, @ChamadorAtual() c: Chamador) {
-    return this.service.reenviarConvite(id, c);
+  reenviarConvite(
+    @Param('id') id: string,
+    @Body(new ZodPipe(EnviarConvite)) b: EnviarConvite,
+    @ChamadorAtual() c: Chamador,
+  ) {
+    return this.service.reenviarConvite(id, c, b.mensagem);
   }
 
   @Post(':id/encerrar-sessoes')

@@ -96,14 +96,22 @@ function useAcaoConta<V, R>(fn: (v: V) => Promise<R>) {
 }
 
 export const useCriarConta = () =>
-  useAcaoConta((v: { nome: string; email: string; papel: Papel; senha?: string; foto?: string | null }) =>
-    api<{ conta: Conta; senha_provisoria: string | null; convite_enviado: boolean; aviso?: string }>(
-      '/contas',
-      {
-        method: 'POST',
-        body: JSON.stringify(v),
-      },
-    ),
+  useAcaoConta(
+    (v: {
+      nome: string;
+      email: string;
+      papel: Papel;
+      senha?: string;
+      foto?: string | null;
+      mensagem?: string;
+    }) =>
+      api<{ conta: Conta; senha_provisoria: string | null; convite_enviado: boolean; aviso?: string }>(
+        '/contas',
+        {
+          method: 'POST',
+          body: JSON.stringify(v),
+        },
+      ),
   );
 
 export const useAtualizarConta = () =>
@@ -125,12 +133,12 @@ export const useRedefinirSenha = () =>
 
 /** Conta que ainda não entrou: manda o convite de novo (link novo). */
 export const useReenviarConvite = () =>
-  useAcaoConta((id: string) =>
+  useAcaoConta(({ id, mensagem }: { id: string; mensagem?: string }) =>
     api<{ senha_provisoria: string | null; email_enviado: boolean; aviso?: string }>(
       `/contas/${id}/convite`,
       {
         method: 'POST',
-        body: '{}',
+        body: JSON.stringify({ mensagem }),
       },
     ),
   );

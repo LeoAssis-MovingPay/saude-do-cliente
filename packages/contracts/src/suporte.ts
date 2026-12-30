@@ -29,6 +29,15 @@ const opcional = (max: number) =>
     .max(max)
     .nullish()
     .transform((v) => (v ? v : null));
+/**
+ * Trecho de conversa mandado pela rotina: comprido demais é cortado, não recusado. Uma mensagem longa não pode
+ * derrubar o lote inteiro. Não deixa meio emoji no fim, que o banco não aceita.
+ */
+const trecho = (max: number) =>
+  z
+    .string()
+    .trim()
+    .transform((v) => (v.length > max ? v.slice(0, max).replace(/[\uD800-\uDBFF]$/, '') : v));
 const dataHora = z
   .string()
   .datetime({ offset: true })
@@ -81,7 +90,7 @@ export const ContextoDemanda = z.object({
         quando: z.string().datetime({ offset: true }),
         autor: opcional(120),
         lado: z.enum(['cliente', 'suporte']),
-        texto: textoCurto(1000),
+        texto: trecho(1000).pipe(z.string().min(1)),
       }),
     )
     .max(20)
@@ -223,7 +232,9 @@ export const FotoConversas = z.object({
         ultima_em: z.string().datetime({ offset: true }),
         esperando_desde: dataHora,
         autor: opcional(120),
-        trecho: opcional(400),
+        trecho: trecho(400)
+          .nullish()
+          .transform((v) => v || null),
       }),
     )
     .max(1000),

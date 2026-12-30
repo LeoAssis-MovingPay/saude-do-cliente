@@ -16,6 +16,16 @@ const Foto = z
 export const Login = z.object({ email: Email, senha: z.string().min(1).max(200) });
 export type Login = z.infer<typeof Login>;
 
+/** O que o admin escreve por cima do texto do convite. */
+const MensagemConvite = z
+  .string()
+  .trim()
+  .max(1000, 'a mensagem pode ter até 1000 caracteres')
+  .optional()
+  .transform((v) => v || undefined);
+export const EnviarConvite = z.object({ mensagem: MensagemConvite });
+export type EnviarConvite = z.infer<typeof EnviarConvite>;
+
 export const NovaConta = z.object({
   nome: z.string().trim().min(2).max(120),
   email: Email,
@@ -23,6 +33,7 @@ export const NovaConta = z.object({
   /** Sem senha: o painel gera uma provisória e mostra uma vez; a pessoa troca no primeiro acesso. */
   senha: Senha.optional(),
   foto: Foto.optional(),
+  mensagem: MensagemConvite,
 });
 export type NovaConta = z.infer<typeof NovaConta>;
 

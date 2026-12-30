@@ -33,12 +33,19 @@ export class EmailService {
   }
 
   /** true se o servidor aceitou a mensagem. Erro vai para o log (sem a senha) e devolve false. */
-  async enviar(para: string, assunto: string, html: string, texto: string): Promise<boolean> {
+  async enviar(
+    para: string,
+    assunto: string,
+    html: string,
+    texto: string,
+    responderPara?: string,
+  ): Promise<boolean> {
     if (!this.transporte || !this.config.SMTP_FROM) return false;
     try {
       await this.transporte.sendMail({
         from: { name: this.config.SMTP_FROM_NAME, address: this.config.SMTP_FROM },
         to: para,
+        ...(responderPara ? { replyTo: responderPara } : {}),
         subject: assunto,
         html,
         text: texto,
@@ -59,6 +66,8 @@ const esc = (t: string) =>
   );
 
 export interface ModeloEmail {
+  /** O que uma pessoa escreveu, mostrado acima de tudo. `email`: para onde vai a resposta. */
+  mensagem?: { texto: string; autor: string; email?: string };
   /** linha cinza que o leitor de e-mail mostra ao lado do assunto */
   previa: string;
   /** etiqueta acima do título, ex.: "Convite" */
@@ -69,7 +78,7 @@ export interface ModeloEmail {
   passos?: { titulo: string; texto: string }[];
   botao: string;
   link: string;
-  /** frase curta ao lado do botão, ex.: "O link vale 48 horas e funciona uma vez." */
+  /** frase curta ao lado do botão, ex.: "O link vale 7 dias e funciona uma vez." */
   validade: string;
   /** quadro de informações (opcional), ex.: [["E-mail de acesso", "ana@..."], ["Perfil", "Admin"]] */
   dados?: [string, string][];
@@ -131,6 +140,15 @@ export function modeloEmail(o: ModeloEmail) {
 <div style="font-size:12px;color:#bfdbfe;letter-spacing:.3px">SUPORTE · MOVINGPAY</div></td>
 </tr></table></td></tr>
 
+${
+  o.mensagem
+    ? linha(
+        `<div style="font-size:16px;line-height:1.65;color:#101828">${esc(o.mensagem.texto).replace(/\r?\n/g, '<br>')}</div>
+<div style="margin-top:14px;font-size:13px;color:#667085">Mensagem de ${esc(o.mensagem.autor)}</div>`,
+        'padding-top:32px;padding-bottom:32px',
+      )
+    : ''
+}
 <tr><td style="background:#eff4ff;${lado};padding-top:40px;padding-bottom:36px">
 <div style="display:inline-block;font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:${AZUL};background:#dbeafe;border-radius:999px;padding:5px 12px">${esc(o.etiqueta)}</div>
 <h1 style="margin:16px 0 0;font-size:30px;line-height:1.25;font-weight:700;color:#101828">${esc(o.titulo)}</h1>
@@ -162,12 +180,13 @@ ${linha(
 <tr><td style="${lado};padding-top:40px"><div style="border-top:1px solid #e4e7ec"></div></td></tr>
 ${linha(
   `<p style="margin:0;font-size:12px;line-height:1.7;color:#98a2b3">Enviado automaticamente pelo painel <strong style="color:#667085">Saúde dos Clientes</strong> · Suporte MovingPay<br>
-<a href="${esc(o.painel)}" style="color:#667085">${esc(o.painel.replace(/^https?:\/\//, ''))}</a> · Não responda este e-mail.</p>`,
+<a href="${esc(o.painel)}" style="color:#667085">${esc(o.painel.replace(/^https?:\/\//, ''))}</a> · ${o.mensagem?.email ? `Para responder, escreva para ${esc(o.mensagem.email)}.` : 'Não responda este e-mail.'}</p>`,
   'padding-top:18px;padding-bottom:40px',
 )}
 </table></body></html>`;
 
   const texto = [
+    ...(o.mensagem ? [o.mensagem.texto, '', `Mensagem de ${o.mensagem.autor}`, '', '---', ''] : []),
     o.titulo,
     '',
     ...o.paragrafos,

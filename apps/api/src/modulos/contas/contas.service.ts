@@ -14,11 +14,11 @@ import type { Chamador } from '../../comum/auth';
 import { HASH_FALSO, conferirSenha, hashSenha, senhaProvisoria } from '../../comum/senha';
 import { ESCOPOS_DO_PAPEL, hashToken, novoToken } from '../../comum/sessao';
 import { CONFIG, type Config } from '../../config/config';
-import { EmailService, modeloEmail } from '../../infra/email.service';
+import { EmailService, type ModeloEmail, modeloEmail } from '../../infra/email.service';
 import { BANCO } from '../../infra/infra.module';
 
 const HORA = 3_600_000;
-const VALIDADE = { convite: 48 * HORA, redefinir_admin: 24 * HORA, esqueci: 1 * HORA };
+const VALIDADE = { convite: 7 * 24 * HORA, redefinir_admin: 24 * HORA, esqueci: 1 * HORA };
 
 const JANELA_MS = 15 * 60_000;
 const MAX_FALHAS = 10;
@@ -44,7 +44,7 @@ export class ContasService {
     tipo: 'convite' | 'redefinir',
     validadeMs: number,
     por: string | null,
-    reenvio = false,
+    { reenvio = false, mensagem }: { reenvio?: boolean; mensagem?: ModeloEmail['mensagem'] } = {},
   ): Promise<boolean> {
     if (!this.email.configurado) return false;
     const token = novoToken();
@@ -56,7 +56,7 @@ export class ContasService {
       criado_por: por,
     });
     const horas = Math.round(validadeMs / HORA);
-    const prazo = `${horas} hora${horas > 1 ? 's' : ''}`;
+    const prazo = horas > 48 ? `${Math.round(horas / 24)} dias` : `${horas} hora${horas > 1 ? 's' : ''}`;
     const primeiro = conta.nome.trim().split(/\s+/)[0] || conta.nome;
     const perfil = conta.papel === 'admin' ? 'Admin' : 'Visualização';
     const painel = this.config.PAINEL_URL.replace(/\/+$/, '');
@@ -65,6 +65,7 @@ export class ContasService {
     const m =
       tipo === 'convite'
         ? modeloEmail({
+            mensagem,
             previa: `Crie sua senha e comece a acompanhar a saúde dos clientes. O link vale ${prazo}.`,
             etiqueta: reenvio ? 'Convite reenviado' : 'Convite',
             titulo: `${primeiro}, seu acesso ao painel está pronto`,
@@ -130,7 +131,12 @@ export class ContasService {
         : 'Troca de senha · Saúde dos Clientes',
       m.html,
       m.texto,
+      mensagem?.email,
     );
+  }
+
+  private assinar(texto: string | undefined, por: Chamador): ModeloEmail['mensagem'] {
+    return texto ? { texto, autor: por.nome, email: por.conta?.email } : undefined;
   }
 
   private conferirDominio(email: string) {
@@ -326,7 +332,11 @@ export class ContasService {
       criado_por: por.nome,
     });
     if (porEmail) {
-      if (await this.enviarLink(conta, 'convite', VALIDADE.convite, por.nome))
+      if (
+        await this.enviarLink(conta, 'convite', VALIDADE.convite, por.nome, {
+          mensagem: this.assinar(n.mensagem, por),
+        })
+      )
         return { conta, convite_enviado: true, senha_provisoria: null };
       // e-mail falhou: plano B, senha provisória na tela
       const s = senhaProvisoria();
@@ -371,7 +381,7 @@ export class ContasService {
    * Conta nova (nunca entrou): manda de novo o convite, com link novo (o anterior deixa de valer).
    * Sem e-mail configurado ou se o envio falhar, gera senha provisória.
    */
-  async reenviarConvite(id: string, por: Chamador) {
+  async reenviarConvite(id: string, por: Chamador, texto?: string) {
     const atual = await contas.obter(this.db, id);
     if (!atual) throw new NotFoundException({ erro: 'conta_nao_encontrada' });
     if (!atual.ativo)
@@ -381,7 +391,13 @@ export class ContasService {
         erro: 'conta_ja_ativa',
         mensagem: 'Esta pessoa já entrou no painel: use "Enviar troca de senha".',
       });
-    if (this.email.configurado && (await this.enviarLink(atual, 'convite', VALIDADE.convite, por.nome, true)))
+    if (
+      this.email.configurado &&
+      (await this.enviarLink(atual, 'convite', VALIDADE.convite, por.nome, {
+        reenvio: true,
+        mensagem: this.assinar(texto, por),
+      }))
+    )
       return { email_enviado: true, senha_provisoria: null };
     const provisoria = senhaProvisoria();
     await contas.atualizar(this.db, id, { senha_hash: await hashSenha(provisoria), trocar_senha: true });
