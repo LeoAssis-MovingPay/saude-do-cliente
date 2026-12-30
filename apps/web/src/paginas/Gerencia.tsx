@@ -62,7 +62,7 @@ export function Gerencia() {
           </span>
           <h1>Contas do painel</h1>
           <p className="suave" style={{ margin: '4px 0 0', maxWidth: 760 }}>
-            Contas internas da MovingPay. <strong>Visualização</strong> vê tudo e não altera nada;{' '}
+            Contas de quem acessa o painel. <strong>Visualização</strong> vê tudo e não altera nada;{' '}
             <strong>Admin</strong> altera dados (cadastro, lançamentos, sugestões, níveis de TPV) e gerencia
             estas contas.
           </p>
@@ -486,7 +486,7 @@ function FormConta({
           />
         </label>
         <label className="rotulo-campo">
-          E-mail (@movingpay.com.br) *
+          E-mail *
           <input
             className="campo"
             type="email"

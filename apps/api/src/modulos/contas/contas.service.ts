@@ -139,12 +139,6 @@ export class ContasService {
     return texto ? { texto, autor: por.nome, email: por.conta?.email } : undefined;
   }
 
-  private conferirDominio(email: string) {
-    const d = this.config.CONTAS_DOMINIO.trim().toLowerCase();
-    if (d && !email.toLowerCase().endsWith(`@${d}`))
-      throw new BadRequestException({ erro: 'email_fora_do_dominio', mensagem: `Use um e-mail @${d}.` });
-  }
-
   // ---------- login ----------
 
   async entrar(email: string, senha: string, ip: string | null, navegador: string | null) {
@@ -301,7 +295,6 @@ export class ContasService {
   }
 
   async criar(n: NovaConta, por: Chamador) {
-    this.conferirDominio(n.email);
     const existente = await contas.porEmail(this.db, n.email);
     if (existente) {
       const pendente = !existente.ultimo_login_em;
@@ -355,7 +348,6 @@ export class ContasService {
     const atual = await contas.obter(this.db, id);
     if (!atual) throw new NotFoundException({ erro: 'conta_nao_encontrada' });
     if (m.email && m.email !== atual.email) {
-      this.conferirDominio(m.email);
       const outra = await contas.porEmail(this.db, m.email);
       if (outra && outra.id !== id) throw new ConflictException({ erro: 'email_ja_cadastrado' });
     }

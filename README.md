@@ -36,7 +36,7 @@ docker compose up -d
 docker compose run --rm api node dist/scripts/criar-conta.js --email voce@movingpay.com.br --nome "Seu Nome" --admin
 ```
 
-Login: contas internas (@movingpay.com.br) com papel **Visualização** (só vê) ou **Admin** (altera dados e
+Login: contas criadas por um admin, com e-mail de qualquer domínio e papel **Visualização** (só vê) ou **Admin** (altera dados e
 gerencia as contas em *Contas do painel*). Esqueceu a senha: um admin gera outra em *Contas do painel*, ou
 `criar-conta.js --email ... --redefinir`.
 

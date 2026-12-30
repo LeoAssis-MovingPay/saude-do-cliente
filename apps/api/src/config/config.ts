@@ -26,8 +26,6 @@ const Env = ConfigSync.merge(ConfigJira).extend({
   SMTP_AUTH_MECHANISM: z.enum(['Plain', 'Login', 'PLAIN', 'LOGIN']).default('Plain'),
   /** Duração da sessão do login, em horas. */
   SESSAO_HORAS: z.coerce.number().int().min(1).max(720).default(12),
-  /** Domínio obrigatório dos e-mails das contas (vazio = qualquer). */
-  CONTAS_DOMINIO: z.string().default('movingpay.com.br'),
   /** Cookie só por HTTPS. Ligue quando o painel estiver atrás de HTTPS. */
   COOKIE_SEGURO: z
     .enum(['true', 'false'])
